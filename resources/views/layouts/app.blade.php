@@ -8,7 +8,13 @@
     <meta name="description" content="">
     <meta name="author" content="">
 
+    ...
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <meta name="current-user-id" content="{{ auth()->id() }}">
+    <meta name="current-user-name" content="{{ auth()->user()->name }}">
 
+
+ <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
 
     <!-- Custom fonts for this template -->
     <link href="{{ asset('vendor/fontawesome-free/css/all.min.css') }}" rel="stylesheet" type="text/css">
@@ -16,17 +22,17 @@
 
     <!-- Bootstrap CSS -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
 
     <!-- Custom styles for this template -->
     <link href="{{ asset('css/sb-admin-2.min.css') }}" rel="stylesheet">
-
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.8.0/font/bootstrap-icons.css">
     <!-- Leaflet CSS -->
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.7.1/dist/leaflet.css" />
 <!-- Ajouter Leaflet CSS -->
 <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.3/dist/leaflet.css"
- integrity="sha256-sA+e2Z1EJ1wHe9Cq2jKzWyQ2YO9u9b+PP3v3Hh1y4hA=" crossorigin=""/>
-
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.3/dist/leaflet.css"/>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.8.0/font/bootstrap-icons.css">
 <!-- Ajouter Leaflet JS -->
 <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
     <!-- Bootstrap Icons -->
@@ -89,13 +95,13 @@
                 <a class="nav-link collapsed" href="#" data-toggle="collapse" data-target="#collapseCategories"
                     aria-expanded="true" aria-controls="collapseCategories">
                     <i class="fas fa-fw fa-folder"></i>
-                    <span>Catégories</span>
+                    <span>Troc</span>
                 </a>
                 <div id="collapseCategories" class="collapse" aria-labelledby="headingCategories" data-parent="#accordionSidebar">
                     <div class="bg-white py-2 collapse-inner rounded">
-                        <h6 class="collapse-header">Gestion des catégories :</h6>
-                        <a class="collapse-item" href="#">Liste des catégories</a>
-                        <a class="collapse-item" href="#">Ajouter une catégorie</a>
+                        <h6 class="collapse-header">Gestion des Trocs :</h6>
+                        <a class="collapse-item" href="{{ route('echanges.index') }}">Articles en Troc</a>
+                        <a class="collapse-item" href="{{ route('echanges.create') }}">Trocquer un article</a>
                     </div>
                 </div>
             </li>
@@ -109,13 +115,26 @@
                 </a>
                 <div id="collapseArticles" class="collapse" aria-labelledby="headingArticles" data-parent="#accordionSidebar">
                     <div class="bg-white py-2 collapse-inner rounded">
-                        <h6 class="collapse-header">Gestion des articles :</h6>
-                        <a class="collapse-item" href="{{ route('articles.create') }}">Ajouter un article</a>
-                        <a class="collapse-item" href="{{ route('articles.index') }}">Voir mes articles</a>
+                        <h6 class="collapse-header">Gestion des articles en vente:</h6>
+                        <a class="collapse-item" href="{{ route('articles.create') }}">Vendre un article</a>
+                        <a class="collapse-item" href="{{ route('articles.index') }}">Articles en Vente</a>
                     </div>
                 </div>
             </li>
-
+    <li class="nav-item">
+                <a class="nav-link collapsed" href="#" data-toggle="collapse" data-target="#collapseArticles"
+                    aria-expanded="true" aria-controls="collapseArticles">
+                    <i class="fas fa-fw fa-newspaper"></i>
+                    <span>Admin</span>
+                </a>
+                <div id="collapseArticles" class="collapse" aria-labelledby="headingArticles" data-parent="#accordionSidebar">
+                    <div class="bg-white py-2 collapse-inner rounded">
+                        <h6 class="collapse-header">Gestion Administrateur</h6>
+                        <a class="collapse-item" href="{{ route('admin.reports.index') }}">Signalements</a>
+                      
+                    </div>
+                </div>
+            </li>
             <!-- Divider -->
             <hr class="sidebar-divider d-none d-md-block">
 
@@ -144,34 +163,59 @@
                     <!-- Topbar Navbar -->
                     <ul class="navbar-nav ml-auto">
 
-                        <!-- Nav Item - Alerts -->
-                        <li class="nav-item dropdown no-arrow mx-1">
-                            <a class="nav-link dropdown-toggle" href="#" id="alertsDropdown" role="button"
-                                data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
-                                <i class="fas fa-bell fa-fw"></i>
-                                <!-- Counter - Alerts -->
-                                <span class="badge badge-danger badge-counter">3+</span>
-                            </a>
+                      
                             <!-- Dropdown - Alerts -->
-                            <div class="dropdown-list dropdown-menu dropdown-menu-right shadow animated--grow-in"
-                                aria-labelledby="alertsDropdown">
-                                <h6 class="dropdown-header">
-                                    Centre d'alertes
-                                </h6>
-                                <a class="dropdown-item d-flex align-items-center" href="#">
-                                    <div class="mr-3">
-                                        <div class="icon-circle bg-primary">
-                                            <i class="fas fa-file-alt text-white"></i>
-                                        </div>
-                                    </div>
-                                    <div>
-                                        <div class="small text-gray-500">12 Décembre 2023</div>
-                                        <span class="font-weight-bold">Un nouveau rapport mensuel est prêt !</span>
-                                    </div>
-                                </a>
-                                <a class="dropdown-item text-center small text-gray-500" href="#">Voir toutes les alertes</a>
-                            </div>
-                        </li>
+                           <!-- Nav Item - Alerts -->
+<li class="nav-item dropdown no-arrow mx-1">
+    <a class="nav-link dropdown-toggle" href="#" id="alertsDropdown" role="button" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+        <i class="fas fa-bell fa-fw"></i>
+        @if(isset($navbarNotifications) && $navbarNotifications->count() > 0)
+            <span class="badge badge-danger badge-counter">{{ $navbarNotifications->count() }}</span>
+        @endif
+    </a>
+    <div class="dropdown-list dropdown-menu dropdown-menu-right shadow animated--grow-in" aria-labelledby="alertsDropdown">
+        <h6 class="dropdown-header">Centre d'alertes</h6>
+        @forelse ($navbarNotifications as $notification)
+            @php
+                $route = '#'; // Lien par défaut
+                $icon = 'fas fa-info-circle text-white'; // Icône par défaut
+                $message = 'Nouvelle notification';
+                
+                // Vérifier le type de la notification et adapter le lien et le contenu
+                if ($notification->type === 'App\Notifications\MessageSentNotification') {
+                    $route = route('messages.conversation', $notification->data['message_id']);
+                    $icon = 'fas fa-envelope text-white';
+                    $message = 'Nouveau message de ' . ($notification->data['sender_name'] ?? 'Inconnu');
+                } elseif ($notification->type === 'App\Notifications\NewDisputeNotification') {
+                    $route = route('disputes.show', $notification->data['dispute_id']);
+                    $icon = 'fas fa-exclamation-triangle text-white';
+                    $message = 'Nouveau litige créé';
+                } elseif ($notification->type === 'App\Notifications\DisputeResolvedNotification') {
+                    $route = route('disputes.show', $notification->data['dispute_id']);
+                    $icon = 'fas fa-check-circle text-white';
+                    $message = 'Litige résolu';
+                }
+                
+                // Vous pouvez ajouter d'autres types de notifications ici
+            @endphp
+            <a class="dropdown-item d-flex align-items-center" href="{{ $route }}">
+                <div class="mr-3">
+                    <div class="icon-circle bg-primary">
+                        <i class="{{ $icon }}"></i>
+                    </div>
+                </div>
+                <div>
+                    <div class="small text-gray-500">{{ \Carbon\Carbon::parse($notification->created_at)->translatedFormat('d F Y') }}</div>
+                    <span class="font-weight-bold">{{ $message }}</span>
+                </div>
+            </a>
+        @empty
+            <a class="dropdown-item text-center small text-gray-500">Aucune notification</a>
+        @endforelse
+        <a class="dropdown-item text-center small text-gray-500" href="{{ route('notifications.index') }}">Voir toutes les alertes</a>
+    </div>
+</li>
+
 
                         <!-- Nav Item - User Information -->
                         <li class="nav-item dropdown no-arrow">
@@ -181,22 +225,45 @@
                                 <img class="img-profile rounded-circle" src="{{ asset('img/undraw_profile.svg') }}">
                             </a>
                             <!-- Dropdown - User Information -->
-                            <div class="dropdown-menu dropdown-menu-right shadow animated--grow-in"
-                                aria-labelledby="userDropdown">
-                                <a class="dropdown-item" href="#">
-                                    <i class="fas fa-user fa-sm fa-fw mr-2 text-gray-400"></i>
-                                    Profil
-                                </a>
-                                <a class="dropdown-item" href="#">
-                                    <i class="fas fa-cogs fa-sm fa-fw mr-2 text-gray-400"></i>
-                                    Paramètres
-                                </a>
-                                <div class="dropdown-divider"></div>
-                                <a class="dropdown-item" href="#" data-toggle="modal" data-target="#logoutModal">
-                                    <i class="fas fa-sign-out-alt fa-sm fa-fw mr-2 text-gray-400"></i>
-                                    Déconnexion
-                                </a>
-                            </div>
+                           <div class="dropdown-menu dropdown-menu-right shadow animated--grow-in"
+    aria-labelledby="userDropdown">
+    @if (Auth::check())
+    <a class="dropdown-item" href="{{ route('users.show', Auth::user()->id) }}">
+        <i class="fas fa-user fa-sm fa-fw mr-2 text-gray-400"></i>
+        Profil
+    </a>
+    <a class="dropdown-item" href="{{ route('wallet.index') }}">
+        <i class="bi bi-cash-coin me-2 text-gray-400"></i>
+        Portemonnaie
+    </a>
+@endif
+
+<a class="dropdown-item" href="{{ route('messages.conversation') }}">
+    <i class="bi bi-chat-dots"></i>
+    Mes Messages
+</a>
+
+{{-- NOUVELLES ROUTES AJOUTÉES ICI --}}
+<div class="dropdown-divider"></div>
+<a class="dropdown-item" href="{{ route('user.purchases') }}">
+    <i class="bi bi-bag-check-fill me-2 text-gray-400"></i>
+    Mes Achats
+</a>
+<a class="dropdown-item" href="{{ route('user.sold.items') }}">
+    <i class="bi bi-tags-fill me-2 text-gray-400"></i>
+    Mes Ventes en Cours
+</a>
+{{-- FIN DES NOUVELLES ROUTES --}}
+
+<div class="dropdown-divider"></div>
+ <a class="dropdown-item" href="#" onclick="event.preventDefault(); document.getElementById('logout-form').submit();">
+        <i class="fas fa-sign-out-alt fa-sm fa-fw mr-2 text-gray-400"></i>
+        Déconnexion
+    </a>
+    <form id="logout-form" action="{{ route('logout') }}" method="POST" style="display: none;">
+        @csrf
+    </form>
+
                         </li>
 
                     </ul>
@@ -223,41 +290,13 @@
             </div>
             <!-- End of Main Content -->
     <script src="https://unpkg.com/leaflet@1.7.1/dist/leaflet.js"></script>
-<script src="https://unpkg.com/leaflet@1.9.3/dist/leaflet.js"
- integrity="sha256-nNRQP8a0prbTs3/C4AaVnJZRi31hzD/E+oToAJbtznM=" crossorigin=""></script>
+<script src="https://unpkg.com/leaflet@1.9.3/dist/leaflet.js"></script>
 
 @stack('scripts')
 
 </body>
             <!-- Footer -->
-         <footer>
-    <div class="container mt-5">
-        <!-- Carte en pied de page -->
-        <div id="footer-map" style="height: 300px; width: 100%; margin-bottom: 20px;"></div>
-
-        <!-- Autres infos de pied de page -->
-        <div class="row">
-            <div class="col-lg-4 col-xs-12">
-                <div class="right-text-content">
-                    <ul class="social-icons">
-                        <li><a href="#"><i class="fa fa-facebook"></i></a></li>
-                        <li><a href="#"><i class="fa fa-twitter"></i></a></li>
-                        <li><a href="#"><i class="fa fa-linkedin"></i></a></li>
-                        <li><a href="#"><i class="fa fa-instagram"></i></a></li>
-                    </ul>
-                </div>
-            </div>
-            <div class="col-lg-4 text-center">
-                <a href="{{ url('/') }}"><img src="{{ asset('assets/images/okazcoin-logo-white.png') }}" alt="Logo Okazcoin"></a>
-            </div>
-            <div class="col-lg-4 col-xs-12">
-                <div class="left-text-content text-end">
-                    <p>&copy; {{ date('Y') }} L'okazcoin - Tous droits réservés</p>
-                </div>
-            </div>
-        </div>
-    </div>
-</footer>
+ 
 
             <!-- End of Footer -->
 
@@ -286,7 +325,7 @@
                 <div class="modal-body">Sélectionnez "Déconnexion" ci-dessous si vous êtes prêt à mettre fin à votre session.</div>
                 <div class="modal-footer">
                     <button class="btn btn-secondary" type="button" data-dismiss="modal">Annuler</button>
-                    <a class="btn btn-primary" href="#">Déconnexion</a>
+                    <a class="btn btn-primary" href="{{ route('logout') }}">Déconnexion</a>
                 </div>
             </div>
         </div>
@@ -312,10 +351,23 @@
     <!-- Page level custom scripts -->
     <script src="{{ asset('js/demo/chart-area-demo.js') }}"></script>
     <script src="{{ asset('js/demo/chart-pie-demo.js') }}"></script>
-
+<script src="{{ asset('js/app.js') }}" defer></script>
     <!-- SweetAlert2 -->
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <link
+  rel="stylesheet"
+  href="https://unpkg.com/leaflet@1.9.3/dist/leaflet.css"
+  integrity="sha256-kLaT2GOSpHechhsozzB+flnD+zUyjE2LlfWPgU04xyI="
+  crossorigin=""
+/>
+<script
+  src="https://unpkg.com/leaflet@1.9.3/dist/leaflet.js"
+  integrity="sha256-WBkoXOwTeyKclOHuWtc+i2uENFpDZ9YPdf5Hf+D7ewM="
+  crossorigin=""
+>   </script>@vite(['resources/js/app.js'])
 
+@stack('scripts')
+</body>
     <!-- Leaflet JS -->
 
 

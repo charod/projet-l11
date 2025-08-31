@@ -11,10 +11,15 @@ class Photo extends Model
     protected $fillable = [
         'url',
         'article_id',
+        'echange_id',
     ];
     public function article()
     {
         return $this->belongsTo(Article::class, 'article_id');
+    }
+    public function echange()
+    {
+        return $this->belongsTo(Echange::class, 'echange_id');
     }
     public function getUrlAttribute($value)
 {

@@ -160,20 +160,31 @@
 	    });
 	});
 
-	function onScroll(event){
-	    var scrollPos = $(document).scrollTop();
-	    $('.nav a').each(function () {
-	        var currLink = $(this);
-	        var refElement = $(currLink.attr("href"));
-	        if (refElement.position().top <= scrollPos && refElement.position().top + refElement.height() > scrollPos) {
-	            $('.nav ul li a').removeClass("active");
-	            currLink.addClass("active");
-	        }
-	        else{
-	            currLink.removeClass("active");
-	        }
-	    });
-	}
+function onScroll(event){
+    var scrollPos = $(document).scrollTop();
+    $('.nav a').each(function () {
+        var currLink = $(this);
+        var href = currLink.attr("href");
+
+        // Vérifie si le lien est une ancre de page (commence par '#')
+        if (href && href.startsWith('#')) {
+            var refElement = $(href);
+            if (refElement.length) { // Vérifie que l'élément existe sur la page
+                if (refElement.position().top <= scrollPos && refElement.position().top + refElement.height() > scrollPos) {
+                    $('.nav ul li a').removeClass("active");
+                    currLink.addClass("active");
+                }
+                else{
+                    currLink.removeClass("active");
+                }
+            }
+        } else {
+            // Logique pour les liens qui ne sont pas des ancres (facultatif)
+            // Par exemple, enlever la classe active pour les liens normaux
+            currLink.removeClass("active");
+        }
+    });
+}
 
 
 	// Page loading animation

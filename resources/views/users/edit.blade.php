@@ -1,4 +1,4 @@
-@extends('layouts.app')
+@extends('layouts.app2')
 
 @section('title', 'Titre de la page')
 @section('page-title', 'Titre de la section')

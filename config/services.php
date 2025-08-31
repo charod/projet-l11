@@ -34,5 +34,42 @@ return [
             'channel' => env('SLACK_BOT_USER_DEFAULT_CHANNEL'),
         ],
     ],
+    'stripe' => [
+        'key' => env('STRIPE_KEY'),
+        'secret' => env('STRIPE_SECRET'),
+        'webhook' => [
+            'secret' => env('STRIPE_WEBHOOK_SECRET'),
+            'tolerance' => 300, // 5 minutes
+        ],
+    ],    
+    'boxtail' => [
+    'api_key' => env('BOXTAIL_API_KEY'),
+    ],
+    'perspective' => [
+        'key' => env('PERSPECTIVE_API_KEY'),
+    ],    
+    
+    'pusher' => [
+        'key' => env('PUSHER_APP_KEY'),
+        'secret' => env('PUSHER_APP_SECRET'),
+        'app_id' => env('PUSHER_APP_ID'),
+        'options' => [
+            'cluster' => env('PUSHER_APP_CLUSTER', 'mt1'),
+            'useTLS' => env('VITE_PUSHER_SCHEME', 'https') === 'https',
+        ],
+    ],
+'didit' => [
+    'key' => env('DIDIT_API_KEY'),
+    'base_url' => env('DIDIT_BASE_URL', 'https://api.didit.me/v2'),
+    'workflows' => [
+        'custom' => env('DIDIT_WORKFLOW_CUSTOM'),
+        'age' => env('DIDIT_WORKFLOW_AGE'),
+        'biometric' => env('DIDIT_WORKFLOW_BIOMETRIC'),
+    ],
+],
+
+
+
+    // config/services.php
 
 ];

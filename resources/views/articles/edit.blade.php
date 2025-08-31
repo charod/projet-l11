@@ -1,4 +1,4 @@
-@extends('layouts.app')
+@extends('layouts.app2')
 
 @section('content')
 <div class="container">
@@ -50,7 +50,15 @@
                 @endforeach
             </select>
         </div>
+<div class="mb-3">
+    <label for="telephone" class="form-label">Téléphone</label>
+    <input type="text" class="form-control" id="telephone" name="telephone" value="{{ old('telephone', $article->telephone ?? '') }}">
+</div>
 
+<div class="mb-3">
+    <label for="email" class="form-label">Email</label>
+    <input type="email" class="form-control" id="email" name="email" value="{{ old('email', $article->email ?? '') }}">
+</div>
         <!-- Affichage des photos actuelles avec la croix pour suppression -->
         <div class="mb-3">
             <label class="form-label">Photos actuelles :</label>

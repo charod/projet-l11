@@ -10,4 +10,8 @@ class Category extends Model
     {
         return $this->hasMany(Article::class);
     }
+    public function echanges()
+    {
+        return $this->hasMany(Echange::class);
+    }
 }
