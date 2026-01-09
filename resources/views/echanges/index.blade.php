@@ -1,6 +1,9 @@
 @extends('layouts.app2')
 
 @section('content')
+                @php
+    use App\Enums\EchangeStatus;
+@endphp
 <div class="container py-4">
     <h1 class="mb-4 text-center text-primary">Découvrez nos échanges</h1>
 
@@ -107,13 +110,14 @@
         </div>
     </div>
 
-    <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 row-cols-xl-4 g-4">
+    <div class="row row-cols-2 row-cols-lg-4 g-4">
         @forelse($echanges as $echange)
+    
         <div class="col">
             <div class="card h-100 shadow-sm clickable-card" data-href="{{ route('echanges.show', $echange->id) }}">
              
                 <div class="position-relative">
-                    <img src="{{ $echange->photos->first()->url }}" class="card-img-top object-fit-cover" style="height: 200px;" alt="{{ $echange->name }}">
+                  <img src="{{ $echange->photos->first()->url ?? asset('images/default_image.jpg') }}" class="card-img-top object-fit-cover" style="height: 200px;" alt="{{ $echange->name }}">
                     
 
                     <div class="position-absolute top-0 end-0 p-2" onclick="event.stopPropagation()">
@@ -145,15 +149,55 @@
                 <div class="card-body d-flex flex-column">
                     <h5 class="card-title text-truncate">{{ $echange->name }}</h5>
                     <p class="card-text text-muted small mb-2 flex-grow-1">{{ Str::limit($echange->description, 60) }}</p>
-                    @if($echange->is_sold && strtolower($echange->status->value) === 'shipped')
-                        <span class="badge bg-danger ms-auto mb-2" style="font-size: 0.8rem;">
-                            <i class="bi bi-truck"></i> Échange vendu et expédié
-                        </span>
-                    @elseif($echange->is_sold)
-                        <span class="badge bg-warning ms-auto mb-2" style="font-size: 0.8rem;">
-                            <i class="bi bi-hourglass-split"></i> Une vente est déjà en cours
-                        </span>
-                    @endif
+
+
+<div class="ms-auto mb-2">
+    @switch($echange->status)
+        {{-- CAS : VENDU (SOLD) --}}
+        @case(EchangeStatus::SOLD)
+            <span class="badge bg-danger" style="font-size: 0.8rem;">
+                <i class="bi bi-cart-check"></i> Article vendu
+            </span>
+            @break
+
+        {{-- CAS : RÉSERVÉ (RESERVED) --}}
+        @case(EchangeStatus::RESERVED)
+            <span class="badge bg-info text-dark" style="font-size: 0.8rem;">
+                <i class="bi bi-bookmark-fill"></i> Réservé
+            </span>
+            @break
+
+        {{-- CAS : ÉCHANGÉ ou TERMINÉ (EXCHANGED / COMPLETED) --}}
+        @case(EchangeStatus::EXCHANGED)
+        @case(EchangeStatus::COMPLETED)
+            <span class="badge bg-success" style="font-size: 0.8rem;">
+                <i class="bi bi-check-circle-fill"></i> {{ $echange->status->label() }}
+            </span>
+            @break
+
+        {{-- CAS : EN ATTENTE (PENDING) --}}
+        @case(EchangeStatus::PENDING)
+            <span class="badge bg-warning text-dark" style="font-size: 0.8rem;">
+                <i class="bi bi-clock-history"></i> En attente
+            </span>
+            @break
+
+        {{-- CAS : RETIRÉ (RETIRED) --}}
+        @case(EchangeStatus::RETIRED)
+            <span class="badge bg-secondary" style="font-size: 0.8rem;">
+                <i class="bi bi-x-circle"></i> Retiré
+            </span>
+            @break
+
+        {{-- PAR DÉFAUT : DISPONIBLE ou AUTRE --}}
+        @default
+            @if($echange->status === EchangeStatus::AVAILABLE)
+                <span class="badge bg-primary" style="font-size: 0.8rem;">
+                    <i class="bi bi-check-lg"></i> Disponible
+                </span>
+            @endif
+    @endswitch
+</div>
                     <div class="d-flex justify-content-between align-items-center mt-auto">
                        
                         <small class="text-muted">

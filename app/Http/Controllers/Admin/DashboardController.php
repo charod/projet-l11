@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Article;
 use App\Models\Conversation;
 use App\Models\Dispute;
+use App\Models\HelpRequest;
 use App\Models\KycVerification;
 use App\Models\Message;
 use App\Models\Report;
@@ -27,9 +28,11 @@ class DashboardController extends Controller
     $conversations = Conversation::with(['userOne', 'userTwo', 'article'])
                      ->orderBy('created_at', 'desc')
                      ->paginate(10);
+// Ajout de la récupération des requêtes d'aide en attente
+        $pendingHelpRequests = HelpRequest::where('status', 'pending')->get();
+        $totalHelpRequests = HelpRequest::count();
 
-
-    return view('admin.dashboard', compact('users', 'articles', 'reports', 'messages', 'conversations', 'disputes', 'pendingKycCount'));
+    return view('admin.dashboard', compact('users', 'articles', 'reports', 'messages', 'conversations', 'disputes', 'pendingKycCount', 'pendingHelpRequests', 'totalHelpRequests'));
   }
   public function restrict(User $user, Request $request)
   {

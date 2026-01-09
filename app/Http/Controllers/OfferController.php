@@ -10,6 +10,7 @@ use App\Models\Offer;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Ticket;
+use App\Notifications\OfferRelanceNotification;
 use App\Notifications\PaymentConfirmed;
 use Exception;
 use Illuminate\Http\Request;
@@ -20,72 +21,156 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use App\MODEL\Wallet;
+use App\Models\Article;
+use App\Models\Conversation;
+use App\Models\User;
+use Illuminate\Foundation\Bus\DispatchesJobs;
+use Illuminate\Foundation\Validation\ValidatesRequests;
 
 class OfferController extends Controller
 {
-    
+    use AuthorizesRequests, DispatchesJobs, ValidatesRequests;
 
-    public function store(Request $request)
-{
-     $user = Auth::user();
+ public function store(Request $request)
+    {
+        $user = Auth::user();
 
-if (!$user) {
-    abort(403, 'Non authentifié');
-}
-    $data = $request->validate([
-        'article_id' => 'required|exists:articles,id',
-        'amount'     => 'required|numeric|min:0',
-        'message'    => 'nullable|string|max:1000',
+        if (!$user) {
+            // Vous pourriez aussi utiliser 'return back()->withError(...)' ou lancer une exception.
+            // Si la route n'est accessible qu'aux authentifiés (via middleware), l'abort(403) est correct.
+            abort(403, 'Non authentifié');
+        }
+
+        // Étape 1: Validation de base pour obtenir l'article_id
+        $request->validate([
+            'article_id' => 'required|exists:articles,id',
+        ]);
+        
+        // Récupérer l'article immédiatement
+        $article = Article::find($request->input('article_id'));
+        
+        if (!$article) {
+            return back()->with('error', 'Article introuvable.');
+        }
+
+        // Définition des règles de plage:
+        // - Offre maximale : le prix de l'article ($article->price)
+        // - Offre minimale : 30% du prix de l'article ($article->price * 0.30)
+        $minAmount = round($article->price * 0.30, 2);
+        $maxAmount = round($article->price, 2);
+
+        // Étape 2: Validation complète et dynamique
+        $data = $request->validate([
+            'amount'   => "required|numeric|min:{$minAmount}|max:{$maxAmount}", // <-- NOUVELLES RÈGLES DE PLAGE
+            'message'  => 'nullable|string|max:1000',
+        ], [
+            // Messages d'erreur personnalisés (optionnel, mais recommandé)
+            'amount.min' => "L'offre doit être d'au moins {$minAmount} € (30% du prix).",
+            'amount.max' => "L'offre ne peut pas dépasser le prix de l'article ({$maxAmount} €).",
+        ]);
+
+        // Vérifier si l'acheteur est aussi le vendeur (sécurité)
+        $seller = $article->user;
+        if ($user->id === $seller->id) {
+            return back()->with('error', 'Vous ne pouvez pas faire une offre sur votre propre article.');
+        }
+
+
+     DB::beginTransaction();
+
+try {
+    // 1. Conversation entre acheteur et vendeur
+    $conversation = Conversation::firstOrCreate([
+        'user_one_id' => min($user->id, $seller->id),
+        'user_two_id' => max($user->id, $seller->id),
+        'article_id'  => $article->id,
+        'type'        => 'article',
     ]);
 
-   $data['user_id'] = Auth::id();
-    Offer::create($data);
+    // 2. Création de l'offre
+    $offer = $conversation->offers()->create([
+        'user_id'     => $user->id,
+        'article_id'  => $article->id,
+        'amount'      => $data['amount'],
+        'message'     => $data['message'] ?? null,
+        'receiver_id' => $seller->id,
+        'status'      => 'pending',
+        'expired_at' => now()->addHours(48), // Offre 2 jours
+        
+    ]);
 
-    return back()->with('success', 'Votre offre a été envoyée !'); 
+    // 3. Message automatique SUPER PROPRE
+    $buyerMessage = $data['message'] ?? null;
+
+    $offerMessageContent = "Bonjour !\n\n"
+        . "Je suis intéressé(e) par votre article **{$article->name}** et je vous propose **"
+        . number_format($offer->amount, 2, ',', ' ') . " €**.\n\n"
+        . ($buyerMessage
+            ? "Message de l’acheteur :\n> " . str_replace("\n", "\n> ", trim($buyerMessage))
+            : "N’hésitez pas à me répondre si vous souhaitez négocier ou si vous avez des questions !")
+        . "\n\nMerci et bonne journée !";
+
+    // 4. Envoi du message dans la conversation
+    Message::create([
+        'conversation_id' => $conversation->id,
+        'sender_id'       => $user->id,
+        'recipient_id'    => $seller->id,
+        'article_id'      => $article->id,
+        'content'         => $offerMessageContent,
+    ]);
+
+    DB::commit();
+
+    return redirect()
+        ->route('messages.show_conversation', $conversation)
+        ->with('success', 'Votre offre a bien été envoyée !');
+
+} catch (Exception $e) {
+    DB::rollBack();
+    Log::error('Erreur envoi offre : ' . $e->getMessage());
+
+    return back()
+        ->withInput()
+        ->with('error', 'Une erreur est survenue. Veuillez réessayer.');
 }
- public function action(Request $request, $id)
-    {
-        $offer = Offer::with('article')->findOrFail($id);
-        Gate::authorize('manage', $offer);
-
-        if ($request->action === 'accept') {
-            // Mettre à jour l'offre comme acceptée et son statut
-            $offer->update([
-                'is_accepted' => true,
-                'status' => OrderStatus::PENDING_PAYMENT, // Utilisez l'énumération !
-            ]);
-
-            $article = $offer->article;
-            if ($article) {
-                // Mettre à jour le statut de l'article avec ArticleStatus
-                $article->update(['status' => ArticleStatus::PENDING_PAYMENT]); // Utilisez l'énumération !
-            }
-
-            // Créer la commande
-            $order = Order::create([
-                'user_id' => $offer->user_id, // Ou $offer->receiver_id si l'acheteur est le receiver_id
-                'article_id' => $offer->article_id,
-                'total_amount' => $offer->amount,
-               'status' => OrderStatus::PENDING_PAYMENT->value,
-            ]);
-
-            OrderItem::create([
-                'order_id' => $order->id,
-                'article_id' => $offer->article_id,
-                'quantity' => 1,
-                'price' => $offer->amount,
-            ]);
-
-            return back()->with('success', "L'offre a été acceptée et la commande est en attente de paiement !");
-
-        } elseif ($request->action === 'reject') {
-            $offer->update([
-                'is_rejected' => true,
-                'status' => OrderStatus::REJECTED, // Utilisez l'énumération !
-            ]);
-            return back()->with('success', "L'offre a été refusée.");
-        }
     }
+   public function accept(Offer $offer)
+{
+   Gate::define('manage', function ($user, $article) {
+    return $user->id === $article->user_id;
+});
+
+    // On marque l'offre comme acceptée + expiration 48h
+    $offer->update([
+        'is_accepted' => true,
+        'status'      => 'accepted', // ou un enum dédié
+        'accepted_at' => now(),
+        'expires_at'  => now()->addHours(48),
+        'reserved_until' => now()->addHour(),
+
+    ]);
+
+   
+
+    // Met l'article en "réservé temporairement"
+    $offer->article->update([
+        'status' => ArticleStatus::RESERVED // nouvel enum : reserved
+    ]);
+
+
+    return back()->with('success', "Offre acceptée ! L’acheteur a 48h pour payer.");
+}
+public function reject(Offer $offer)
+{
+    Gate::authorize('manage', $offer);
+
+    $offer->update([
+        'is_rejected' => true,
+        'status' => OrderStatus::REJECTED,
+    ]);
+
+    return back()->with('success', "Offre refusée.");
+}
     public function confirmPayment(Request $request, Offer $offer)
     {
         $offer->load('article');
@@ -164,31 +249,61 @@ $buyer = $offer->user()->first();
             return back()->with('error', 'Une erreur est survenue lors de la finalisation de la commande.');
         }
     }
-   public function cancel(Order $order)
+    public function canceled(Offer $offer)
+    {
+         // Seul l'acheteur peut annuler son offre
+        if (Auth::id() !== $offer->user_id) {
+ abort(403, 'Action non autorisée.');
+    }
+    // On ne peut annuler que les offres en attente
+    if ($offer->status !== 'pending') {
+ return back()->with('error', 'Vous ne pouvez annuler que les offres en attente.'); 
+    }
+    // Annulation de l'offre
+    $offer->update([
+        'is_rejected' => true,
+        'status' => 'canceled',
+    ]);
+      return back()->with('success', "Votre offre a été annulée avec succès.");
+    }
+public function cancel(Order $order)
 {
-    // On utilise une transaction pour s'assurer que les opérations sont atomiques.
     return DB::transaction(function () use ($order) {
         $user = Auth::user();
 
-        // Cas 1 : La commande est en statut 'PAID' ou 'PROCESSING'
+        if ($order->user_id !== $user->id) {
+            return back()->with('error', 'Vous n\'êtes pas autorisé à annuler cette commande.');
+        }
+
         if ($order->status->value === OrderStatus::PAID->value ||
             $order->status->value === OrderStatus::PROCESSING->value) {
 
-            // Montant total à rembourser (article + frais de port)
-            $refundAmount = $order->total_amount;
-            $amountInCents = (int)($refundAmount * 100);
+            $refundAmountInCents = $order->total_amount; 
+            $labelRefundMessage = '';
+            
+            // --- GESTION DE L'ÉTIQUETTE D'EXPÉDITION (Mondial Relay, etc.) ---
+            $shippingLabel = $order->shippingLabel; // Utilisation de la nouvelle relation
+          
+            if ($shippingLabel && $shippingLabel->is_generated && !$shippingLabel->is_used) {
+                
+                $labelCostInCents = $shippingLabel->cost_in_cents;
+                $refundAmountInCents += $labelCostInCents;
+                $labelRefundMessage = " Le coût de l'étiquette (" . number_format($labelCostInCents / 100, 2, ',', ' ') . " €) a également été inclus dans le remboursement.";
 
-            // Rembourser l'utilisateur dans son portefeuille (wallet)
+                // Marquer l'étiquette comme remboursée à l'utilisateur (pour éviter les doubles remboursements)
+                $shippingLabel->update([
+                    'is_refund_processed' => true,
+                ]);
+            }
+            // --- FIN GESTION ÉTIQUETTE ---
+
             $wallet = $user->wallet;
-            $wallet->balance += $amountInCents;
-            $wallet->save();
-
-            // Créer une entrée dans l'historique des transactions
-            $user->walletTransactions()->create([
-                'amount' => $amountInCents,
-                'type' => 'credit',
-                'description' => "Remboursement de la commande annulée #{$order->id}"
-            ]);
+            if (!$wallet) {
+                $wallet = $user->wallet()->create(['balance' => 0]); 
+            }
+            
+            // Remboursement total (commande + éventuel coût d'étiquette)
+            $wallet->deposit($refundAmountInCents, "Remboursement de la commande annulée #{$order->id}" . $labelRefundMessage); 
 
             // Mettre à jour le statut de la commande
             $order->status = OrderStatus::CANCELLED;
@@ -202,11 +317,42 @@ $buyer = $offer->user()->first();
                 $article->save();
             }
 
-            return back()->with('success', 'Votre commande a été annulée et le montant de ' . number_format($refundAmount, 2, ',', ' ') . ' € a été remboursé dans votre portefeuille.');
+            // Mettre à jour l'offre associée si elle existe
+            $offer = Offer::where('article_id', $article->id)
+                ->where('user_id', $order->user_id)
+                ->where('is_accepted', true)
+                ->first();
+            if ($offer) {
+                $offer->update([
+                    'is_accepted' => false,
+                    'status' => OrderStatus::CANCELLED,
+                ]);
+            }
+            
+            // Message de succès final
+            return back()->with('success', 
+                'Votre commande a été annulée et le montant total de ' . 
+                number_format($refundAmountInCents / 100, 2, ',', ' ') . ' €' . 
+                $labelRefundMessage . 
+                ' a été remboursé dans votre portefeuille.');
         }
 
-        // Cas 2 : La commande ne peut pas être annulée
         return back()->with('error', 'Cette commande ne peut pas être annulée ou remboursée.');
     });
 }
+public function relance(Offer $offer)
+    {
+        $this->authorize('view', $offer->article); 
+
+        if (!$offer->is_accepted || $offer->isPaid()) {
+            return response()->json(['success' => false, 'message' => 'Offre non relançable']);
+        }
+
+        $offer->user->notify(new OfferRelanceNotification($offer));
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Relance envoyée !'
+        ]);
+    }
 }

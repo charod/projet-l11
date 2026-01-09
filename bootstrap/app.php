@@ -1,11 +1,14 @@
 <?php
 
+use App\Jobs\ProcessAutomaticAvis;
+use App\Jobs\ProcessSearchAlerts;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Console\Scheduling\Schedule;
 use App\Http\Middleware\UpdateUserLastSeen;
 use App\Http\Middleware\AdminMiddleware;
+use App\Jobs\CheckDonationRequestsExpiration;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -30,6 +33,19 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('premium:reset')->daily();
         $schedule->command('articles:delete-expired')->dailyAt('01:00');
         $schedule->command('orders:release-funds')->dailyAt('03:00');
+        $schedule->command('CheckExpiratedReservations')->hourly();
+         $schedule->job(new ProcessSearchAlerts)->everyTenMinutes();
+         $schedule->job(new ProcessAutomaticAvis())->dailyAt('03:00');
+         $schedule->job(new \App\Jobs\SendOfferExpirationReminder)->everyFifteenMinutes();
+       // Toutes les 15 minutes → parfait (équilibre perf / réactivité)
+    $schedule->command('offers:expire')->everyFifteenMinutes()->withoutOverlapping();
+    $schedule->job(new CheckDonationRequestsExpiration())->everyFifteenMinutes();
+    //log dans un fichier dédié
+    $schedule->command('offers:expire')
+             ->everyFifteenMinutes()
+             ->withoutOverlapping()
+             ->appendOutputTo(storage_path('logs/offers-expire.log'));
+         
     })
     ->withExceptions(function (Exceptions $exceptions) {
         //

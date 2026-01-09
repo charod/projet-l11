@@ -1,3 +1,6 @@
+@extends('layouts.app2')
+
+@section('content')
 <!DOCTYPE html>
 <html>
 <head>
@@ -60,3 +63,4 @@
     </div>
 </body>
 </html>
+@endsection

@@ -60,7 +60,7 @@ class WalletController extends Controller
 
             Withdrawal::create([
                 'user_id' => $user->id,
-                'amount' => $request->amount,
+                'amount' => $amountInCents,
                 'status' => 'approved',
             ]);
          

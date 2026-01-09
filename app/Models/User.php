@@ -4,6 +4,7 @@ namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 
+use App\Notifications\CustomResetPasswordNotification;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -13,7 +14,9 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Laravel\Cashier\Billable;
 use Laravel\Fortify\TwoFactorAuthenticatable;
-
+use App\Models\Wallet;
+use App\Models\WalletTransaction; // Ou quel que soit le nom de votre modèle de transaction
+use App\Models\Withdrawal;
 class User extends Authenticatable
 {
     /** @use HasFactory<\Database\Factories\UserFactory> */
@@ -35,6 +38,14 @@ class User extends Authenticatable
         'last_seen', // Added last_seen attribute
         'restricted_until', // Added restricted_until attribute
         'is_admin', // Added is_admin attribute
+        'adress_line1',
+        'adress_line2',
+        'city_name',
+        'postal_code',
+        'country_code', 
+        'provider',
+        'provider_id',
+       
     ];
 
     /**
@@ -45,6 +56,10 @@ class User extends Authenticatable
     protected $hidden = [
         'password',
         'remember_token',
+        'two_factor_recovery_codes',
+        'two_factor_secret',
+       
+        
     ];
 
     /**
@@ -64,6 +79,7 @@ class User extends Authenticatable
     {
         return $this->hasMany(Article::class);
     }
+ 
     public function favorites()
     {
         return $this->hasMany(Favorite::class);
@@ -108,8 +124,9 @@ class User extends Authenticatable
     }
    public function wallet()
 {
-    return $this->hasOne(\App\Models\Wallet::class);
+    return $this->hasOne(Wallet::class);
 }
+
 public function withdrawals()
 {
     return $this->hasMany(Withdrawal::class);
@@ -117,6 +134,11 @@ public function withdrawals()
 public function isProfessional(): bool
 {
     return $this->profile_type === 'professionnel'; 
+
+}
+public function isAssociation(): bool
+{
+    return $this->profile_type === 'Association'; 
 
 }
 public function isAdmin(): bool
@@ -154,7 +176,51 @@ public function hasReviewedArticle($articleId)
     }
   return $this->last_seen->diffInMinutes(Carbon::now()) < 5;
 }
-public function userPremium()
+// Calcule de temps de reponse moyen en minutes
+public function getAverageResponseTimeAttribute()
+{
+    $conversations = Conversation::where(function($query) {
+            $query->where('user_one_id', $this->id)
+                  ->orWhere('user_two_id', $this->id);
+        })
+        ->with(['messages' => function($query) {
+            $query->orderBy('created_at', 'asc');
+        }])
+        ->latest('updated_at')
+        ->take(10)
+        ->get();
+
+    $allDiffs = [];
+
+    foreach ($conversations as $conv) {
+        $messages = $conv->messages;
+        $lastReceivedMessage = null;
+
+        foreach ($messages as $msg) {
+            if ($msg->sender_id != $this->id) {
+                // On stocke le message reçu pour attendre la réponse
+                $lastReceivedMessage = $msg;
+            } else {
+                // Si c'est mon message et que j'en avais reçu un juste avant
+                if ($lastReceivedMessage) {
+                    $allDiffs[] = $lastReceivedMessage->created_at->diffInMinutes($msg->created_at);
+                    // On réinitialise pour ne pas compter les messages suivants comme des réponses au même message
+                    $lastReceivedMessage = null;
+                }
+            }
+        }
+    }
+
+    if (empty($allDiffs)) return null;
+
+    $averageMinutes = array_sum($allDiffs) / count($allDiffs);
+    
+    if ($averageMinutes <= 60) return "Répond en quelques minutes";
+    if ($averageMinutes <= 180) return "Répond en moins de 3h";
+    if ($averageMinutes <= 1440) return "Répond dans la journée";
+    
+    return "Peu réactif";
+}public function userPremium()
 {
     return $this->hasOne(UserPremium::class);
 }
@@ -220,4 +286,59 @@ public function premium()
 {
     return $this->hasOne(UserPremium::class);
 }
+public function searchAlerts()
+{
+    return $this->hasMany(SearchAlert::class);
+}
+  public function getOrCreateConversationWith(User $otherUser, Echange $echange): Conversation
+    {
+        // Recherche une conversation existante entre ces deux utilisateurs,
+        // spécifiquement liée à cet Echange et non à un Article.
+        $conversation = Conversation::where('echange_id', $echange->id)
+            ->whereNull('article_id') // S'assurer que ce n'est pas une conversation d'article
+            ->where(function ($query) use ($otherUser) {
+                // Vérifie les deux sens des paires d'utilisateurs
+                $query->where(function ($q) use ($otherUser) {
+                    $q->where('user_one_id', $this->id)
+                      ->where('user_two_id', $otherUser->id);
+                })->orWhere(function ($q) use ($otherUser) {
+                    $q->where('user_one_id', $otherUser->id)
+                      ->where('user_two_id', $this->id);
+                });
+            })->first();
+
+        // Si aucune conversation correspondante n'existe, en créer une nouvelle
+        if (!$conversation) {
+            $conversation = Conversation::create([
+                'user_one_id' => $this->id,
+                'user_two_id' => $otherUser->id,
+                'article_id'  => null,       // Explicitement null pour une conversation d'échange
+                'echange_id'  => $echange->id, // Lier à l'ID de l'échange fourni
+            ]);
+            // Optionnel : Ajoutez un log ici si la conversation est une nouvelle création
+            // Log::info("Nouvelle conversation Echange créée via User::getOrCreateConversationWith: {$conversation->id} pour Echange {$echange->id}");
+        }
+
+        return $conversation;
+    }
+    public function favoriteDonations()
+{
+    return $this->belongsToMany(Donation::class, 'favorite_donations');
+}
+public function donations()
+{
+    return $this->hasMany(Donation::class);
+}
+public function preferredLocale()
+    {
+        return 'fr';
+    }
+    public function getEmailForPasswordResetSubject(): string
+    {
+        return 'Réinitialisez votre mot de passe OkazDuCoin';
+    }
+    public function sendPasswordResetNotification($token)
+    {
+        $this->notify(new CustomResetPasswordNotification($token));
+    }
 }

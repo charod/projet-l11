@@ -1,7 +1,8 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
 
 <head>
+    @cookieconsentscripts 
     <meta charset="utf-8">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
     <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
@@ -21,39 +22,42 @@
         @endif
     @endif
 @endsection
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800;900&family=Dancing+Script:wght@400;500;600;700&family=Nunito:wght@300;400;600;700;800;900&display=swap" rel="stylesheet">
 
-    <!-- Fonts -->
-    <link href="https://fonts.googleapis.com/css?family=Poppins:100,200,300,400,500,600,700,800,900&display=swap" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css?family=Nunito:200,200i,300,300i,400,400i,600,600i,700,700i,800,800i,900,900i" rel="stylesheet">
+<!-- 🧱 FRAMEWORK PRINCIPAL (Bootstrap 5.3.3) -->
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" 
+      rel="stylesheet" 
+      integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" 
+      crossorigin="anonymous">
 
-    <!-- Bootstrap CSS -->
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="{{ asset('assets/css/bootstrap.min.css') }}" rel="stylesheet">
+<!-- 🎨 ICÔNES -->
+<link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.13.1/font/bootstrap-icons.css" rel="stylesheet">
 
-    <!-- Icons -->
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css" rel="stylesheet">
-    <link href="{{ asset('vendor/fontawesome-free/css/all.min.css') }}" rel="stylesheet">
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.8.0/font/bootstrap-icons.css" rel="stylesheet">
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css" rel="stylesheet">
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css" rel="stylesheet">
+<!-- 💫 LIBRAIRIES UI & ANIMATIONS -->
+<link rel="stylesheet" href="https://code.jquery.com/ui/1.13.2/themes/base/jquery-ui.css">
+<link href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet">
+<link href="https://unpkg.com/leaflet@1.9.3/dist/leaflet.css" 
+      rel="stylesheet" 
+      integrity="sha256-kLaT2GOSpHechhsozzB+flFkIdSGbh7S2FwZQgS808I=" 
+      crossorigin=""/>
 
-    <!-- Library Styles -->
-    <link href="{{ asset('assets/css/owl-carousel.css') }}" rel="stylesheet">
-    <link href="{{ asset('assets/css/lightbox.css') }}" rel="stylesheet">
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css" rel="stylesheet">
-    <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet">
+<!-- 🦉 CAROUSELS, LIGHTBOX & AUTRES EFFETS -->
+<link href="{{ asset('assets/css/owl-carousel.css') }}" rel="stylesheet">
+<link href="{{ asset('assets/css/lightbox.css') }}" rel="stylesheet">
 
-    <!-- Leaflet CSS -->
-    <link href="https://unpkg.com/leaflet@1.7.1/dist/leaflet.css" rel="stylesheet">
-    <link href="https://unpkg.com/leaflet@1.9.3/dist/leaflet.css" rel="stylesheet">
+<!-- 🧭 FRAMEWORKS OU TEMPLATES ADDITIONNELS -->
+<!-- ⚠️ Si tu utilises Bootstrap 5, certains styles de sb-admin-2 (prévu pour BS4) peuvent créer des conflits -->
+<link href="{{ asset('css/sb-admin-2.min.css') }}" rel="stylesheet">
 
-    <!-- Custom Styles -->
-    <link href="{{ asset('assets/css/font-awesome.css') }}" rel="stylesheet">
-    <link href="{{ asset('assets/css/templatemo-klassy-cafe.css') }}" rel="stylesheet">
-    <link href="{{ asset('css/sb-admin-2.min.css') }}" rel="stylesheet">
+<!-- 🎨 STYLES PERSONNALISÉS DE TON SITE (à la fin pour écraser les précédents) -->
+<link href="{{ asset('assets/css/font-awesome.css') }}" rel="stylesheet"> <!-- ⚠️ si c’est un ancien FA -->
+<link href="{{ asset('assets/css/templatemo-klassy-cafe.css') }}" rel="stylesheet">
 
+@stack('styles')
     <style>
+  
         .site-footer {
             background-color: #e74545;
             color: #fff;
@@ -72,6 +76,51 @@
             border-radius: 0 0 0.75rem 0.75rem;
             box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
         }
+        /* Début : Styles pour le nouveau menu du bas */
+        .fixed-bottom-nav {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            background-color: rgb(255, 255, 255);
+            box-shadow: 0 -2px 10px rgba(0,0,0,0.1);
+            z-index: 1000;
+            display: flex;
+            justify-content: space-around;
+            padding: 10px 0;
+        }
+        .fixed-bottom-nav .nav-item {
+            text-align: center;
+            width: 33.33%;
+        }
+        .fixed-bottom-nav .nav-link {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            color: #c20303;
+            text-decoration: none;
+            font-size: 0.8rem;
+        }
+        .fixed-bottom-nav .nav-link .icon {
+            font-size: 1.5rem;
+            margin-bottom: 5px;
+        }
+        /* Augmenter le padding du body pour que le contenu ne soit pas masqué par le menu fixe */
+        body {
+            padding-bottom: 70px; /* Ajustez cette valeur si nécessaire */
+        }
+    .custom-arrow-icon {
+    font-size: 2rem; /* Rend l'icône plus grosse */
+    border: 2px solid rgb(186, 66, 66); /* Ajoute une bordure carrée */
+    padding: 5px; /* Ajoute de l'espace autour de l'icône */
+    border-radius: 5px; /* Ajoute des coins légèrement arrondis */
+}
+
+.back-arrow-link {
+    color: rgb(242, 9, 9); /* S'assure que la flèche et le carré sont noirs */
+    text-decoration: none;
+}
+        /* Fin : Styles pour le nouveau menu du bas */
     </style>
 
     <title>@yield('title', 'L\'okazcoin - Le coin des bonnes affaires')</title>
@@ -81,160 +130,148 @@
 
 <body class="d-flex flex-column min-vh-100">
 
-    <header class="header-area header-sticky">
-        <div class="container">
-            <div class="row">
-                <div class="col-12">
-                    <nav class="main-nav d-flex justify-content-between align-items-center">
-                        <a href="{{ url('/') }}" class="logo">
-                            <img src="{{ asset('assets/images/okazcoin-logo.png') }}" alt="Logo Okazcoin">
-                        </a>
+<header class="header-area header-sticky">
+    @if (session('success'))
+    <div class="alert alert-success alert-dismissible fade show" role="alert">
+        {{ session('success') }}
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+@endif
 
-                        <ul class="nav d-flex align-items-center">
-                            <li class="scroll-to-section"><a href="#top" class="active">Nouveautés</a></li>
-                            <li class="scroll-to-section"><a href="{{ route('articles.search') }}">Recherche</a></li>
-                            
-                            <li class="submenu">
-                                <a href="javascript:;">En Vente</a>
-                                <ul>
-                                    <li><a href="{{ route('favorites.index') }}">Mes favoris</a></li>
-                                    <li><a href="{{ route('articles.index') }}">Mes Articles</a></li>
-                                    <li><a href="{{ route('articles.create') }}">Ajouter</a></li>
-                                    <li><a href="{{ route('articles.salesInProgress') }}">Ventes en cours</a></li>
-                                </ul>
-                            </li>
-                            
-                            <li class="submenu">
-                                <a href="javascript:;">En Troc</a>
-                                <ul>
-                                    <li><a href="{{ route('favorites.index') }}">Mes favoris</a></li>
-                                    <li><a href="{{ route('echanges.index') }}">Mes Articles</a></li>
-                                    <li><a href="{{ route('echanges.create') }}">Ajouter</a></li>
-                                </ul>
-                            </li>
+@if (session('info'))
+    <div class="alert alert-info alert-dismissible fade show" role="alert">
+        {{ session('info') }}
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+@endif
 
-                            @auth
-                            <li class="nav-item dropdown no-arrow mx-1">
-                                <a class="nav-link dropdown-toggle" href="#" id="alertsDropdown" role="button" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
-                                    <i class="fas fa-bell fa-fw"></i>
-                                    @if(isset($navbarNotifications) && $navbarNotifications->count() > 0)
-                                        <span class="badge badge-danger badge-counter">{{ $navbarNotifications->count() }}</span>
-                                    @endif
-                                </a>
-                                <div class="dropdown-list dropdown-menu dropdown-menu-right shadow animated--grow-in" aria-labelledby="alertsDropdown">
-                                    <h6 class="dropdown-header">Centre d'alertes</h6>
-                                    @forelse ($navbarNotifications as $notification)
-                                        @php
-                                            $route = '#';
-                                            $icon = 'fas fa-info-circle text-white';
-                                            $message = 'Nouvelle notification';
-                                            
-                                            if ($notification->type === 'App\Notifications\MessageSentNotification') {
-                                                $route = route('messages.conversation', $notification->data['message_id']);
-                                                $icon = 'fas fa-envelope text-white';
-                                                $message = 'Nouveau message de ' . ($notification->data['sender_name'] ?? 'Inconnu');
-                                            } elseif ($notification->type === 'App\Notifications\NewDisputeNotification') {
-                                                $route = route('disputes.show', $notification->data['dispute_id']);
-                                                $icon = 'fas fa-exclamation-triangle text-white';
-                                                $message = 'Nouveau litige créé';
-                                            } elseif ($notification->type === 'App\Notifications\DisputeResolvedNotification') {
-                                                $route = route('disputes.show', $notification->data['dispute_id']);
-                                                $icon = 'fas fa-check-circle text-white';
-                                                $message = 'Litige résolu';
-                                            }
-                                        @endphp
-                                        <a class="dropdown-item d-flex align-items-center" href="{{ $route }}">
-                                            <div class="mr-3">
-                                                <div class="icon-circle bg-primary">
-                                                    <i class="{{ $icon }}"></i>
-                                                </div>
-                                            </div>
-                                            <div>
-                                                <div class="small text-gray-500">{{ \Carbon\Carbon::parse($notification->created_at)->translatedFormat('d F Y') }}</div>
-                                                <span class="font-weight-bold">{{ $message }}</span>
-                                            </div>
-                                        </a>
-                                    @empty
-                                        <a class="dropdown-item text-center small text-gray-500">Aucune notification</a>
-                                    @endforelse
-                                    <a class="dropdown-item text-center small text-gray-500" href="{{ route('notifications.index') }}">Voir toutes les alertes</a>
-                                </div>
-                            </li>
-                            
-                            <li class="nav-item dropdown no-arrow">
-                                <a class="nav-link dropdown-toggle" href="#" id="userDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
-                                    <span class="mr-2 d-none d-lg-inline text-gray-600 small">Bonjour {{ auth()->user()->name }}</span>
-                                    <img class="img-profile rounded-circle" src="{{ asset('img/undraw_profile.svg') }}" alt="Photo de profil" style="width: 30px; height: 30px;">
-                                </a>
-                                <div class="dropdown-menu dropdown-menu-right shadow animated--grow-in" aria-labelledby="userDropdown">
-                                    <a class="dropdown-item" href="{{ route('users.show', Auth::user()->id) }}">
-                                        <i class="fas fa-user fa-sm fa-fw mr-2 text-gray-400"></i>
-                                        Mon compte
-                                    </a>
-                                    <a class="dropdown-item" href="{{ route('wallet.index') }}">
-                                        <i class="bi bi-cash-coin me-2 fa-sm fa-fw mr-2 text-gray-400"></i>
-                                        Portemonnaie
-                                    </a>
-                                    <a class="dropdown-item" href="{{ route('messages.conversation') }}">
-                                        <i class="bi bi-chat-dots fa-sm fa-fw mr-2 text-gray-400"></i>
-                                        Mes Messages
-                                    </a>
-                                    <a class="dropdown-item" href="{{ route('user.purchases') }}">
-                                        <i class="bi bi-bag-check-fill me-2 fa-sm fa-fw mr-2 text-gray-400"></i>
-                                        Mes Achats
-                                    </a>
-                                    @if (auth()->user()->isAdmin())
-                                        <a class="dropdown-item" href="{{ route('admin.dashboard') }}">
-                                            <i class="bi bi-gear-fill me-2 fa-sm fa-fw mr-2 text-gray-400"></i>
-                                            Administration
-                                        </a>
-                                        <a class="dropdown-item" href="{{ route('admin.reports.index') }}">
-                                            <i class="bi bi-bag-check-fill me-2 fa-sm fa-fw mr-2 text-gray-400"></i>
-                                            Les signalements
-                                        </a>
-                                    @endif
-                                    <a class="dropdown-item" href="{{ route('user.sold.items') }}">
-                                        <i class="bi bi-tags-fill me-2 fa-sm fa-fw mr-2 text-gray-400"></i>
-                                        Mes Ventes
-                                    </a>
-                                    <div class="dropdown-divider"></div>
-                                    <a class="dropdown-item" href="#" onclick="event.preventDefault(); document.getElementById('logout-form').submit();">
-                                        <i class="fas fa-sign-out-alt fa-sm fa-fw mr-2 text-gray-400"></i>
-                                        Déconnexion
-                                    </a>
-                                    <form id="logout-form" action="{{ route('logout') }}" method="POST" style="display: none;">
-                                        @csrf
-                                    </form>
-                                </div>
-                            </li>
-                            @else
-                            <li class="nav-item dropdown no-arrow">
-                                <a class="nav-link dropdown-toggle" href="#" id="authDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
-                                    <span class="mr-2 d-none d-lg-inline text-gray-600 small">Connexion</span>
-                                    <img class="img-profile rounded-circle" src="{{ asset('img/undraw_profile.svg') }}" style="width: 30px; height: 30px;">
-                                </a>
-                                <div class="dropdown-menu dropdown-menu-right shadow animated--grow-in" aria-labelledby="authDropdown">
-                                    <a class="dropdown-item" href="{{ route('login') }}">
-                                        <i class="fas fa-sign-in-alt fa-sm fa-fw mr-2 text-gray-400"></i>
-                                        Se connecter
-                                    </a>
-                                    <a class="dropdown-item" href="{{ route('register') }}">
-                                        <i class="fas fa-user-plus fa-sm fa-fw mr-2 text-gray-400"></i>
-                                        S'inscrire
-                                    </a>
-                                </div>
-                            </li>
-                            @endauth
-                        </ul>
+@if (session('warning'))
+    <div class="alert alert-warning alert-dismissible fade show" role="alert">
+        {{ session('warning') }}
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+@endif
 
-                        <a class='menu-trigger'>
-                            <span>Menu</span>
-                        </a>
-                    </nav>
-                </div>
+@if (session('error'))
+    <div class="alert alert-danger alert-dismissible fade show" role="alert">
+        {{ session('error') }}
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+@endif
+
+{{-- Pour les erreurs de validation de formulaire Laravel --}}
+@if ($errors->any())
+    <div class="alert alert-danger alert-dismissible fade show" role="alert">
+        <ul>
+            @foreach ($errors->all() as $error)
+                <li>{{ $error }}</li>
+            @endforeach
+        </ul>
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+@endif
+     {{-- Bouton de retour en arrière --}}
+               <a href="{{ url()->previous() !== url()->current() ? url()->previous() : route('articles.index') }}"
+   class="back-arrow-link d-flex align-items-center me-3">
+  <i class="bi bi-arrow-left custom-arrow-icon"></i>
+</a>
+
+    <div class="container">
+        <div class="row">
+            <div class="col-12">
+ <nav class="navbar navbar-expand-lg navbar-light bg-light main-nav">
+    <div class="container-fluid">
+        <a class="navbar-brand logo" href="{{ url('/') }}">
+            <img src="{{ asset('assets/images/okazcoin.png') }}"
+                 alt="Logo Okazcoin"
+                 style="width: 200px; height: auto; background-color: white; padding: 2px;">
+        </a>
+
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
+            <span class="navbar-toggler-icon"></span>
+        </button>
+
+        <div class="collapse navbar-collapse justify-content-end" id="navbarNav">
+            <ul class="navbar-nav d-flex align-items-center">
+                @auth
+                <li class="nav-item dropdown no-arrow mx-1">
+                    <a class="nav-link dropdown-toggle" href="#" id="alertsDropdown" role="button" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                        <i class="fas fa-bell fa-fw"></i>
+                        @if(isset($navbarNotifications) && $navbarNotifications->count() > 0)
+                            <span class="badge badge-danger badge-counter">{{ $navbarNotifications->count() }}</span>
+                        @endif
+                    </a>
+                    <div class="dropdown-list dropdown-menu dropdown-menu-right shadow animated--grow-in" aria-labelledby="alertsDropdown">
+                        <h6 class="dropdown-header">Centre d'alertes</h6>
+                        @forelse ($navbarNotifications as $notification)
+                            @php
+                                $route = '#';
+                                $icon = 'fas fa-info-circle';
+                                $message = 'Nouvelle notification';
+                                $bgColor = 'bg-primary';
+
+                                $data = $notification->data;
+                                $conversationId = $data['conversation_id'] ?? null;
+                                $conversationRouteName = $data['conversation_route_name'] ?? 'messages.show_conversation';
+
+                                if ($notification->type === 'App\Notifications\MessageReceived') {
+                                    if (isset($data['type'])) {
+                                        if ($data['type'] === 'article_message') {
+                                            $route = $conversationId ? route($conversationRouteName, ['conversation' => $conversationId]) : '#';
+                                            $icon = 'fas fa-comment-alt';
+                                            $message = 'Nouveau message de ' . ($data['sender_name'] ?? 'Inconnu') . ' concernant l\'article : ' . ($data['article_name'] ?? 'N/A');
+                                        } elseif ($data['type'] === 'echange_message') {
+                                            $route = $conversationId ? route($conversationRouteName, ['conversation' => $conversationId]) : '#';
+                                            $icon = 'fas fa-exchange-alt';
+                                            $message = 'Nouveau message de ' . ($data['sender_name'] ?? 'Inconnu') . ' concernant l\'échange : ' . ($data['echange_name'] ?? 'N/A');
+                                            $bgColor = 'bg-info';
+                                        } else {
+                                            $route = $conversationId ? route($conversationRouteName, ['conversation' => $conversationId]) : '#';
+                                            $icon = 'fas fa-envelope';
+                                            $message = 'Nouveau message de ' . ($data['sender_name'] ?? 'Inconnu');
+                                        }
+                                    }
+                                } elseif ($notification->type === 'App\Notifications\NewDisputeNotification') {
+                                    $route = route('disputes.show', $data['dispute_id']);
+                                    $icon = 'fas fa-exclamation-triangle';
+                                    $bgColor = 'bg-warning';
+                                    $message = 'Nouveau litige créé';
+                                } elseif ($notification->type === 'App\Notifications\DisputeResolvedNotification') {
+                                    $route = route('disputes.show', $data['dispute_id']);
+                                    $icon = 'fas fa-check-circle';
+                                    $bgColor = 'bg-success';
+                                    $message = 'Litige résolu';
+                                }
+                            @endphp
+                            <a class="dropdown-item d-flex align-items-center" href="{{ $route }}">
+                                <div class="mr-3">
+                                    <div class="icon-circle {{ $bgColor }}">
+                                        <i class="{{ $icon }} text-white"></i>
+                                    </div>
+                                </div>
+                                <div>
+                                    <div class="small text-gray-500">{{ \Carbon\Carbon::parse($notification->created_at)->translatedFormat('d F Y') }}</div>
+                                    <span class="font-weight-bold">{{ $message }}</span>
+                                </div>
+                            </a>
+                        @empty
+                            <a class="dropdown-item text-center small text-gray-500">Aucune notification</a>
+                        @endforelse
+                        <a class="dropdown-item text-center small text-gray-500" href="{{ route('notifications.index') }}">Voir toutes les alertes</a>
+                    </div>
+                </li>
+                @endauth
+                {{-- <li class="nav-item">
+                    <a class="nav-link" href="/mon-compte">Mon Compte</a>
+                </li> --}}
+            </ul>
+        </div>
+    </div>
+</nav>
             </div>
         </div>
-    </header>
+    </div>
+</header>
 
     <div id="top">
         <div class="container-fluid">
@@ -254,8 +291,113 @@
     <main class="main-content flex-grow-1 py-4">
         <div class="container">
             @yield('content')
+           
+
         </div>
     </main>
+<nav class="fixed-bottom-nav">
+    {{-- ACCUEIL --}}
+    @if(!request()->routeIs('articles.index') && !request()->routeIs('articles.search'))
+        <div class="nav-item">
+            <a href="{{ route('articles.index') }}" class="nav-link">
+                <i class="fas fa-home icon text-danger"></i>
+                <span class="text-danger fw-bold">Accueil</span>
+            </a>
+        </div>
+    @endif
+
+    {{-- VENTE – Affiche Troc + Don (TOUT EN ROUGE) --}}
+    @if(request()->routeIs('articles.*') && !request()->routeIs('articles.create*'))
+        <div class="nav-item">
+            <a href="{{ route('echanges.index') }}" class="nav-link">
+                <i class="fas fa-exchange-alt icon text-danger"></i>
+                <span class="text-danger fw-bold">Troc</span>
+            </a>
+        </div>
+        <div class="nav-item">
+            <a href="{{ route('donations.index') }}" class="nav-link">
+                <i class="bi bi-gift-fill icon text-danger"></i>
+                <span class="text-danger fw-bold">Don</span>
+            </a>
+        </div>
+    @endif
+
+    {{-- TROC – Affiche Vente + Don (TOUT EN ROUGE) --}}
+    @if(request()->routeIs('echanges.*') && !request()->routeIs('echanges.create*'))
+        <div class="nav-item">
+            <a href="{{ route('articles.index') }}" class="nav-link">
+                <i class="fas fa-tag icon text-danger"></i>
+                <span class="text-danger fw-bold">Vente</span>
+            </a>
+        </div>
+        <div class="nav-item">
+            <a href="{{ route('donations.index') }}" class="nav-link">
+                <i class="bi bi-gift-fill icon text-danger"></i>
+                <span class="text-danger fw-bold">Don</span>
+            </a>
+        </div>
+    @endif
+
+    {{-- DON – Affiche Vente + Troc (TOUT EN ROUGE) --}}
+    @if(request()->routeIs('donations.*') && !request()->routeIs('donations.create*'))
+        <div class="nav-item">
+            <a href="{{ route('articles.index') }}" class="nav-link">
+                <i class="fas fa-tag icon text-danger"></i>
+                <span class="text-danger fw-bold">Vente</span>
+            </a>
+        </div>
+        <div class="nav-item">
+            <a href="{{ route('echanges.index') }}" class="nav-link">
+                <i class="fas fa-exchange-alt icon text-danger"></i>
+                <span class="text-danger fw-bold">Troc</span>
+            </a>
+        </div>
+    @endif
+
+    {{-- FAVORIS --}}
+    <div class="nav-item">
+        <a href="{{ route('favorites.index') }}" class="nav-link">
+            <i class="fas fa-heart icon text-danger"></i>
+            <span class="text-danger fw-bold">Favoris</span>
+        </a>
+    </div>
+
+    {{-- AJOUTER --}}
+    <div class="nav-item">
+        <a href="{{ route('articles.create-selection') }}" class="nav-link">
+            <i class="fas fa-plus-circle icon text-danger"></i>
+            <span class="text-danger fw-bold">Ajouter</span>
+        </a>
+    </div>
+
+    {{-- MESSAGES --}}
+    <div class="nav-item">
+        <a href="{{ route('messages.index') }}" class="nav-link">
+            <i class="bi bi-chat-dots-fill icon text-danger"></i>
+            <span class="text-danger fw-bold">Messages</span>
+        </a>
+    </div>
+
+    {{-- PROFIL --}}
+    <div class="nav-item">
+        @auth
+            <a href="{{ route('users.show', Auth::user()->id) }}" class="nav-link">
+                    <img class="img-profile rounded-circle border" 
+                     src="{{ auth()->user()->avatar ? asset('storage/avatars/'.auth()->user()->avatar) : asset('img/undraw_profile.svg') }}" 
+                     alt="Photo de profil" 
+                     style="width: 34px; height: 34px; object-fit: cover;">
+                <span class="text-danger fw-bold">Mon compte</span>
+            </a>
+        @else
+            <a href="{{ route('login') }}" class="nav-link">
+                <i class="fas fa-user-circle icon text-danger"></i>
+                <span class="text-danger fw-bold">Connexion</span>
+            </a>
+        @endauth
+    </div>
+</nav>
+
+
 
     <footer class="site-footer">
         <div class="container">
@@ -263,7 +405,9 @@
                 <div class="col-lg-4 mb-3 mb-lg-0">
                     <div class="logo">
                         <a href="{{ url('/') }}">
-                            <img src="{{ asset('assets/images/okazcoin-logo-white.png') }}" alt="Logo Okazcoin">
+<img src="{{ asset('assets/images/white-logo.png') }}"
+     alt="Logo Okazcoin"
+     style="width: 20px; height: auto;">
                         </a>
                     </div>
                 </div>
@@ -275,81 +419,206 @@
             </div>
         </div>
     </footer>
+<!-- 🧱 Dépendances principales -->
+<script src="https://code.jquery.com/jquery-3.7.1.min.js" 
+        integrity="sha256-/JqT3SQfawRcv/BIHPThkBvs0OEvtFFmqPF/lYI/Cxo=" 
+        crossorigin="anonymous"></script>
 
-    <!-- JavaScript Libraries -->
-    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-    <script src="{{ asset('assets/js/jquery-2.1.0.min.js') }}"></script>
-    <script src="{{ asset('assets/js/popper.js') }}"></script>
-    <script src="{{ asset('assets/js/bootstrap.min.js') }}"></script>
-    
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery-easing/1.4.1/jquery.easing.min.js"></script>
+<script src="https://code.jquery.com/ui/1.13.2/jquery-ui.min.js" crossorigin="anonymous"></script>
 
-    <!-- Plugin Scripts -->
-    <script src="{{ asset('assets/js/owl-carousel.js') }}"></script>
-    <script src="{{ asset('assets/js/accordions.js') }}"></script>
-    <script src="{{ asset('assets/js/datepicker.js') }}"></script>
-    <script src="{{ asset('assets/js/scrollreveal.min.js') }}"></script>
-    <script src="{{ asset('assets/js/waypoints.min.js') }}"></script>
-    <script src="{{ asset('assets/js/jquery.counterup.min.js') }}"></script>
-    <script src="{{ asset('assets/js/imgfix.min.js') }}"></script>
-    <script src="{{ asset('assets/js/slick.js') }}"></script>
-    <script src="{{ asset('assets/js/lightbox.js') }}"></script>
-    <script src="{{ asset('assets/js/isotope.js') }}"></script>
-    <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+<!-- ✅ Bootstrap 5 (bundle = avec Popper intégré, à charger une seule fois) -->
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" 
+        integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" 
+        crossorigin="anonymous"></script>
 
-    <!-- Leaflet JS -->
-    <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+<!-- 🌍 Librairies UI & effets -->
+<script src="https://unpkg.com/isotope-layout@3/dist/isotope.pkgd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/slick-carousel@1.8.1/slick/slick.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/OwlCarousel2/2.3.4/owl.carousel.min.js"></script>
+<script src="{{ asset('assets/js/scrollreveal.min.js') }}"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jquery-easing/1.4.1/jquery.easing.min.js"></script>
+<script src="{{ asset('assets/js/jquery.counterup.min.js') }}"></script>
+<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
-    <!-- Custom Scripts -->
-    <script src="{{ asset('assets/js/custom.js') }}"></script>
-    <script src="https://cdn.jsdelivr.net/gh/BlackrockDigital/startbootstrap-sb-admin-2@master/js/sb-admin-2.min.js"></script>
+<!-- 🗺️ Cartes -->
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
 
-    <script>
-        function initMap() {
-            const defaultLocation = { lat: 48.8566, lng: 2.3522 };
-            const map = new google.maps.Map(document.getElementById("map"), {
-                zoom: 12,
-                center: defaultLocation,
-                mapTypeControl: true,
-                streetViewControl: true,
-                fullscreenControl: true,
-            });
-            
-            new google.maps.Marker({
-                position: defaultLocation,
-                map: map,
-                title: "Localisation par défaut",
-            });
-            
-            if (navigator.geolocation) {
-                navigator.geolocation.getCurrentPosition(
-                    (position) => {
-                        const userLocation = {
-                            lat: position.coords.latitude,
-                            lng: position.coords.longitude,
-                        };
-                        
-                        map.setCenter(userLocation);
-                        new google.maps.Marker({
-                            position: userLocation,
-                            map: map,
-                            title: "Votre position",
-                            icon: {
-                                url: "http://maps.google.com/mapfiles/ms/icons/blue-dot.png"
-                            }
-                        });
-                    },
-                    () => {
-                        console.log("La géolocalisation a échoué");
-                    }
-                );
-            }
+<!-- ⚙️ Tes scripts internes -->
+<script src="{{ asset('assets/js/accordions.js') }}"></script>
+<script src="{{ asset('assets/js/datepicker.js') }}"></script>
+<script src="{{ asset('assets/js/imgfix.min.js') }}"></script>
+<script src="{{ asset('assets/js/lightbox.js') }}"></script>
+<script src="{{ asset('assets/js/custom.js') }}"></script>
+
+<!-- 📊 Dashboard Bootstrap Admin -->
+<script src="https://cdn.jsdelivr.net/gh/BlackrockDigital/startbootstrap-sb-admin-2@master/js/sb-admin-2.min.js"></script>
+
+<!-- ⚡ Alpine.js (asynchrone pour ne pas bloquer) -->
+<script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+
+<!-- 🚪 Script de confirmation de déconnexion -->
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const confirmLogoutBtn = document.getElementById('confirmLogoutBtn');
+    const logoutForm = document.getElementById('logout-form');
+    if (confirmLogoutBtn && logoutForm) {
+        confirmLogoutBtn.addEventListener('click', function (e) {
+            e.preventDefault();
+            logoutForm.submit();
+        });
+    }
+});
+</script>
+<!-- Auto-fermeture des alertes success/error après 8 secondes -->
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    // Toutes les alertes Bootstrap (success, danger, info, etc.)
+    document.querySelectorAll('.alert').forEach(function (alert) {
+        // Ne pas fermer les alertes avec bouton close manuel
+        if (alert.querySelector('.btn-close')) return;
+
+        // Ajoute le bouton close si pas déjà présent
+        if (!alert.querySelector('.btn-close')) {
+            alert.classList.add('position-relative', 'pe-5');
+            alert.insertAdjacentHTML('beforeend', `
+                <button type="button" class="btn-close position-absolute top-50 end-0 translate-middle-y me-3" 
+                        data-bs-dismiss="alert" aria-label="Fermer"></button>
+            `);
         }
-    </script>
 
-    @vite(['resources/js/app.js'])
-    @stack('scripts')
+        // Fermeture automatique après 8 secondes (8000 ms)
+        setTimeout(function () {
+            if (alert && alert.parentNode) {
+                const bsAlert = new bootstrap.Alert(alert);
+                bsAlert.close();
+            }
+        }, 8000);
+    });
+});
+</script>
+<script>
+// Gère tous les boutons "J’ai bien reçu/remis l’article"
+document.addEventListener('submit', function(e) {
+    const form = e.target;
+    if (!form.matches('form[action*="handover.confirm-delivery"]')) return;
+
+    e.preventDefault();
+
+    const btn = form.querySelector('button[type="submit"]');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span> Validation...';
+
+    fetch(form.action, {
+        method: 'POST',
+        body: new FormData(form),
+        headers: {
+            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+            'X-Requested-With': 'XMLHttpRequest'
+        }
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data.success) {
+            // Redirection fluide vers la conversation
+            window.location.href = data.redirect_url || window.location.href;
+        } else {
+            alert(data.message || 'Une erreur est survenue.');
+            btn.disabled = false;
+            btn.innerHTML = 'J’ai bien reçu / remis l’article';
+        }
+    })
+    .catch(() => {
+        alert('Erreur réseau.');
+        btn.disabled = false;
+        btn.innerHTML = 'J’ai bien reçu / remis l’article';
+    });
+});
+</script>
+<!-- 🗺️ Initialisation Google Maps -->
+<script>
+function initMap() {
+    const defaultLocation = { lat: 48.8566, lng: 2.3522 };
+    const mapElement = document.getElementById("map");
+
+    if (!mapElement) {
+        console.error("Erreur: L'élément HTML avec l'ID 'map' est introuvable.");
+        return;
+    }
+
+    const map = new google.maps.Map(mapElement, {
+        zoom: 12,
+        center: defaultLocation,
+        mapTypeControl: true,
+        streetViewControl: true,
+        fullscreenControl: true,
+    });
+
+    new google.maps.Marker({
+        position: defaultLocation,
+        map: map,
+        title: "Localisation par défaut",
+    });
+
+    if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+            (position) => {
+                const userLocation = {
+                    lat: position.coords.latitude,
+                    lng: position.coords.longitude,
+                };
+                map.setCenter(userLocation);
+                new google.maps.Marker({
+                    position: userLocation,
+                    map: map,
+                    title: "Votre position",
+                    icon: { url: "http://maps.google.com/mapfiles/ms/icons/blue-dot.png" }
+                });
+            },
+            () => console.log("Géolocalisation refusée ou indisponible.")
+        );
+    } else {
+        console.log("Votre navigateur ne supporte pas la géolocalisation.");
+    }
+}
+</script>
+<script async defer src="https://maps.googleapis.com/maps/api/js?key=YOUR_API_KEY&callback=initMap"></script>
+
+<!-- 🍪 Scripts soumis au consentement cookies -->
+@php use Whitecube\LaravelCookieConsent\Facades\Cookies; @endphp
+
+@if(Cookies::hasConsentFor('analytics'))
+    <script async src="https://www.googletagmanager.com/gtag/js?id=UA-XXXXX-Y"></script>
+    <script>
+        window.dataLayer = window.dataLayer || [];
+        function gtag(){dataLayer.push(arguments);}
+        gtag('js', new Date());
+        gtag('config', 'UA-XXXXX-Y');
+    </script>
+@endif
+
+@if(Cookies::hasConsentFor('marketing'))
+    <script>
+        !function(f,b,e,v,n,t,s){
+            if(f.fbq)return;n=f.fbq=function(){n.callMethod?
+            n.callMethod.apply(n,arguments):n.queue.push(arguments)};
+            if(!f._fbq)f._fbq=n;
+            n.push=n;n.loaded=!0;n.version='2.0';
+            n.queue=[];t=b.createElement(e);t.async=!0;
+            t.src=v;s=b.getElementsByTagName(e)[0];
+            s.parentNode.insertBefore(t,s)
+        }(window, document,'script','https://connect.facebook.net/en_US/fbevents.js');
+        fbq('init', 'YOUR_PIXEL_ID');
+        fbq('track', 'PageView');
+    </script>
+    <noscript>
+        <img height="1" width="1" style="display:none"
+             src="https://www.facebook.com/tr?id=YOUR_PIXEL_ID&ev=PageView&noscript=1"/>
+    </noscript>
+@endif
+
+@stack('scripts')
+
+    @cookieconsentview 
 </body>
 </html>

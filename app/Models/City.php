@@ -7,6 +7,11 @@ use Illuminate\Database\Eloquent\Model;
 
 class City extends Model
 {
+     protected $fillable =[
+        'name',
+        'postal_code',
+        'country_code',
+     ];
     use HasFactory;
 
     // Accessors pour obtenir la latitude et la longitude séparées
@@ -20,5 +25,9 @@ class City extends Model
     {
         $coordinates = explode(',', $this->gps_coordinates);
         return isset($coordinates[1]) ? floatval($coordinates[1]) : null;
+    }
+    public function users()
+    {
+        return $this->hasMany(User::class);
     }
 }

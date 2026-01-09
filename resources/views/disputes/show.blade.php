@@ -1,385 +1,170 @@
-<!DOCTYPE html>
-<html lang="fr">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Détail du litige</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css">
-    <style>
-        :root {
-            --primary: #4e73df;
-            --danger: #e74a3b;
-            --danger-light: #f8d7da;
-            --danger-dark: #c53030;
-            --success: #1cc88a;
-            --warning: #f6c23e;
-            --gray-100: #f8f9fc;
-            --gray-200: #eaecf4;
-            --gray-300: #dddfeb;
-            --gray-600: #6e707e;
-            --gray-800: #5a5c69;
-        }
-        
-        body {
-            background-color: var(--gray-100);
-            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-            color: var(--gray-800);
-        }
-        
-        .dispute-container {
-            max-width: 900px;
-        }
-        
-        .dispute-card {
-            border: none;
-            border-radius: 20px;
-            overflow: hidden;
-            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.1);
-        }
-        
-        .card-header-danger {
-            background: linear-gradient(135deg, var(--danger) 0%, var(--danger-dark) 100%);
-            border-bottom: none;
-            padding: 1.5rem 2rem;
-            position: relative;
-        }
-        
-        .card-header-danger::after {
-            content: '';
-            position: absolute;
-            bottom: 0;
-            left: 0;
-            right: 0;
-            height: 1px;
-            background: rgba(255, 255, 255, 0.2);
-        }
-        
-        .dispute-title {
-            font-weight: 700;
-            font-size: 1.5rem;
-            letter-spacing: -0.02em;
-            display: flex;
-            align-items: center;
-        }
-        
-        .dispute-icon {
-            font-size: 1.75rem;
-            margin-right: 1rem;
-            background: rgba(255, 255, 255, 0.2);
-            width: 50px;
-            height: 50px;
-            border-radius: 50%;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
-        
-        .status-badge {
-            padding: 0.5rem 1rem;
-            border-radius: 20px;
-            font-weight: 600;
-            font-size: 0.9rem;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            background: rgba(255, 255, 255, 0.2);
-            backdrop-filter: blur(10px);
-            border: 1px solid rgba(255, 255, 255, 0.3);
-        }
-        
-        .card-body {
-            padding: 2rem;
-            background-color: white;
-        }
-        
-        .dispute-info {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 1.5rem;
-            margin-bottom: 1.5rem;
-        }
-        
-        .info-item {
-            display: flex;
-            align-items: center;
-            color: var(--gray-600);
-            font-size: 0.95rem;
-        }
-        
-        .info-item i {
-            margin-right: 0.75rem;
-            color: var(--danger);
-            font-size: 1.1rem;
-            width: 20px;
-            text-align: center;
-        }
-        
-        .divider {
-            height: 1px;
-            background: linear-gradient(90deg, transparent 0%, var(--gray-300) 50%, transparent 100%);
-            margin: 2rem 0;
-        }
-        
-        .messages-container {
-            max-height: 450px;
-            overflow-y: auto;
-            padding-right: 0.5rem;
-        }
-        
-        /* Style de la barre de défilement */
-        .messages-container::-webkit-scrollbar {
-            width: 6px;
-        }
-        
-        .messages-container::-webkit-scrollbar-track {
-            background: var(--gray-100);
-            border-radius: 10px;
-        }
-        
-        .messages-container::-webkit-scrollbar-thumb {
-            background: var(--gray-300);
-            border-radius: 10px;
-        }
-        
-        .messages-container::-webkit-scrollbar-thumb:hover {
-            background: var(--gray-400);
-        }
-        
-        .message {
-            margin-bottom: 1.5rem;
-            animation: fadeIn 0.5s ease;
-        }
-        
-        @keyframes fadeIn {
-            from { opacity: 0; transform: translateY(10px); }
-            to { opacity: 1; transform: translateY(0); }
-        }
-        
-        .message-user {
-            display: flex;
-            justify-content: flex-end;
-        }
-        
-        .message-other {
-            display: flex;
-            justify-content: flex-start;
-        }
-        
-        .message-bubble {
-            max-width: 75%;
-            padding: 1rem 1.25rem;
-            border-radius: 18px;
-            position: relative;
-            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-        }
-        
-        .message-user .message-bubble {
-            background: linear-gradient(135deg, var(--primary) 0%, #3a56c6 100%);
-            color: white;
-            border-bottom-right-radius: 5px;
-        }
-        
-        .message-other .message-bubble {
-            background-color: var(--gray-100);
-            color: var(--gray-800);
-            border-bottom-left-radius: 5px;
-        }
-        
-        .message-sender {
-            font-weight: 600;
-            font-size: 0.9rem;
-            margin-bottom: 0.4rem;
-        }
-        
-        .message-content {
-            margin-bottom: 0.5rem;
-            line-height: 1.5;
-        }
-        
-        .message-time {
-            font-size: 0.75rem;
-            opacity: 0.8;
-            text-align: right;
-        }
-        
-        .message-other .message-time {
-            text-align: left;
-        }
-        
-        .reply-form {
-            background-color: white;
-            border-top: 1px solid var(--gray-200);
-            padding: 1.5rem 2rem;
-        }
-        
-        .form-group {
-            margin-bottom: 0;
-        }
-        
-        .form-control {
-            border-radius: 12px;
-            padding: 1rem 1.25rem;
-            border: 2px solid var(--gray-200);
-            resize: none;
-            transition: all 0.3s ease;
-        }
-        
-        .form-control:focus {
-            border-color: var(--primary);
-            box-shadow: 0 0 0 3px rgba(78, 115, 223, 0.15);
-        }
-        
-        .btn-send {
-            border-radius: 12px;
-            padding: 1rem 1.5rem;
-            font-weight: 600;
-            background: linear-gradient(135deg, var(--primary) 0%, #3a56c6 100%);
-            border: none;
-            transition: all 0.3s ease;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
-        
-        .btn-send:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 4px 12px rgba(78, 115, 223, 0.3);
-        }
-        
-        .btn-send i {
-            margin-right: 0.5rem;
-        }
-        
-        @media (max-width: 768px) {
-            .dispute-title {
-                font-size: 1.25rem;
-            }
-            
-            .dispute-icon {
-                width: 40px;
-                height: 40px;
-                font-size: 1.25rem;
-            }
-            
-            .card-body, .reply-form {
-                padding: 1.5rem;
-            }
-            
-            .message-bubble {
-                max-width: 85%;
-            }
-            
-            .dispute-info {
-                flex-direction: column;
-                gap: 1rem;
-            }
-        }
-        
-        .empty-messages {
-            text-align: center;
-            padding: 2rem;
-            color: var(--gray-600);
-        }
-        
-        .empty-messages i {
-            font-size: 3rem;
-            margin-bottom: 1rem;
-            color: var(--gray-300);
-        }
-    </style>
-</head>
-<body>
-    <div class="container my-5 dispute-container">
-        <a href="javascript:history.back()" class="btn btn-secondary d-flex align-items-center fw-bold py-2 px-3 rounded-pill shadow-sm">
-    <i class="bi bi-arrow-left me-2"></i>
-    Retour
-</a>
-        <div class="row justify-content-center">
-            <div class="col-12">
-                <div class="card dispute-card">
-                    {{-- En-tête du litige --}}
-                    <div class="card-header card-header-danger">
-                        <div class="d-flex justify-content-between align-items-center">
-                            <h4 class="dispute-title text-white mb-0">
-                                <div class="dispute-icon">
-                                    <i class="fas fa-exclamation-triangle"></i>
+@extends('layouts.app2')
+
+@section('title', 'Litige #' . $dispute->id)
+@section('page-title', 'Litige #' . $dispute->id)
+
+@section('content')
+<div class="container py-5">
+    <!-- Bouton Retour -->
+    <div class="mb-4">
+        <a href="javascript:history.back()" class="btn btn-outline-secondary rounded-pill px-5 py-3 fw-medium shadow-sm d-inline-flex align-items-center gap-2">
+            <i class="bi bi-arrow-left fs-5"></i>
+            Retour
+        </a>
+    </div>
+
+    <div class="row justify-content-center">
+        <div class="col-12 col-xl-10">
+            <div class="card border-0 shadow-xl rounded-4 overflow-hidden bg-white">
+                <!-- En-tête du litige – Plus doux et élégant -->
+                <div class="card-header bg-light border-0 py-5 px-5 px-lg-6">
+                    <div class="row align-items-center">
+                        <div class="col-lg-8">
+                            <div class="d-flex align-items-center gap-4 mb-3">
+                                <div class="bg-danger bg-opacity-10 rounded-4 p-4 shadow-sm">
+                                    <i class="bi bi-gavel text-danger fs-2"></i>
                                 </div>
-                                Litige #{{ $dispute->id }} - Commande #{{ $dispute->order->id }}
-                            </h4>
-                            <span class="status-badge text-white">{{ ucfirst($dispute->status) }}</span>
-                        </div>
-        <button type="button" class="btn btn-danger d-flex align-items-center justify-content-center fw-bold py-2 px-3 rounded-pill shadow-sm" data-bs-toggle="modal" data-bs-target="#reportDisputeModal">
-    <i class="bi bi-flag-fill me-2"></i>
-    Demander une intervention
-</button>
-
-                    <div class="card-body">
-                        {{-- Détails du litige --}}
-                        <div class="dispute-info">
-                            <div class="info-item">
-                                <i class="fas fa-flag"></i>
-                                <span><strong>Raison :</strong> {{ $dispute->reasons }}</span>
-                            </div>
-                            <div class="info-item">
-                                <i class="fas fa-user"></i>
-                                <span><strong>Ouvert par :</strong> {{ $dispute->user->name }}</span>
-                            </div>
-                            <div class="info-item">
-                                <i class="fas fa-calendar"></i>
-                                <span><strong>Date :</strong> {{ $dispute->created_at->format('d/m/Y à H:i') }}</span>
-                            </div>
-                        </div>
-
-                        <div class="divider"></div>
-
-                        {{-- Section des messages --}}
-                        <h5 class="mb-3 d-flex align-items-center">
-                            <i class="fas fa-comments text-danger me-2"></i>
-                            Conversation
-                        </h5>
-                        
-                        <div class="messages-container">
-                            @if($dispute->messages->count() > 0)
-                                @foreach ($dispute->messages as $message)
-                                    @if ($message->user_id === Auth::id())
-                                        <div class="message message-user">
-                                            <div class="message-bubble">
-                                                <div class="message-sender">Vous</div>
-                                                <div class="message-content">{{ $message->content }}</div>
-                                                <div class="message-time">{{ $message->created_at->diffForHumans() }}</div>
-                                            </div>
-                                        </div>
-                                    @else
-                                        <div class="message message-other">
-                                            <div class="message-bubble">
-                                                <div class="message-sender">{{ $message->user->name }}</div>
-                                                <div class="message-content">{{ $message->content }}</div>
-                                                <div class="message-time">{{ $message->created_at->diffForHumans() }}</div>
-                                            </div>
-                                        </div>
-                                    @endif
-                                @endforeach
-                            @else
-                                <div class="empty-messages">
-                                    <i class="fas fa-comment-slash"></i>
-                                    <p>Aucun message pour le moment</p>
+                                <div>
+                                    <h1 class="h2 fw-bold mb-1 text-dark">
+                                        Litige #{{ $dispute->id }}
+                                    </h1>
+                                    <p class="text-muted mb-0 fs-5">
+                                        Commande #{{ $dispute->order->id }} • 
+                                        Ouvert le {{ $dispute->created_at->isoFormat('D MMMM YYYY à HH:mm') }}
+                                    </p>
                                 </div>
-                            @endif
+                            </div>
                         </div>
 
-                        <div class="divider"></div>
+                        <div class="col-lg-4 text-lg-end mt-4 mt-lg-0">
+                            <div class="d-inline-block text-center">
+                                <div class="badge bg-danger text-white rounded-pill px-5 py-3 fs-5 fw-bold shadow-sm mb-3">
+                                    {{ ucfirst(str_replace('_', ' ', $dispute->status)) }}
+                                </div>
 
-                        {{-- Formulaire pour répondre --}}
-                        <form action="{{ route('disputes.reply', $dispute->id) }}" method="POST">
+                                @if($dispute->status === 'open')
+                                    <div>
+                                        <button type="button" 
+                                                class="btn btn-outline-danger rounded-pill px-5 py-3 fw-bold shadow d-inline-flex align-items-center gap-2"
+                                                data-bs-toggle="modal" 
+                                                data-bs-target="#reportDisputeModal">
+                                            <i class="bi bi-flag-fill fs-5"></i>
+                                            Demander une intervention
+                                        </button>
+                                        <small class="d-block text-muted mt-2">
+                                            En cas de problème grave ou bloqué
+                                        </small>
+                                    </div>
+                                @endif
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Infos rapides -->
+                <div class="p-5 border-bottom bg-gray-50">
+                    <div class="row g-5">
+                        <div class="col-md-6">
+                            <div class="d-flex align-items-center gap-4">
+                                <div class="bg-danger bg-opacity-10 rounded-4 p-3 shadow-sm">
+                                    <i class="bi bi-flag-fill text-danger fs-4"></i>
+                                </div>
+                                <div>
+                                    <small class="text-muted fw-medium">Motif du litige</small>
+                                    <div class="fw-bold fs-5">{{ ucfirst(str_replace('_', ' ', $dispute->reasons)) }}</div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="d-flex align-items-center gap-4">
+                                <div class="bg-primary bg-opacity-10 rounded-4 p-3 shadow-sm">
+                                    <i class="bi bi-person-fill text-primary fs-4"></i>
+                                </div>
+                                <div>
+                                    <small class="text-muted fw-medium">Ouvert par</small>
+                                    <div class="fw-bold fs-5">{{ $dispute->user->name }}</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Conversation -->
+                <div class="p-5">
+                    <h4 class="fw-bold mb-5 d-flex align-items-center gap-3 text-primary">
+                        <i class="bi bi-chat-dots-fill fs-3"></i>
+                        Conversation
+                    </h4>
+
+                    <div class="messages-container bg-white rounded-4 shadow-sm p-4 border" style="max-height: 600px; overflow-y: auto;">
+                        @if($dispute->messages->isEmpty())
+                            <div class="text-center py-6 text-muted">
+                                <i class="bi bi-chat-left fs-1 mb-4 opacity-50"></i>
+                                <p class="mb-2 fs-5">Aucun message pour le moment</p>
+                                <small>Commencez la discussion ci-dessous</small>
+                            </div>
+                        @else
+                            @foreach($dispute->messages as $message)
+                                <div class="d-flex {{ $message->user_id === Auth::id() ? 'justify-content-end' : 'justify-content-start' }} mb-4">
+                                    <div class="message-bubble {{ $message->user_id === Auth::id() ? 'bg-primary text-white' : 'bg-light border' }} rounded-4 p-4 shadow-sm" style="max-width: 75%;">
+                                        <div class="d-flex align-items-center gap-3 mb-3">
+                                            <strong class="fs-6">{{ $message->user_id === Auth::id() ? 'Vous' : $message->user->name }}</strong>
+                                            <small class="opacity-75">{{ $message->created_at->diffForHumans() }}</small>
+                                        </div>
+                                        <div class="message-content mb-3 fs-5 lh-lg">{{ nl2br(e($message->content)) }}</div>
+
+                                        @if($message->attachments->count() > 0)
+                                            <div class="attachments pt-3 border-top border-opacity-25">
+                                                <small class="d-block mb-3 fw-bold opacity-75">
+                                                    <i class="bi bi-paperclip me-2"></i>
+                                                    Pièces jointes ({{ $message->attachments->count() }})
+                                                </small>
+                                                <div class="d-grid gap-3" style="grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));">
+                                                    @foreach($message->attachments as $attachment)
+                                                        <a href="{{ $attachment->url }}" target="_blank" 
+                                                           class="btn {{ str_starts_with($attachment->mime_type, 'image/') ? 'btn-outline-info' : 'btn-outline-secondary' }} rounded-3 d-flex align-items-center gap-3 p-3 shadow-sm hover-lift">
+                                                            @if(str_starts_with($attachment->mime_type, 'image/'))
+                                                                <i class="bi bi-image fs-4"></i>
+                                                            @else
+                                                                <i class="bi bi-file-earmark-text fs-4"></i>
+                                                            @endif
+                                                            <div class="text-start">
+                                                                <div class="fw-bold small text-truncate" style="max-width: 150px;">{{ $attachment->filename }}</div>
+                                                                <small class="text-muted">{{ number_format($attachment->size / 1024, 1) }} Ko</small>
+                                                            </div>
+                                                        </a>
+                                                    @endforeach
+                                                </div>
+                                            </div>
+                                        @endif
+                                    </div>
+                                </div>
+                            @endforeach
+                        @endif
+                    </div>
+
+                    <!-- Formulaire de réponse -->
+                    <div class="mt-5 p-5 bg-light rounded-4 shadow-sm">
+                        <form action="{{ route('disputes.reply', $dispute->id) }}" method="POST" enctype="multipart/form-data">
                             @csrf
-                            <div class="form-group">
-                                <div class="input-group">
-                                    <textarea name="content" class="form-control" rows="3" placeholder="Écrivez votre réponse..." required></textarea>
-                                    <button type="submit" class="btn btn-send text-white">
-                                        <i class="fas fa-paper-plane"></i> Envoyer
-                                    </button>
+                            <div class="mb-4">
+                                <textarea name="content" class="form-control rounded-4 shadow-sm border-0" 
+                                          rows="5" placeholder="Écrivez votre message ici..." required 
+                                          style="resize: none; font-size: 1.1rem;"></textarea>
+                            </div>
+                            <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-4">
+                                <div class="d-flex align-items-center gap-3">
+                                    <input type="file" name="attachments[]" multiple class="form-control form-control-lg rounded-4 shadow-sm" 
+                                           accept="image/*,.pdf,.doc,.docx,.zip">
+                                    <small class="text-muted fw-medium">
+                                        <i class="bi bi-paperclip me-1"></i>
+                                        Joindre des preuves
+                                    </small>
                                 </div>
+                                <button type="submit" class="btn btn-primary rounded-pill px-6 py-4 fw-bold shadow d-inline-flex align-items-center gap-3">
+                                    <i class="bi bi-send-fill fs-4"></i>
+                                    Envoyer
+                                </button>
                             </div>
                         </form>
                     </div>
@@ -387,71 +172,188 @@
             </div>
         </div>
     </div>
+</div>
+
+{{-- Modale Intervention Admin --}}
 <div class="modal fade" id="reportDisputeModal" tabindex="-1" aria-labelledby="reportDisputeModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content rounded-4 shadow-lg border-0">
-            <div class="modal-header bg-danger text-white border-0 rounded-top-4">
-                <h5 class="modal-title fw-bold" id="reportDisputeModalLabel">
-                    <i class="bi bi-flag-fill me-2"></i>
-                    Signaler ce litige
-                </h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+        <div class="modal-content rounded-5 shadow-2xl border-0 overflow-hidden">
+            <div class="modal-header border-0 flex-column align-items-center pt-5 pb-3 text-center" style="background: linear-gradient(180deg, #fff5f5 0%, #ffffff 100%);">
+                <div class="icon-box bg-light-danger mb-3 shadow-sm">
+                    <i class="bi bi-exclamation-octagon-fill text-danger fs-1"></i>
+                </div>
+                <h4 class="modal-title fw-bolder text-dark" id="reportDisputeModalLabel">Intervention Admin</h4>
+                <p class="text-muted px-4">Un modérateur examinera l'historique complet de cette discussion.</p>
+                <button type="button" class="btn-close position-absolute top-0 end-0 m-4" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-        <div class="modal-body p-4">
-    <p>Expliquez la raison pour laquelle vous demandez une intervention d'un administrateur.</p>
-    
-    {{-- Formulaire de signalement --}}
-    <form action="{{ route('disputes.report', $dispute->id) }}" method="POST">
-        @csrf
-        
-        <input type="hidden" name="user_id" value="{{ Auth::id() }}">
-        <input type="hidden" name="dispute_id" value="{{ $dispute->id }}">
 
-        <div class="mb-3">
-            <label for="reason" class="form-label fw-bold">Raison du signalement</label>
-            <select class="form-select" id="reason" name="reason" required>
-                <option selected disabled value="">Choisir une raison...</option>
-                <option value="Non-respect des conditions">Non-respect des conditions</option>
-                <option value="Menaces ou insultes">Menaces ou insultes</option>
-                <option value="Spam ou contenu inapproprié">Spam ou contenu inapproprié</option>
-                <option value="Autre">Autre (préciser dans la description)</option>
-            </select>
-        </div>
-        <div class="mb-3">
-            <label for="description" class="form-label fw-bold">Description (facultatif)</label>
-            <textarea class="form-control" id="description" name="description" rows="4" placeholder="Fournissez plus de détails ici..."></textarea>
-        </div>
-        <div class="d-grid gap-2 mt-4">
-            <button type="submit" class="btn btn-danger fw-bold py-2">
-                Envoyer le signalement
-            </button>
-        </div>
-    </form>
+            <div class="modal-body p-4 pt-2">
+                <form action="{{ route('disputes.report', $dispute->id) }}" method="POST">
+                    @csrf
+                    <input type="hidden" name="user_id" value="{{ Auth::id() }}">
+                    <input type="hidden" name="dispute_id" value="{{ $dispute->id }}">
+
+                    <div class="mb-4">
+                        <label for="reason" class="form-label small fw-bold text-uppercase tracking-wider text-muted">Motif du signalement</label>
+                        <div class="input-group-custom">
+                       <select class="form-select border-2 rounded-4 py-3 px-4 shadow-none custom-focus" id="reason" name="reason" required>
+    <option value="" disabled selected>Pourquoi demandez-vous une médiation ?</option>
+    
+    {{-- Blocage de négociation --}}
+    <option value="no_agreement">🤝 Désaccord persistant (Aucun compromis possible)</option>
+    <option value="no_response">⏳ Absence de réponse de l'autre partie</option>
+    
+    {{-- Problème d'exécution --}}
+    <option value="fake_evidence">🚫 Preuves fournies jugées fausses ou incomplètes</option>
+    <option value="uncooperative">😤 Partie adverse non coopérative ou de mauvaise foi</option>
+    <option value="refusal_refund">❌ Refus de remboursement malgré accord ou preuve</option>
+    {{-- Gravité / Sécurité --}}
+    <option value="harassment">😡 Comportement agressif, insultes ou menaces</option>
+    <option value="fraud_suspicion">⚠️ Suspicion de fraude ou de contournement du système</option>
+    <option value="rules_violation">📜 Vente d'article interdit ou non conforme aux règles</option>
+    {{-- Autre --}}
+    <option value="other">❓ Autre raison (préciser dans la description)</option>
+</select>
+<div class="mt-2 text-muted small px-2">
+    <i class="bi bi-info-circle me-1"></i> 
+   Notre equipe prendra une décision finale après analyse de vos échanges.
 </div>
+                        </div>
+                    </div>
+
+                    <div class="mb-4">
+                        <label for="description" class="form-label small fw-bold text-uppercase tracking-wider text-muted">Détails supplémentaires</label>
+                      <textarea class="form-control rounded-4 shadow-sm py-4 fs-5" 
+                      id="description" 
+                      name="description" 
+                      rows="7" 
+                      required
+                      placeholder="Expliquez ce qui s'est passé, depuis quand il n'y a plus de réponse, ce qui a été dit, vos tentatives de résolution..."></textarea>
+            <small class="text-muted mt-2 d-block">
+                <i class="bi bi-lightbulb-fill text-warning me-1"></i>
+                Soyez précis : dates, messages clés, preuves... cela accélère le traitement.
+            </small>
+        </div>
+<div class="d-flex justify-content-end mt-1">
+    <small id="char-count" class="text-muted" style="font-size: 0.75rem;">0 / 1000 caractères</small>
+</div>
+                    <div class="d-flex gap-3 mt-5">
+                        <button type="button" class="btn btn-light rounded-pill fw-bold py-3 w-100 border text-muted" data-bs-dismiss="modal">
+                            Annuler
+                        </button>
+                        <button type="submit" class="btn btn-danger rounded-pill fw-bold py-3 w-100 shadow-danger-btn">
+                            <i class="bi bi-megaphone-fill me-2"></i>Envoyer
+                        </button>
+                    </div>
+                </form>
+            </div>
+            
+            <div class="modal-footer border-0 justify-content-center pb-4">
+                <small class="text-muted d-flex align-items-center">
+                    <i class="bi bi-shield-lock me-2"></i> Signalement confidentiel et sécurisé
+                </small>
+            </div>
         </div>
     </div>
 </div>
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    <script>
-        document.addEventListener('DOMContentLoaded', function() {
-            // Faire défiler vers le bas pour voir les nouveaux messages
-            const messagesContainer = document.querySelector('.messages-container');
-            if (messagesContainer) {
-                messagesContainer.scrollTop = messagesContainer.scrollHeight;
-            }
-            
-            // Focus automatique sur le textarea
-            const textarea = document.querySelector('textarea[name="content"]');
-            if (textarea) {
-                textarea.focus();
-            }
-            
-            // Animation pour les nouveaux messages
-            const messages = document.querySelectorAll('.message');
-            messages.forEach((message, index) => {
-                message.style.animationDelay = `${index * 0.1}s`;
-            });
-        });
-    </script>
-</body>
-</html>
+@endsection
+
+@push('styles')
+<style>
+    .custom-focus:focus {
+        border-color: #dc3545 !important;
+        background-color: #fffafa;
+        box-shadow: 0 0 0 0.25rem rgba(220, 53, 69, 0.1) !important;
+    }
+
+    /* Boîte d'icône décorative */
+    .icon-box {
+        width: 80px;
+        height: 80px;
+        border-radius: 24px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background-color: #fff;
+    }
+
+    .bg-light-danger {
+        background-color: #fff5f5;
+        border: 2px solid #fee2e2;
+    }
+
+    /* Ombre portée personnalisée pour le bouton danger */
+    .shadow-danger-btn {
+        box-shadow: 0 10px 20px -5px rgba(220, 53, 69, 0.4);
+        transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .shadow-danger-btn:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 15px 25px -5px rgba(220, 53, 69, 0.5);
+    }
+
+    /* Espacement des lettres pour les labels */
+    .tracking-wider {
+        letter-spacing: 0.05em;
+    }
+
+    /* Arrondi spécial pour les ombres de modale */
+    .shadow-2xl {
+        box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25) !important;
+    }
+
+    /* Animation d'ouverture fluide */
+    .modal.fade .modal-dialog {
+        transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+        transform: scale(0.9) translateY(20px);
+    }
+    .modal.show .modal-dialog {
+        transform: scale(1) translateY(0);
+    }
+    .shadow-xl { box-shadow: 0 20px 40px rgba(0,0,0,0.12) !important; }
+    .hover-lift { transition: transform 0.3s ease, box-shadow 0.3s ease; }
+    .hover-lift:hover { transform: translateY(-5px); box-shadow: 0 15px 35px rgba(0,0,0,0.15) !important; }
+    .bg-gray-50 { background-color: #f9fafb; }
+    .messages-container { scrollbar-width: thin; }
+    .messages-container::-webkit-scrollbar { width: 6px; }
+    .messages-container::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+    .message-bubble { transition: all 0.3s ease; }
+    .message-bubble:hover { transform: translateY(-3px); }
+</style>
+@endpush
+
+@push('scripts')
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const container = document.querySelector('.messages-container');
+    if (container) {
+        container.scrollTop = container.scrollHeight;
+    }
+
+    const textarea = document.querySelector('textarea[name="content"]');
+    if (textarea) textarea.focus();
+});
+document.addEventListener('DOMContentLoaded', function () {
+    const textarea = document.getElementById('description');
+    const charCount = document.getElementById('char-count');
+    const form = textarea.closest('form');
+    const submitBtn = form.querySelector('button[type="submit"]');
+
+    // Mise à jour du compteur
+    textarea.addEventListener('input', function () {
+        const length = this.value.length;
+        charCount.textContent = `${length} / 1000 caractères`;
+        
+        if (length > 950) charCount.classList.replace('text-muted', 'text-danger');
+        else charCount.classList.replace('text-danger', 'text-muted');
+    });
+
+    // Éviter le double-clic au moment de l'envoi
+    form.addEventListener('submit', function () {
+        submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Envoi en cours...';
+        submitBtn.disabled = true;
+    });
+});
+</script>
+@endpush

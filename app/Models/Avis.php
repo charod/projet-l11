@@ -12,7 +12,8 @@ class Avis extends Model
         'transaction_id',
         'note',
         'comment',
-        'article_id', // Ajout de l'ID de l'article
+        'article_id', 
+        'echange_id',
     ];
 
     // Relation avec l'auteur de l'avis
@@ -35,5 +36,9 @@ class Avis extends Model
     public function article()
     {
         return $this->belongsTo(Article::class, 'article_id');
+    }
+    public function echange()
+    {
+        return $this->belongsTo(Echange::class, 'echange_id');
     }
 }

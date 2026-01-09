@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
 use Laravel\Scout\Searchable; // 👈 Assurez-vous d'avoir cette ligne
 use Illuminate\Support\Facades\Auth;
 
@@ -27,6 +28,9 @@ class Article extends Model
         'featured_until',
         'is_urgent',
         'urgent_until',
+        'package_size_profile', // 👈 Ajout du champ package_size_profile
+        'type_remise',
+        'state'
     ];
 
     protected $casts = [
@@ -37,9 +41,10 @@ class Article extends Model
         'is_urgent' => 'boolean',
         'urgent_until' => 'datetime',
         'price' => 'float', // 👈 Assurez-vous que le prix est casté en nombre
+
     ];
 
-    protected $appends = ['shipping', 'main_photo', 'first_image', 'primary_photo_url'];
+  protected $appends = ['shipping', 'primary_photo_url'];
 
     // --- MeiliSearch Configuration ---
 
@@ -106,14 +111,27 @@ class Article extends Model
         return $this->hasOne(Order::class);
     }
 
-    public function getMainPhotoAttribute()
+// app/Models/Article.php
+public function getMainPhotoAttribute()
+{
+    return $this->photos->isNotEmpty()
+        ? $this->photos->first()->url   // ← URL complète
+        : asset('images/default-article.png');
+}
+public function getFirstImageAttribute()
     {
         if ($this->photos->isNotEmpty()) {
             return $this->photos->first()->url;
         }
         return asset('images/default-article.png');
     }
-
+    public function getPrimaryPhotoUrlAttribute()
+    {
+        if ($this->photos->isNotEmpty()) {
+            return asset('storage/' . $this->photos->first()->path); // Cette ligne était problématique si 'path' n'existait pas ou si 'asset()' était appelé à nouveau
+        }
+        return 'URL_de_votre_image_par_defaut';
+    }
     public function avis()
     {
         return $this->hasMany(Avis::class);
@@ -129,22 +147,13 @@ class Article extends Model
         return $this->hasMany(Photo::class);
     }
 
-    public function getFirstImageAttribute()
-    {
-         if ($this->photos->isNotEmpty()) {
-             return $this->photos->first()->url;
-         }
-        return asset('images/default-article.png');
-    }
-    
+
     public function messages()
     {
         return $this->hasMany(Message::class);
     }
 
-    // --- Les méthodes de la classe ne sont pas impactées par la recherche MeiliSearch,
-    // mais leur présence est importante pour le modèle complet ---
-
+   
     public function scopeWithinRadius($query, $lat, $lng, $radius)
     {
         if (!$lat || !$lng) return $query;
@@ -205,16 +214,14 @@ class Article extends Model
         return $this->hasOne(Transaction::class);
     }
 
-    public function getPrimaryPhotoUrlAttribute()
-    {
-        if ($this->photos->isNotEmpty()) {
-            return asset('storage/' . $this->photos->first()->path);
-        }
-        return 'URL_de_votre_image_par_defaut';
-    }
+   
 
     public function getIsPaidAttribute()
     {
         return $this->transaction()->where('status', 'paid')->exists();
     }
+    public function vehicleDetail()
+{
+    return $this->hasOne(VehicleDetail::class);
+}
 }

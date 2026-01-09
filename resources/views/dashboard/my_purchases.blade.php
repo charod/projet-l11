@@ -72,13 +72,9 @@
                                                 <td>
                                                     <div class="d-flex align-items-center">
                                                         @if($item->article && $item->article->photos->isNotEmpty())
-                                                            <img src="{{ $item->article->photos->first()->url }}" 
-                                                                class="rounded me-3 object-fit-cover" 
-                                                                style="width: 80px; height: 80px;" 
-                                                                alt="{{ $item->article->name }}">
+                                                            <img src="{{ $item->article->photos->first()->url }}" class="rounded me-3 object-fit-cover" style="width: 80px; height: 80px;" alt="{{ $item->article->name }}">
                                                         @else
-                                                            <div class="rounded me-3 bg-light d-flex align-items-center justify-content-center" 
-                                                                style="width: 80px; height: 80px;">
+                                                            <div class="rounded me-3 bg-light d-flex align-items-center justify-content-center" style="width: 80px; height: 80px;">
                                                                 <i class="fas fa-image text-muted"></i>
                                                             </div>
                                                         @endif
@@ -86,18 +82,19 @@
                                                             @if($item->article)
                                                                 <div class="d-flex align-items-center">
                                                                     <i class="fas fa-box-open text-primary me-2"></i>
-                                                                    <a href="{{ route('articles.show', $item->article) }}" 
-                                                                        class="text-decoration-none fw-bold text-dark" 
-                                                                        style="font-size: 1.1rem;">
+                                                                    <a href="{{ route('articles.show', $item->article) }}" class="text-decoration-none fw-bold text-dark" style="font-size: 1.1rem;">
                                                                         {{ $item->article->name }}
                                                                     </a>
                                                                 </div>
                                                                 @if($item->article->seller)
                                                                     <div class="d-flex align-items-center mt-1">
                                                                         <i class="fas fa-user-tie text-secondary me-2"></i>
-                                                                        <span class="text-muted" style="font-size: 1rem;">
-                                                                            Vendeur: {{ $item->article->seller->name }}
-                                                                        </span>
+                                                                      <span class="text-muted" style="font-size: 1rem;">
+    Vendeur: 
+    <a href="{{ route('users.select', $item->article->seller->id) }}" class="text-decoration-none fw-bold text-primary">
+        {{ $item->article->seller->name }}
+    </a>
+</span>
                                                                     </div>
                                                                 @endif
                                                             @else
@@ -106,9 +103,9 @@
                                                         </div>
                                                     </div>
                                                 </td>
-                                                <td class="text-end align-middle">{{ number_format($item->price ?? 0, 2) }} €</td>
+                                                <td class="text-end align-middle">{{ number_format($item->price ?? 0, 2, ',', ' ') }} €</td>
                                                 <td class="text-end align-middle">{{ $item->quantity ?? 1 }}</td>
-                                                <td class="text-end align-middle">{{ number_format(($item->price ?? 0) * ($item->quantity ?? 1), 2) }} €</td>
+                                                <td class="text-end align-middle">{{ number_format(($item->price ?? 0) * ($item->quantity ?? 1), 2, ',', ' ') }} €</td>
                                             </tr>
                                         @endforeach
                                     </tbody>
@@ -127,8 +124,7 @@
                                             </address>
                                             @if($order->shipping && $order->shipping->tracking_number)
                                                 <div class="mt-2">
-                                                    <strong>Numéro de suivi :</strong> 
-                                                    {{ $order->shipping->tracking_number }}
+                                                    <strong>Numéro de suivi :</strong> {{ $order->shipping->tracking_number }}
                                                 </div>
                                             @endif
                                         </div>
@@ -139,91 +135,99 @@
                                         <div class="card-body">
                                             <h6 class="card-title text-dark fw-bold mb-3"><i class="fas fa-wallet me-2"></i>Détails de paiement</h6>
                                             <div class="d-flex justify-content-between text-muted mb-2">
-                                                <span>Prix de l'article :</span>
+                                                <span>Sous-total :</span>
                                                 <span>{{ number_format($order->items->sum(fn($item) => ($item->price ?? 0) * ($item->quantity ?? 1)), 2, ',', ' ') }} €</span>
                                             </div>
                                             <div class="d-flex justify-content-between text-muted mb-2">
                                                 <span>Livraison:</span>
                                                 <span>
-                                                    @if ($order->shipping)
-                                                        @php
-                                                            $shippingCost = 0;
-                                                            if ($order->shipping->shipping_method === 'express') {
-                                                                $shippingCost = 10.00;
-                                                            } elseif ($order->shipping->shipping_method === 'standard') {
-                                                                $shippingCost = 5.00;
-                                                            }
-                                                        @endphp
-                                                        {{ number_format($shippingCost, 2) }} €
-                                                    @else
-                                                        0.00 €
-                                                    @endif
+                                                    @php
+                                                        $shippingCost = 0;
+                                                        if ($order->shipping) {
+                                                            if ($order->shipping->shipping_method === 'express') $shippingCost = 10.00;
+                                                            elseif ($order->shipping->shipping_method === 'standard') $shippingCost = 5.00;
+                                                        }
+                                                    @endphp
+                                                    {{ number_format($shippingCost, 2, ',', ' ') }} €
                                                 </span>
                                             </div>
                                             <div class="d-flex justify-content-between text-muted mb-2">
-                                                <span>TVA:</span>
-                                                <span>{{ number_format(($order->total_amount ?? 0) * 0.2, 2) }} €</span>
+                                                <span>TVA (20%):</span>
+                                                <span>{{ number_format((($order->total_amount / 100) * 0.2), 2, ',', ' ') }} €</span>
                                             </div>
                                             <hr class="my-2">
                                             <div class="d-flex justify-content-between fw-bold text-dark fs-5">
                                                 <span>Total:</span>
-                                                <span>{{ number_format($order->total_amount ?? 0, 2) }} €</span>
+                                                <span>{{ number_format(($order->total_amount / 100), 2, ',', ' ') }} €</span>
                                             </div>
                                         </div>
                                     </div>
                                 </div>
                             </div>
-<div class="d-flex justify-content-between align-items-center mt-3">
-    @if ($order->status->value === App\Enums\OrderStatus::PAID->value || $order->status->value === App\Enums\OrderStatus::PROCESSING->value)
-        <form action="{{ route('orders.cancel', $order) }}" method="POST">
-            @csrf
-            @method('PATCH')
-            <button type="submit" class="btn btn-outline-danger">
-                <i class="fas fa-times me-1"></i> Annuler la commande
-            </button>
-        </form>
-    {{-- Vérifie si un litige existe pour cette commande --}}
-    @elseif ($order->dispute)
-        <a href="{{ route('disputes.show', $order->dispute->id) }}" class="btn btn-warning">
-            <i class="fas fa-comments me-1"></i> Voir le litige
-        </a>
-    {{-- Si le statut est COMPLETED ou SHIPPED et qu'il n'y a pas de litige --}}
-    @elseif ($order->status->value === App\Enums\OrderStatus::COMPLETED->value || $order->status->value === App\Enums\OrderStatus::SHIPPED->value)
-        <button type="button" class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#disputeModal" data-order-id="{{ $order->id }}">
-            <i class="fas fa-gavel me-1"></i> Ouvrir un litige
-        </button>
-    @else
-        <div></div>
-    @endif
 
+                            <div class="d-flex justify-content-between align-items-center mt-3 flex-wrap gap-2">
+                                <div>
+                                    @if ($order->dispute)
+                                        <a href="{{ route('disputes.show', $order->dispute->id) }}" class="btn btn-warning">
+                                            <i class="fas fa-comments me-1"></i> Voir le litige
+                                        </a>
+                                    @elseif (in_array($order->status->value, [\App\Enums\OrderStatus::PAID->value, \App\Enums\OrderStatus::PROCESSING->value]))
+                                        <div class="d-flex gap-2">
+                                            <form action="{{ route('orders.cancel', $order) }}" method="POST">
+                                                @csrf @method('PATCH')
+                                                <button type="submit" class="btn btn-outline-danger">
+                                                    <i class="fas fa-times me-1"></i> Annuler
+                                                </button>
+                                            </form>
+   <button type="button" 
+        class="btn btn-outline-warning" 
+        data-bs-toggle="modal" 
+        data-bs-target="#disputeModal" 
+        data-order-id="{{ $order->id }}">
+    <i class="fas fa-exclamation-triangle me-1"></i> Signaler un problème
+</button>
+                                        </div>
+                                    @elseif (in_array($order->status->value, [\App\Enums\OrderStatus::SHIPPED->value, \App\Enums\OrderStatus::DELIVERED->value, \App\Enums\OrderStatus::COMPLETED->value]))
+    <button type="button" 
+        class="btn btn-danger" 
+        data-bs-toggle="modal" 
+        data-bs-target="#disputeModal" 
+        data-order-id="{{ $order->id }}">
+    <i class="fas fa-gavel me-1"></i> Signaler un problème
+</button>
+                                    @endif
+                                </div>
 
-                                <div class="btn-group">
-                                    {{-- Bouton Suivi --}}
-                                    @if ($order->shipping && $order->shipping->label_url)
-                                        <a href="{{ $order->shipping->label_url }}" class="btn btn-outline-primary" target="_blank">
-                                            <i class="fas fa-truck me-1"></i> Suivi
+                                <div class="d-flex align-items-center gap-2">
+                                    @if ($order->shipping && $order->shipping->provider === 'mondialrelay')
+                                        <a href="{{ route('shippings.tracking', ['shipping' => $order->shipping->id]) }}" class="btn btn-outline-primary" target="_blank">
+                                            <i class="fas fa-truck me-1"></i> Suivi Mondial Relay
                                         </a>
-                                    @else
-                                        <a href="#" class="btn btn-outline-primary disabled">
-                                            <i class="fas fa-truck me-1"></i> Suivi
-                                        </a>
+                                    @elseif ($order->shipping && $order->shipping->provider === 'main_propre')
+                                        <span class="badge bg-info text-dark p-2"><i class="fas fa-handshake me-1"></i> Main propre</span>
                                     @endif
 
-                                    {{-- Bouton Code de validation --}}
                                     @if($order->transaction && $order->transaction->validation_code)
-                                        <a href="#" class="btn btn-outline-secondary ms-2" 
-                                           data-bs-toggle="modal" 
-                                           data-bs-target="#validationCodeModal" 
-                                           data-code="{{ $order->transaction->validation_code }}">
-                                            <i class="fas fa-file-invoice me-1"></i> Code de validation
-                                        </a>
-                                    @else
-                                        <a href="#" class="btn btn-outline-secondary disabled ms-2">
-                                            <i class="fas fa-file-invoice me-1"></i> Pas de code de validation
-                                        </a>
+                                        <div class="dropdown">
+                                            <button class="btn btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="collapse" data-bs-target="#validationCodeCollapse{{ $order->id }}">
+                                                <i class="fas fa-key me-1"></i> Code
+                                            </button>
+                                        </div>
                                     @endif
                                 </div>
                             </div>
+
+                            @if($order->transaction && $order->transaction->validation_code)
+                                <div class="collapse mt-3" id="validationCodeCollapse{{ $order->id }}">
+                                    <div class="card card-body bg-light border-0">
+                                        <div class="input-group input-group-sm" style="max-width: 300px;">
+                                            <input id="validationCodeInput{{ $order->id }}" type="text" value="{{ $order->transaction->validation_code }}" readonly class="form-control bg-white">
+                                            <button class="btn btn-primary" onclick="copyValidationCode({{ $order->id }})">Copier</button>
+                                        </div>
+                                        <small class="text-muted mt-2">Présentez ce code au vendeur pour valider la transaction.</small>
+                                    </div>
+                                </div>
+                            @endif
                         </div>
                     </div>
                 </div>
@@ -235,206 +239,270 @@
         </div>
     @endif
 </div>
+<div class="modal fade" id="disputeModal" tabindex="-1" aria-labelledby="disputeModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content rounded-4 shadow-xl border-0 overflow-hidden">
+            <!-- Header -->
+            <div class="modal-header text-white position-relative" style="background: linear-gradient(135deg, #e74c3c, #c0392b);">
+                <div class="position-absolute top-0 end-0 opacity-20">
+                    <i class="bi bi-exclamation-triangle-fill display-1"></i>
+                </div>
+                <div class="position-relative z-3 px-4 py-4">
+                    <h5 class="modal-title fw-bold fs-3 d-flex align-items-center" id="disputeModalLabel">
+                        <i class="bi bi-gavel me-4 fs-2"></i>
+                        Signaler un problème avec votre commande
+                    </h5>
+                    <p class="mb-0 opacity-90 mt-2 small">Joignez des preuves pour accélérer le traitement</p>
+                </div>
+                <button type="button" class="btn-close btn-close-white position-absolute top-0 end-0 m-4 z-4" data-bs-dismiss="modal"></button>
+            </div>
 
-<div class="modal fade" id="validationCodeModal" tabindex="-1" aria-labelledby="validationCodeModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content rounded-3 shadow-lg">
-            <div class="modal-header bg-primary text-white border-0 rounded-top-3">
-                <h5 class="modal-title fw-bold" id="validationCodeModalLabel">Code de validation</h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <div class="modal-body text-center py-5">
-                <p class="mb-0 text-muted">Votre code de validation pour cette commande est :</p>
-                <h2 class="fw-bold text-primary display-4 mt-2" id="modalValidationCode"></h2>
-                <hr class="my-4">
-                <small class="text-muted d-block">
-                    Communiquez ce code au vendeur une fois que vous avez reçu l'article pour que la transaction soit complétée.
-                </small>
-            </div>
-            <div class="modal-footer justify-content-center border-0">
-                <button type="button" class="btn btn-secondary rounded-pill px-4" data-bs-dismiss="modal">Fermer</button>
-            </div>
+            <form id="disputeForm" action="{{ route('disputes.store') }}" method="POST" enctype="multipart/form-data">
+                @csrf
+                <input type="hidden" name="order_id" id="disputeOrderId">
+
+                <div class="modal-body p-5 pt-4">
+                    <!-- Commande concernée -->
+                    <div class="bg-gradient-primary text-white rounded-4 p-4 mb-5 shadow-sm">
+                        <div class="d-flex align-items-center gap-3">
+                            <i class="bi bi-receipt fs-2 opacity-90"></i>
+                            <div>
+                                <div class="small opacity-90">Commande concernée</div>
+                                <div class="fw-bold fs-4" id="debugOrderId">#Aucun</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Barre de progression -->
+                    <div class="d-flex justify-content-between align-items-center mb-5 position-relative">
+                        <div class="position-absolute top-50 start-0 end-0 translate-middle-y" style="height: 4px; background: #e9ecef; border-radius: 2px; z-index: 0;"></div>
+                        <div class="position-absolute top-50 start-0 translate-middle-y h-100" id="progressBar" style="width: 25%; background: linear-gradient(90deg, #4361ee, #7950f2); border-radius: 2px; transition: width 0.6s ease; z-index: 1;"></div>
+                        <div class="d-flex justify-content-between w-100 z-2">
+                            <div class="text-center step-item" data-step="1">
+                                <div class="step-circle rounded-circle bg-primary text-white d-inline-flex align-items-center justify-content-center fw-bold shadow" style="width: 50px; height: 50px;">1</div>
+                                <p class="mt-3 mb-0 step-label fw-medium text-primary">Motif</p>
+                            </div>
+                            <div class="text-center step-item" data-step="2">
+                                <div class="step-circle rounded-circle bg-light text-muted border border-3 border-white d-inline-flex align-items-center justify-content-center fw-bold shadow-sm" style="width: 50px; height: 50px;">2</div>
+                                <p class="mt-3 mb-0 step-label text-muted">Description</p>
+                            </div>
+                            <div class="text-center step-item" data-step="3">
+                                <div class="step-circle rounded-circle bg-light text-muted border border-3 border-white d-inline-flex align-items-center justify-content-center fw-bold shadow-sm" style="width: 50px; height: 50px;">3</div>
+                                <p class="mt-3 mb-0 step-label text-muted">Preuves</p>
+                            </div>
+                            <div class="text-center step-item" data-step="4">
+                                <div class="step-circle rounded-circle bg-light text-muted border border-3 border-white d-inline-flex align-items-center justify-content-center fw-bold shadow-sm" style="width: 50px; height: 50px;">4</div>
+                                <p class="mt-3 mb-0 step-label text-muted">Envoi</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Motif -->
+                    <div class="mb-5">
+                        <label class="form-label fw-bold fs-5 d-flex align-items-center mb-3">
+                            <i class="bi bi-flag-fill text-danger me-3 fs-4"></i>
+                            Motif du problème
+                        </label>
+                        <select id="disputeReasons" class="form-select form-select-lg rounded-4 shadow-sm border-0 py-3" name="reasons" required>
+                            <option value="" disabled selected>Choisissez le motif principal</option>
+                            <option value="non_recu">📦 Article non reçu</option>
+                            <option value="non_conforme">🔍 Non conforme à la description</option>
+                            <option value="endommage">⚠️ Article arrivé endommagé</option>
+                            <option value="defectueux">🛠️ Article défectueux</option>
+                            <option value="mauvaise_taille">📏 Mauvaise taille / couleur</option>
+                            <option value="autre">💬 Autre</option>
+                        </select>
+                    </div>
+
+                    <!-- Description -->
+                    <div class="mb-5">
+                        <label class="form-label fw-bold fs-5 d-flex align-items-center mb-3">
+                            <i class="bi bi-chat-dots-fill text-danger me-3 fs-4"></i>
+                            Décrivez le problème
+                        </label>
+                        <textarea class="form-control rounded-4 shadow-sm border-0" 
+                                  id="disputeMessage" 
+                                  name="content" 
+                                  rows="6" 
+                                  required 
+                                  placeholder="Expliquez précisément le problème : date de réception, état de l'article, échanges avec le vendeur..."></textarea>
+                        <div class="text-end mt-2">
+                            <small class="fw-bold" id="messageCharCount">0 / 1000</small>
+                        </div>
+                    </div>
+
+                    <!-- Upload de fichiers -->
+                    <div class="mb-5">
+                        <label class="form-label fw-bold fs-5 d-flex align-items-center mb-3">
+                            <i class="bi bi-paperclip text-danger me-3 fs-4"></i>
+                            Joindre des preuves (optionnel mais recommandé)
+                        </label>
+                        <input type="file" class="form-control form-control-lg rounded-4 shadow-sm" 
+                               name="attachments[]" id="disputeAttachments" multiple accept="image/*,.pdf">
+                        <div class="form-text mt-2">
+                            <i class="bi bi-info-circle me-1"></i>
+                            Photos, captures d’écran, factures... (max 10 fichiers, 5 Mo par fichier)
+                        </div>
+
+                        <!-- Prévisualisation des images -->
+                        <div id="previewContainer" class="mt-4 row g-3 d-none"></div>
+                    </div>
+
+                    <!-- Alerte -->
+                    <div class="bg-gradient-info text-white rounded-4 p-4 shadow-sm">
+                        <div class="d-flex align-items-start gap-3">
+                            <i class="bi bi-shield-check-fill fs-2 mt-1 flex-shrink-0"></i>
+                            <div>
+                                <strong class="d-block fs-5 mb-2">Traitement rapide garanti</strong>
+                                <p class="mb-0 opacity-90">
+                                    Avec des preuves claires, votre litige sera traité en priorité sous <strong>24 heures</strong>.
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="modal-footer bg-light border-0 px-5 py-4">
+                    <button type="button" class="btn btn-outline-secondary rounded-pill px-5 py-3 fw-medium" data-bs-dismiss="modal">
+                        <i class="bi bi-arrow-left me-2"></i>Retour
+                    </button>
+                    <button type="submit" class="btn btn-danger rounded-pill px-5 py-3 fw-bold shadow">
+                        <i class="bi bi-paper-plane-fill me-2"></i>Soumettre le litige
+                    </button>
+                </div>
+            </form>
         </div>
     </div>
 </div>
-    <div class="modal fade dispute-modal" id="disputeModal" tabindex="-1" aria-labelledby="disputeModalLabel" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered">
-            <div class="modal-content">
-                <div class="modal-header modal-header-danger">
-                    <h5 class="modal-title text-white" id="disputeModalLabel">
-                        <i class="fas fa-exclamation-triangle dispute-icon"></i>Ouvrir un litige
-                    </h5>
-                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
-                </div>
-                <form id="disputeForm" action="{{ route('disputes.store') }}" method="POST">
-                    @csrf
-                    <div class="modal-body">
-                        <!-- Indicateur d'étapes -->
-                        <div class="step-indicator mb-4">
-                            <div class="step-1">
-                                <div class="step active">1</div>
-                                <span class="step-label">Détails</span>
-                            </div>
-                            <div class="step-2">
-                                <div class="step">2</div>
-                                <span class="step-label">Description</span>
-                            </div>
-                            <div class="step-3">
-                                <div class="step">3</div>
-                                <span class="step-label">Confirmation</span>
-                            </div>
-                        </div>
-                        
-                        <input type="hidden" name="order_id" id="disputeOrderId">
-                        
-                        <div class="mb-4">
-                            <label for="disputeSubject" class="form-label">
-                                <i class="fas fa-flag me-1 text-danger"></i>Sujet du litige
-                            </label>
-                            <input type="text" class="form-control" id="disputeSubject" name="reasons" required 
-                                   placeholder="Ex: Article non reçu, Article endommagé, etc.">
-                            <div class="form-text">Décrivez brièvement la nature du problème</div>
-                        </div>
-                        
-                        <div class="mb-4">
-                            <label for="disputeMessage" class="form-label">
-                                <i class="fas fa-comment-dots me-1 text-danger"></i>Description détaillée
-                            </label>
-                            <textarea class="form-control" id="disputeMessage" name="content" rows="5" required 
-                                      placeholder="Décrivez en détail le problème rencontré, incluez toutes les informations pertinentes..."></textarea>
-                            <div class="character-count" id="messageCharCount">0/1000 caractères</div>
-                            <div class="form-text">Plus vous fournirez de détails, plus nous pourrons vous aider rapidement</div>
-                        </div>
-                        
-                        <div class="alert alert-info mt-4">
-                            <div class="d-flex">
-                                <i class="fas fa-info-circle me-2 mt-1 text-info"></i>
-                                <div>
-                                    <strong>Important:</strong> Notre équipe examinera votre litige sous 24-48 heures. 
-                                    Vous serez notifié par email des mises à jour.
+</div>
+<style>
+    .bg-gradient-primary {
+        background: linear-gradient(135deg, #4361ee, #7950f2) !important;
+    }
+    .bg-gradient-info {
+        background: linear-gradient(135deg, #0dcaf0, #0d6efd) !important;
+    }
+    .shadow-xl {
+        box-shadow: 0 20px 40px rgba(0,0,0,0.15) !important;
+    }
+    .form-select-lg, .form-control {
+        transition: all 0.3s ease;
+    }
+    .form-select-lg:focus, .form-control:focus {
+        transform: translateY(-2px);
+        box-shadow: 0 10px 25px rgba(78, 115, 223, 0.2) !important;
+    }
+</style>
+@endsection
+@push('scripts')
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const modal = document.getElementById('disputeModal');
+    if (!modal) return;
+
+    const hiddenInput = document.getElementById('disputeOrderId');
+    const debugSpan = document.getElementById('debugOrderId');
+    const reasonsSelect = document.getElementById('disputeReasons');
+    const textarea = document.getElementById('disputeMessage');
+    const fileInput = document.getElementById('disputeAttachments');
+    const previewContainer = document.getElementById('previewContainer');
+    const charCount = document.getElementById('messageCharCount');
+    const progressBar = document.getElementById('progressBar');
+    const steps = modal.querySelectorAll('.step-item');
+
+    function updateProgress() {
+        let completed = 0;
+        if (reasonsSelect?.value) completed++;
+        if (textarea?.value.trim().length > 10) completed++;
+        if (fileInput?.files.length > 0) completed++;
+
+        const percentage = (completed / 3) * 100;
+        progressBar.style.width = percentage + '%';
+
+        steps.forEach((step, i) => {
+            const circle = step.querySelector('.step-circle');
+            const label = step.querySelector('.step-label');
+            const isActive = i + 1 <= completed + 1;
+
+            circle.classList.toggle('bg-primary', isActive);
+            circle.classList.toggle('bg-light', !isActive);
+            circle.classList.toggle('text-white', isActive);
+            circle.classList.toggle('text-muted', !isActive);
+            label.classList.toggle('text-primary', isActive);
+            label.classList.toggle('text-muted', !isActive);
+            label.classList.toggle('fw-medium', isActive);
+        });
+    }
+
+    // Prévisualisation des fichiers
+    if (fileInput) {
+        fileInput.addEventListener('change', function () {
+            previewContainer.innerHTML = '';
+            previewContainer.classList.toggle('d-none', this.files.length === 0);
+
+            Array.from(this.files).forEach(file => {
+                if (file.type.startsWith('image/')) {
+                    const reader = new FileReader();
+                    reader.onload = function (e) {
+                        const col = document.createElement('div');
+                        col.className = 'col-4 col-md-3';
+                        col.innerHTML = `
+                            <div class="position-relative rounded-3 overflow-hidden shadow-sm">
+                                <img src="${e.target.result}" class="w-100" style="height: 150px; object-fit: cover;">
+                                <div class="position-absolute bottom-0 start-0 end-0 bg-dark bg-opacity-50 text-white text-center py-1 small">
+                                    ${file.name}
                                 </div>
                             </div>
-                        </div>
-                    </div>
-                    <div class="modal-footer justify-content-center border-0 pt-0">
-                        <button type="button" class="btn btn-secondary btn-rounded px-4" data-bs-dismiss="modal">
-                            <i class="fas fa-times me-1"></i>Annuler
-                        </button>
-                        <button type="submit" class="btn btn-danger btn-rounded px-4">
-                            <i class="fas fa-paper-plane me-1"></i>Soumettre le litige
-                        </button>
-                    </div>
-                </form>
-            </div>
-        </div>
-    </div>
-
-@endsection
-
-@section('scripts')
-<script>
-    document.addEventListener('DOMContentLoaded', function () {
-        var validationCodeModal = document.getElementById('validationCodeModal');
-
-        if (validationCodeModal) {
-            validationCodeModal.addEventListener('show.bs.modal', function (event) {
-                var button = event.relatedTarget;
-                var validationCode = button.getAttribute('data-code');
-                var modalCodeElement = validationCodeModal.querySelector('#modalValidationCode');
-                
-                if (modalCodeElement) {
-                    modalCodeElement.textContent = validationCode;
+                        `;
+                        previewContainer.appendChild(col);
+                    };
+                    reader.readAsDataURL(file);
                 }
             });
-        }
-    });
-    document.addEventListener('DOMContentLoaded', function () {
-        var disputeModal = document.getElementById('disputeModal');
-
-        if (disputeModal) {
-            disputeModal.addEventListener('show.bs.modal', function (event) {
-                var button = event.relatedTarget;
-                var orderId = button.getAttribute('data-order-id');
-                var form = this.querySelector('#disputeForm');
-                
-                form.querySelector('#disputeOrderId').value = orderId;
-            });
-        }
-    });
-      document.addEventListener('DOMContentLoaded', function() {
-            const disputeModal = document.getElementById('disputeModal');
-            const disputeMessage = document.getElementById('disputeMessage');
-            const charCount = document.getElementById('messageCharCount');
-            
-            // Compteur de caractères pour la description
-            if (disputeMessage && charCount) {
-                disputeMessage.addEventListener('input', function() {
-                    const length = this.value.length;
-                    charCount.textContent = `${length}/1000 caractères`;
-                    
-                    // Changer la couleur en fonction de la longueur
-                    if (length > 800) {
-                        charCount.classList.add('warning');
-                        charCount.classList.remove('danger');
-                    } else if (length > 950) {
-                        charCount.classList.remove('warning');
-                        charCount.classList.add('danger');
-                    } else {
-                        charCount.classList.remove('warning', 'danger');
-                    }
-                });
-            }
-            
-            // Initialiser le modal de litige avec l'ID de commande
-            if (disputeModal) {
-                disputeModal.addEventListener('show.bs.modal', function (event) {
-                    const button = event.relatedTarget;
-                    const orderId = button.getAttribute('data-order-id');
-                    const orderInput = document.getElementById('disputeOrderId');
-                    
-                    if (orderInput && orderId) {
-                        orderInput.value = orderId;
-                    }
-                    
-                    // Réinitialiser le formulaire quand le modal s'ouvre
-                    const form = document.getElementById('disputeForm');
-                    if (form) {
-                        form.reset();
-                        if (charCount) {
-                            charCount.textContent = '0/1000 caractères';
-                            charCount.classList.remove('warning', 'danger');
-                        }
-                    }
-                });
-            }
-            
-            // Validation du formulaire
-            const disputeForm = document.getElementById('disputeForm');
-            if (disputeForm) {
-                disputeForm.addEventListener('submit', function(e) {
-                    const subject = document.getElementById('disputeSubject').value.trim();
-                    const message = document.getElementById('disputeMessage').value.trim();
-                    
-                    if (!subject || !message) {
-                        e.preventDefault();
-                        alert('Veuillez remplir tous les champs obligatoires.');
-                        return false;
-                    }
-                    
-                    // Vous pouvez ajouter ici une animation de chargement
-                    const submitBtn = this.querySelector('button[type="submit"]');
-                    if (submitBtn) {
-                        submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Traitement...';
-                        submitBtn.disabled = true;
-                    }
-                });
-            }
+            updateProgress();
         });
-</script>
-@endsection
+    }
 
+    // Événements modale
+    modal.addEventListener('show.bs.modal', function (event) {
+        const button = event.relatedTarget;
+        const orderId = button?.getAttribute('data-order-id');
+
+        if (hiddenInput) hiddenInput.value = orderId || '';
+        if (debugSpan) debugSpan.textContent = orderId ? `#${orderId}` : 'Aucun';
+
+        document.getElementById('disputeForm').reset();
+        previewContainer.innerHTML = '';
+        previewContainer.classList.add('d-none');
+        progressBar.style.width = '25%';
+        updateProgress();
+    });
+
+    // Événements champs
+    if (reasonsSelect) reasonsSelect.addEventListener('change', updateProgress);
+    if (textarea) {
+        textarea.addEventListener('input', function () {
+            const len = this.value.length;
+            charCount.textContent = `${len} / 1000`;
+            updateProgress();
+        });
+    }
+
+    // Loader submit
+    const form = document.getElementById('disputeForm');
+    if (form) {
+        form.addEventListener('submit', function () {
+            const btn = this.querySelector('button[type="submit"]');
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Envoi en cours...';
+        });
+    }
+});
+</script>
+@endpush
 @section('styles')
 <style>
+
     .card-header {
         cursor: pointer;
     }

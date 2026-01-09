@@ -183,7 +183,7 @@
                 
                 // Vérifier le type de la notification et adapter le lien et le contenu
                 if ($notification->type === 'App\Notifications\MessageSentNotification') {
-                    $route = route('messages.conversation', $notification->data['message_id']);
+                     $route = route('messages.conversation', $notification->data['message_id']);
                     $icon = 'fas fa-envelope text-white';
                     $message = 'Nouveau message de ' . ($notification->data['sender_name'] ?? 'Inconnu');
                 } elseif ($notification->type === 'App\Notifications\NewDisputeNotification') {
@@ -238,10 +238,10 @@
     </a>
 @endif
 
-<a class="dropdown-item" href="{{ route('messages.conversation') }}">
-    <i class="bi bi-chat-dots"></i>
-    Mes Messages
-</a>
+  <a href="{{ route('messages.index') }}" class="nav-link">
+            <i class="bi bi-chat-dots-fill icon"></i>
+            <span>Messages</span>
+        </a>
 
 {{-- NOUVELLES ROUTES AJOUTÉES ICI --}}
 <div class="dropdown-divider"></div>
@@ -336,6 +336,39 @@
     <script src="{{ asset('vendor/jquery/jquery.min.js') }}"></script>
     <script src="{{ asset('vendor/bootstrap/js/bootstrap.bundle.min.js') }}"></script>
 
+@php
+    use Whitecube\LaravelCookieConsent\Facades\Cookies;
+    
+@endphp
+
+@if(Cookies::hasConsentFor('analytics')) {{-- Utilisez la façade 'Cookies' et 'hasConsentFor' --}}
+    <script async src="https://www.googletagmanager.com/gtag/js?id=UA-XXXXX-Y"></script>
+    <script>
+        window.dataLayer = window.dataLayer || [];
+        function gtag(){dataLayer.push(arguments);}
+        gtag('js', new Date());
+        gtag('config', 'UA-XXXXX-Y');
+    </script>
+@endif
+
+{{-- Pour les cookies marketing --}}
+@if(Cookies::hasConsentFor('marketing'))
+    <script>
+        !function(f,b,e,v,n,t,s)
+        {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
+        n.callMethod.apply(n,arguments):n.queue.push(arguments)};
+        if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
+        n.queue=[];t=b.createElement(e);t.async=!0;
+        t.src=v;s=b.getElementsByTagName(e)[0];
+        s.parentNode.insertBefore(t,s)}(window, document,'script',
+        'https://connect.facebook.net/en_US/fbevents.js');
+        fbq('init', 'YOUR_PIXEL_ID');
+        fbq('track', 'PageView');
+    </script>
+    <noscript><img height="1" width="1" style="display:none"
+        src="https://www.facebook.com/tr?id=YOUR_PIXEL_ID&ev=PageView&noscript=1"
+    /></noscript>
+@endif
 <!-- Bootstrap JS (et Popper.js pour le bon fonctionnement des composants comme le carrousel) -->
 <script src="https://cdn.jsdelivr.net/npm/@popperjs/core@2.10.2/dist/umd/popper.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/js/bootstrap.min.js"></script>
@@ -344,7 +377,38 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/css/bootstrap.min.css" rel="stylesheet">
     <!-- Custom scripts for all pages -->
     <script src="{{ asset('js/sb-admin-2.min.js') }}"></script>
+<!-- Auto-fermeture des alertes success/error après 8 secondes -->
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    // Toutes les alertes Bootstrap (success, danger, info, etc.)
+    document.querySelectorAll('.alert').forEach(function (alert) {
+        // Ne pas fermer les alertes avec bouton close manuel
+        if (alert.querySelector('.btn-close')) return;
 
+        // Ajoute le bouton close si pas déjà présent
+        if (!alert.querySelector('.btn-close')) {
+            alert.classList.add('position-relative', 'pe-5');
+            alert.insertAdjacentHTML('beforeend', `
+                <button type="button" class="btn-close position-absolute top-50 end-0 translate-middle-y me-3" 
+                        data-bs-dismiss="alert" aria-label="Fermer"></button>
+            `);
+        }
+
+        // Fermeture automatique après 8 secondes (8000 ms)
+        setTimeout(function () {
+            if (alert && alert.parentNode) {
+                const bsAlert = new bootstrap.Alert(alert);
+                bsAlert.close();
+            }
+        }, 8000);
+    });
+});
+setTimeout(function () {
+    alert.style.transition = 'opacity 0.5s';
+    alert.style.opacity = '0';
+    setTimeout(() => bootstrap.Alert.getOrCreateInstance(alert).close(), 500);
+}, 7500);
+</script>
     <!-- Page level plugins -->
     <script src="{{ asset('vendor/chart.js/Chart.min.js') }}"></script>
 

@@ -117,10 +117,19 @@ return [
     | Supported drivers: "file", "cache"
     |
     */
-
+    
     'maintenance' => [
         'driver' => env('APP_MAINTENANCE_DRIVER', 'file'),
         'store' => env('APP_MAINTENANCE_STORE', 'database'),
     ],
+    'aliases' => [
+        'Storage'=> Illuminate\Support\Facades\Storage::class,
+          'Str' => Illuminate\Support\Str::class,
+        'Auth' => Illuminate\Support\Facades\Auth::class,
+        'CookieConsent' => Whitecube\LaravelCookieConsent\Facades\Cookies::class,
+      
+    ],
+     
+    
 
 ];

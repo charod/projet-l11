@@ -23,6 +23,9 @@ class Transaction extends Model
     'shipping_postal_code',
     'shipping_city',
      'article_price',
+     'boxtal_offer_id',
+     'service_fee',
+
     ];
 
     protected $casts = [
@@ -70,4 +73,8 @@ public function article()
 {
     return $this-> belongsTo(Commission::class, 'transaction_id');
 }
+public function shipping()
+    {
+        return $this->hasOne(Shipping::class, 'order_id'); // ou 'transaction_id' si tu as ce champ dans shippings
+    }
 }

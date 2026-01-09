@@ -17,7 +17,8 @@ class Shipping extends Model
         'shipping_address',
         'shipping_postal_code',
         'shipping_city',
-        'shipping_country'
+        'shipping_country',
+        'validation_code'
     ];
     protected $casts = [
         'shipping_date' => 'datetime',
@@ -33,4 +34,17 @@ class Shipping extends Model
     {
         return $this->belongsTo(Order::class);
     }
+
+public function handoverAppointments()
+{
+    return $this->hasMany(\App\Models\HandoverAppointment::class, 'shipping_id');
+}
+    public function currentAppointment()
+{
+    return $this->hasOne(HandoverAppointment::class)
+                ->whereIn('status', ['proposed', 'accepted'])
+                ->latest(); // Récupère le dernier proposé/accepté
+}
+  
+
 }

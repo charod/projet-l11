@@ -13,7 +13,7 @@
     @endif
 
     {{-- Formulaire de recherche et filtres --}}
-    <form action="{{ route('articles.search') }}" method="GET" class="mb-5 p-3 p-md-4 bg-light rounded-3 shadow-sm search-form">
+   <form action="{{ route('articles.index') }}" method="GET" class="mb-5 p-3 p-md-4 bg-light rounded-3 shadow-sm search-form">
         <div class="row g-2 g-md-3 align-items-center">
             <div class="col-12 col-lg-5">
                 <label for="searchQuery" class="form-label visually-hidden">Rechercher un article</label>
@@ -49,7 +49,7 @@
                     </div>
                     <div class="col-12 col-md-4">
                         <div class="dropdown w-100">
-                            <button class="btn btn-outline-secondary btn-lg dropdown-toggle w-100 rounded-pill py-2 shadow-sm filter-dropdown-btn" type="button" id="filterDropdown" data-bs-toggle="dropdown" aria-expanded="false">
+                            <button class="btn btn-outline-secondary btn-lg dropdown-toggle-no-caret w-100 rounded-pill py-2 shadow-sm filter-dropdown-btn" type="button" id="filterDropdown" data-bs-toggle="dropdown" aria-expanded="false">
                                 <i class="bi bi-sliders me-0 me-md-2"></i> <span class="d-none d-md-inline">Filtres</span>
                             </button>
                             <ul class="dropdown-menu dropdown-menu-end p-3 shadow border-0 animate__animated animate__fadeInUp animate__faster" aria-labelledby="filterDropdown">
@@ -144,83 +144,85 @@
             </div>
         </div>
     </form>
-
- {{-- Un seul carrousel pour les articles Urgents et Premium --}}
+    
+    {{-- Un seul carrousel pour les articles Urgents et Premium --}}
     @if($urgentArticles->count() > 0 || $premiumArticles->count() > 0)
-        <div class="card urgent-and-premium-carousel border-0 mb-5 p-2 rounded-4 shadow-sm">
-           
-            <div id="featuredCarousel" class="carousel slide" data-bs-ride="carousel" data-bs-interval="10000">
-                <div class="carousel-inner">
-                    @php
-                        $featuredArticles = $urgentArticles->concat($premiumArticles);
-                        $chunks = $featuredArticles->chunk(3);
-                    @endphp
-                    @foreach($chunks as $key => $chunk)
-                        <div class="carousel-item {{ $key === 0 ? 'active' : '' }}">
-                            <div class="row row-cols-1 row-cols-md-3 g-4">
-                                @foreach($chunk as $article)
-                                    <div class="col">
-                                        <div class="card h-100 shadow-sm clickable-card" data-href="{{ route('articles.show', $article->id) }}">
-                                            <div class="position-relative">
-                                                <img src="{{ $article->main_photo }}" class="card-img-top object-fit-cover" alt="{{ $article->name }}">
+     <div class="p-4 rounded-3" style="background-color: #e03618;"> {{-- Fond orange ajouté ici --}}
+        <div id="featuredCarousel" class="carousel slide" data-bs-ride="carousel" data-bs-interval="10000">
+            <div class="carousel-inner">
+                @php
+                  
+                    $featuredArticles = $urgentArticles->concat($premiumArticles);
+                    $chunks = $featuredArticles->chunk(4); // Changé à 4 articles par slide pour PC
+                @endphp
 
-                                                @if($article->is_urgent)
-                                                    <span class="badge rounded-pill bg-danger text-light position-absolute top-0 start-0 m-2">🚨 Urgent</span>
-                                                @elseif($article->is_premium)
-                                                    <span class="badge rounded-pill bg-warning text-dark position-absolute top-0 start-0 m-2">⭐ Premium</span>
-                                                @endif
-                                                
-                                                <div class="position-absolute top-0 end-0 p-2" onclick="event.stopPropagation()">
-                                                    @auth
-                                                        <form id="favorite-form-{{ $article->id }}" action="{{ route('articles.favorite', $article) }}" method="POST" class="d-inline">
-                                                            @csrf
-                                                            @if(auth()->user()->favoriteArticles->contains($article))
-                                                                @method('DELETE')
-                                                                <button type="submit" class="btn btn-sm btn-light rounded-circle p-1 shadow-sm btn-favorite">
-                                                                    <i class="bi bi-heart-fill text-danger fs-5"></i>
-                                                                </button>
-                                                            @else
-                                                                <button type="submit" class="btn btn-sm btn-light rounded-circle p-1 shadow-sm btn-favorite">
-                                                                    <i class="bi bi-heart text-muted fs-5"></i>
-                                                                </button>
-                                                            @endif
-                                                        </form>
-                                                    @endauth
-                                                </div>
+                @foreach($chunks as $key => $chunk)
+                    <div class="carousel-item {{ $key === 0 ? 'active' : '' }}">
+                        <div class="row row-cols-2 row-cols-lg-4 g-4"> {{-- 2 colonnes sur mobile/tablette, 4 sur PC --}}
+                            @foreach($chunk as $article)
+                                <div class="col">
+                                    <div class="card h-100 shadow-sm clickable-card" data-href="{{ route('articles.show', $article->id) }}">
+                                        <div class="position-relative">
+                                            <img src="{{ $article->main_photo }}" class="card-img-top object-fit-cover" alt="{{ $article->name }}">
+
+                                            @if($article->is_urgent)
+                                                <span class="badge rounded-pill bg-danger text-light position-absolute top-0 start-0 m-2">🚨 Urgent</span>
+                                            @elseif($article->is_premium)
+                                                <span class="badge rounded-pill bg-warning text-dark position-absolute top-0 start-0 m-2">⭐ Premium</span>
+                                            @endif
+                                            <div class="position-absolute top-0 end-0 p-2" onclick="event.stopPropagation()">
+                                                @auth
+                                                    <form id="favorite-form-{{ $article->id }}" action="{{ route('articles.favorite', $article) }}" method="POST" class="d-inline">
+                                                        @csrf
+                                                        @if(auth()->user()->favoriteArticles->contains($article))
+                                                            @method('DELETE')
+                                                            <button type="submit" class="btn btn-sm btn-light rounded-circle p-1 shadow-sm btn-favorite">
+                                                                <i class="bi bi-heart-fill text-danger fs-5"></i>
+                                                            </button>
+                                                        @else
+                                                            <button type="submit" class="btn btn-sm btn-light rounded-circle p-1 shadow-sm btn-favorite">
+                                                                <i class="bi bi-heart text-muted fs-5"></i>
+                                                            </button>
+                                                        @endif
+                                                    </form>
+                                                @endauth
                                             </div>
+                                        </div>
 
-                                            <div class="card-body d-flex flex-column">
-                                                <h5 class="card-title text-truncate">{{ $article->name }}</h5>
-                                                <p class="card-text text-muted mb-2">{{ Str::limit($article->description, 50) }}</p>
-                                                <div class="d-flex justify-content-between align-items-center mt-auto">
-                                                    <strong class="text-primary">{{ number_format($article->price, 2) }} €</strong>
-                                                    <small class="text-muted">
-                                                        <i class="bi bi-geo-alt"></i> {{ $article->city->name ?? 'Ville inconnue' }}
-                                                    </small>
-                                                </div>
+                                        <div class="card-body d-flex flex-column">
+                                            <h5 class="card-title text-truncate">{{ $article->name }}</h5>
+                                            <p class="card-text text-muted mb-2">{{ Str::limit($article->description, 50) }}</p>
+                                            <div class="d-flex justify-content-between align-items-center mt-auto">
+                                                <strong class="text-primary">{{ number_format($article->price, 2) }} €</strong>
+                                                <small class="text-muted">
+                                                    <i class="bi bi-geo-alt"></i> {{ $article->city->name ?? 'Ville inconnue' }}
+                                                </small>
                                             </div>
                                         </div>
                                     </div>
-                                @endforeach
-                            </div>
+                                </div>
+                            @endforeach
                         </div>
-                    @endforeach
-                </div>
-                <button class="carousel-control-prev" type="button" data-bs-target="#featuredCarousel" data-bs-slide="prev">
-                    <span class="carousel-control-prev-icon" aria-hidden="true"></span>
-                    <span class="visually-hidden">Précédent</span>
-                </button>
-                <button class="carousel-control-next" type="button" data-bs-target="#featuredCarousel" data-bs-slide="next">
-                    <span class="carousel-control-next-icon" aria-hidden="true"></span>
-                    <span class="visually-hidden">Suivant</span>
-                </button>
+                    </div>
+                @endforeach
             </div>
+
+            <button class="carousel-control-prev" type="button" data-bs-target="#featuredCarousel" data-bs-slide="prev">
+                <span class="carousel-control-prev-icon"></span>
+                <span class="visually-hidden">Précédent</span>
+            </button>
+            <button class="carousel-control-next" type="button" data-bs-target="#featuredCarousel" data-bs-slide="next">
+                <span class="carousel-control-next-icon"></span>
+                <span class="visually-hidden">Suivant</span>
+            </button>
         </div>
+</div>
         <hr class="my-5 border-3 border-dark-subtle opacity-100">
     @endif
 
     {{-- Titre de la section générale des articles --}}
-  
+
+
     {{-- Contenu du modal pour la recherche par localisation --}}
     <div class="modal fade" id="nearbyModal" tabindex="-1" aria-labelledby="nearbyModalLabel" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
@@ -271,7 +273,7 @@
     </div>
 
     {{-- Grille des articles généraux --}}
-    <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 row-cols-xl-4 g-4">
+    <div class="row row-cols-2 row-cols-lg-4 g-4"> {{-- Changé les classes pour mobile et PC --}}
         @forelse($articles as $article)
             <div class="col">
                 <div class="card h-100 shadow-sm clickable-card" data-href="{{ route('articles.show', $article->id) }}">
@@ -303,15 +305,34 @@
                     <div class="card-body d-flex flex-column">
                         <h5 class="card-title text-truncate">{{ $article->name }}</h5>
                         <p class="card-text text-muted small mb-2 flex-grow-1">{{ Str::limit($article->description, 60) }}</p>
-                        @if($article->is_sold && strtolower($article->status->value) === 'shipped')
-                            <span class="badge bg-danger ms-auto mb-2" style="font-size: 0.8rem;">
-                                <i class="bi bi-truck"></i> Article vendu et expédié
-                            </span>
-                        @elseif($article->is_sold)
-                            <span class="badge bg-warning ms-auto mb-2" style="font-size: 0.8rem;">
-                                <i class="bi bi-hourglass-split"></i> Une vente est déjà en cours
-                            </span>
-                        @endif
+                   @php
+    $statusValue = strtolower($article->status->value ?? $article->status);
+@endphp
+
+{{-- 1. CAS RÉSERVÉ : On affiche le badge même si is_sold est à 0 --}}
+@if($statusValue === 'reserved')
+    <span class="badge bg-info ms-auto mb-2 text-dark" style="font-size: 0.8rem;">
+        <i class="bi bi-bookmark-check-fill"></i> Article réservé
+    </span>
+
+{{-- 2. CAS VENDU : Si is_sold est à 1 ou si le statut est final --}}
+@elseif($article->is_sold || in_array($statusValue, ['shipped', 'delivered', 'completed']))
+    
+    @if($statusValue === 'delivered' || $statusValue === 'completed')
+        <span class="badge bg-success ms-auto mb-2" style="font-size: 0.8rem;">
+            <i class="bi bi-check-circle-fill"></i> Article vendu & livré
+        </span>
+    @elseif($statusValue === 'shipped')
+        <span class="badge bg-danger ms-auto mb-2" style="font-size: 0.8rem;">
+            <i class="bi bi-truck"></i> Article expédié
+        </span>
+    @else
+        <span class="badge bg-warning ms-auto mb-2" style="font-size: 0.8rem;">
+            <i class="bi bi-hourglass-split"></i> Vente en cours
+        </span>
+    @endif
+
+@endif
                         <div class="d-flex justify-content-between align-items-center mt-auto">
                             <strong class="text-primary">{{ number_format($article->price, 2) }} €</strong>
                             <small class="text-muted">

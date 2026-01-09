@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Facades\Storage;
 
 class Message extends Model
@@ -15,6 +16,7 @@ class Message extends Model
         'recipient_id',
         'article_id',
         'echange_id',
+        'donation_id',
         'content',
         'attachment_path', // <-- COHERENT avec votre DB
         'read',
@@ -33,14 +35,13 @@ class Message extends Model
 
     public function article()
     {
-        return $this->belongsTo(Article::class, 'article_id')->withDefault();
+        return $this->belongsTo(Article::class); // Assurez-vous que article_id est la clé étrangère par défaut
     }
 
     public function echange()
     {
-        return $this->belongsTo(Echange::class, 'echange_id');
+        return $this->belongsTo(Echange::class); // Assurez-vous que echange_id est la clé étrangère par défaut
     }
-
     /**
      * Récupère l'URL de la pièce jointe.
      * Cet accesseur sera appelé quand vous ferez $message->attachment_url
@@ -64,4 +65,13 @@ class Message extends Model
     {
         return $this->belongsTo(Dispute::class);
     }
+ public function offreEchange(): HasOne
+    {
+        return $this->hasOne(OffreEchange::class, 'conversation_id');
+    }
+public function donation()
+    {
+        return $this->belongsTo(Donation::class);
+    }
+    
 }

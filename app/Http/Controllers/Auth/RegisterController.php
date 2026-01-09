@@ -27,19 +27,28 @@ class RegisterController extends Controller
             'username' => 'required|string|max:255|unique:users',
             'phone' => 'nullable|string|max:20',
             'profile_type' => 'required|in:particulier,professionnel,admin', // Validation pour le type de profil
+           'address_line1' => 'required|string|max:255',
+            'address_line2' => 'nullable|string|max:255',
+            'city_name' => 'required|string|max:255',
+            'postal_code' => 'required|string|max:10', // Ajustez la taille max si nécessaire (ex: 5 chiffres pour FR)
+            'country_code' => 'required|string|max:2|in:FR,BE,LU,ES', // Exemple de codes pays acceptés
         ]);
 
-        $user = User::create([
+      $user = User::create([
             'name' => $request->name,
             'email' => $request->email,
             'password' => Hash::make($request->password),
             'username' => $request->username,
             'phone' => $request->phone,
-            'profile_type' => $request->profile_type, // Enregistrement du type de profil
+            'profile_type' => $request->profile_type,          
+            'address_line1' => $request->address_line1,
+            'address_line2' => $request->address_line2,
+            'city_name' => $request->city_name,
+            'postal_code' => $request->postal_code,
+            'country_code' => $request->country_code,
         ]);
         UserRegisteredEvent::dispatch($user);
-         Auth::login($user); // Optionnel : Connecter l'utilisateur après l'inscription
-
+         Auth::login($user); 
 
 
         return redirect()->route('users.index');

@@ -1,4 +1,4 @@
-@extends('layouts.app')
+@extends('layouts.app2')
 
 @section('content')
 <div class="container py-4">
@@ -30,13 +30,13 @@
             </div>
 
             <div class="mt-4">
-                @if(strtolower($shipping->provider) === 'boxtal')
-                    <a href="{{ $shipping->label_url }}" 
-                       class="btn btn-outline-primary"
-                       target="_blank">
-                       <i class="bi bi-file-pdf"></i> Voir l'étiquette d'expédition
-                    </a>
-                @endif
+          @if(strtolower($shipping->provider) === 'boxtal' && $shipping->tracking_number)
+    <a href="https://www.boxtal.com/fr/fr/accueil?numero={{ $shipping->tracking_number }}"
+       class="btn btn-outline-primary"
+       target="_blank">
+        <i class="bi bi-box-seam"></i> Suivi Boxtal
+    </a>
+@endif
 
                 <a href="{{ route('articles.show', $shipping->order->article_id) }}" 
                    class="btn btn-primary">

@@ -3,8 +3,10 @@
 namespace App\Providers;
 
 use App\Models\Article;
+use App\Models\Reservation;
 use App\Models\User;
 use App\Observers\ArticleObserver;
+use App\Observers\ReservationObserver;
 use App\Policies\ArticlePolicy;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\Auth;
@@ -34,6 +36,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot()
     {
+         Reservation::observe(ReservationObserver::class);
         Article::observe(ArticleObserver::class);
 
         View::composer('*', function ($view) {

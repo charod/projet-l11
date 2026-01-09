@@ -93,8 +93,8 @@
                                 <span class="ms-2 fw-bold">{{ $review->note }}/5</span>
                             </div>
                             
-                            @if($review->commentaire)
-                                <p class="lead mb-2">"{{ $review->commentaire }}"</p>
+                            @if($review->comment)
+                                <p class="lead mb-2">"{{ $review->comment }}"</p>
                             @endif
                         </div>
                         <span class="badge bg-light text-dark">

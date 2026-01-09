@@ -2,12 +2,14 @@
 
 namespace App\Http\Controllers;
 
-
+use App\Enums\EchangeStatus;
+use App\Enums\ReservationStatus;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\Request;
 use App\Models\City;
 use App\Models\Category;
 use App\Models\Article;
+use App\Models\Avis;
 use App\Models\Echange;
 use App\Models\Favorite;
 use App\Models\Photo;
@@ -16,6 +18,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Routing\Controller;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Routing\Controller as BaseController;
 use Illuminate\Support\Facades\Artisan;
 
@@ -72,7 +75,9 @@ class EchangeController extends Controller
 
         Log::info('SQL:', [$query->toSql(), $query->getBindings()]);
 
-        $echanges = $query->paginate(10);
+       $echanges = $query->orderByRaw("CASE WHEN status = ? THEN 0 ELSE 1 END", [EchangeStatus::AVAILABLE->value])
+                          ->latest() // Ensuite, trier par date de création la plus récente
+                          ->paginate(12); 
         return view('echanges.index', compact('echanges', 'categories'));
     }
 
@@ -120,15 +125,151 @@ class EchangeController extends Controller
 
     }
 
-    public function show($id)
+   public function show($id)
+{
+    $echange = Echange::with(['city', 'category', 'photos', 'user', 'reservations'])->find($id); // Ajoutez 'user' et 'reservations'
+    if (!$echange) {
+        abort(404, 'Échange non trouvé.');
+    }
+
+    // Récupérer les mots-clés significatifs sous forme de tableau
+    $keywords = $this->extractSignificantKeywords($echange->name . ' ' . $echange->description);
+
+    // Ajouter les balises meta pour le SEO
+    view()->share('meta_title', $echange->name);
+    view()->share('meta_description', substr($echange->description, 0, 150) . '...');
+    view()->share('meta_keywords', implode(', ', $keywords));
+    view()->share('meta_image', $echange->photos->first() ? asset('storage/' . $echange->photos->first()->url) : asset('images/default-image.jpg'));
+
+    // Recuperer les echanges similaires dans la meme categorie
+    $similarEchanges = Echange::where('category_id', $echange->category_id)
+        ->where(function (Builder $query) use ($keywords) {
+            $this->buildSimilarityQuery($query, $keywords);
+        })
+        ->orderBy('created_at', 'desc')
+        ->where('id', '!=', $echange->id)
+        ->take(5)
+        ->get();
+
+    if ($similarEchanges->isEmpty()) {
+        $similarEchanges = collect();
+    }
+
+    // --- LOGIQUE POUR LES AVIS MANUELS (À AJOUTER) ---
+    $hasLeftAvis = false;
+    $otherParty = null; // L'utilisateur sur lequel on laisserait l'avis
+    $isEchangeReservedOrExchanged = $echange->status === EchangeStatus::RESERVED || $echange->status === EchangeStatus::EXCHANGED || $echange->status === EchangeStatus::SOLD;
+
+    // Seulement si l'échange est SOLD ou EXCHANGED et a une réservation COMPLETED
+    if (($echange->status === EchangeStatus::SOLD->value || $echange->status === EchangeStatus::EXCHANGED->value)) {
+        $completedReservation = $echange->reservations()->where('status', ReservationStatus::COMPLETED)->first();
+
+        if ($completedReservation) {
+            if (Auth::check()) { // S'assurer que l'utilisateur est connecté pour ces vérifications
+                if (Auth::id() === $echange->user_id) { // Si l'utilisateur est le propriétaire de l'échange
+                    $otherParty = User::find($completedReservation->user_id);
+                } elseif (Auth::id() === $completedReservation->user_id) { // Si l'utilisateur est le demandeur (via la réservation)
+                    $otherParty = User::find($echange->user_id);
+                }
+
+                if ($otherParty) {
+                    $hasLeftAvis = Avis::where('author_id', Auth::id())
+                                       ->where('user_id', $otherParty->id)
+                                       ->where('echange_id', $echange->id)
+                                       ->exists();
+                }
+            }
+        }
+    }
+    // --- FIN LOGIQUE AVIS MANUELS ---
+    
+    // Ajoutez $hasLeftAvis et $otherParty au compact
+    return view('echanges.show', compact('echange', 'similarEchanges', 'hasLeftAvis', 'otherParty', 'isEchangeReservedOrExchanged'));
+}
+
+    private function buildSimilarityQuery(Builder $query, $keywords) // <--- Correction principale ici
     {
-        $echange = Echange::with(['city', 'category', 'photos'])->find($id);
-        if (!$echange) {
-            abort(404, 'Échange non trouvé.');
+        if (empty($keywords)) {
+            return $query->whereRaw('1 = 0'); // Force à ne rien retourner
         }
 
-        return view('echanges.show', compact('echange'));
+        $query->where(function ($subQuery) use ($keywords) {
+            $hasConditions = false;
+
+            foreach ($keywords as $keyword) {
+                $variations = $this->generateWordVariations($keyword);
+
+                foreach ($variations as $variation) {
+                    if (strlen($variation) > 2) {
+                        $subQuery->orWhere('name', 'like', '%' . $variation . '%')
+                                 ->orWhere('description', 'like', '%' . $variation . '%');
+                        $hasConditions = true;
+                    }
+                }
+            }
+
+            if (!$hasConditions) {
+                $subQuery->whereRaw('1 = 0');
+            }
+        });
     }
+
+    private function extractSignificantKeywords($text)
+    {
+        // Supprimer la ponctuation et mettre en minuscule
+        $text = preg_replace('/[^\p{L}\p{N}\s]/u', ' ', $text);
+        $text = mb_strtolower($text, 'UTF-8');
+
+        // Séparer les mots
+        $words = preg_split('/\s+/', $text, -1, PREG_SPLIT_NO_EMPTY);
+
+        // Filtrer les mots courts et les stop words
+        $stopWords = ['le', 'la', 'les', 'un', 'une', 'des', 'du', 'de', 'à', 'pour', 'avec', 'sur', 'dans'];
+
+        return array_filter($words, function($word) use ($stopWords) {
+            return mb_strlen($word, 'UTF-8') > 2 && !in_array($word, $stopWords); // Utilisez mb_strlen pour l'UTF-8
+        });
+    }
+
+    private function generateWordVariations($word)
+    {
+        $variations = [$word];
+
+        // Pluriel simple
+        if (mb_substr($word, -1, null, 'UTF-8') !== 's') {
+            $variations[] = $word . 's';
+        }
+
+        // Radicaux pour les mots plus longs
+        if (mb_strlen($word, 'UTF-8') > 4) {
+            $variations[] = mb_substr($word, 0, -1, 'UTF-8'); // Radical -1
+            $variations[] = mb_substr($word, 0, -2, 'UTF-8'); // Radical -2
+
+            // Pour les mots se terminant par certaines lettres
+            if (mb_substr($word, -1, null, 'UTF-8') === 'e') {
+                $variations[] = mb_substr($word, 0, -1, 'UTF-8'); // Ex: "poulette" -> "poulett"
+            }
+        }
+
+        // Ajouter des variations spécifiques pour certains suffixes (à affiner selon vos besoins linguistiques)
+        $suffixReplacements = [
+            'ette' => ['et', 'e'],
+            'ade' => ['a'],
+            'ille' => ['il', 'i'],
+            // 'ette' => ['et'] - doublon, à revoir si voulu
+        ];
+
+        foreach ($suffixReplacements as $suffix => $replacements) {
+            if (mb_substr($word, -mb_strlen($suffix, 'UTF-8'), null, 'UTF-8') === $suffix) {
+                foreach ($replacements as $replacement) {
+                    $variations[] = mb_substr($word, 0, -mb_strlen($suffix, 'UTF-8'), 'UTF-8') . $replacement;
+                }
+            }
+        }
+
+        return array_unique(array_filter($variations));
+    }
+
 
     public function edit(Echange $echange)
     {

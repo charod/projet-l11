@@ -1,86 +1,108 @@
-@extends('layouts.app2')
+{{-- resources/views/notifications/index.blade.php --}}
+
+@extends('layouts.app2') {{-- Adaptez à votre layout principal --}}
 
 @section('content')
-<div class="container mt-5">
-    <div class="mb-3 text-end">
+<div class="container mt-4">
+    <h1 class="mb-4">Toutes mes Notifications</h1>
+
+   <div class="d-flex justify-content-end mb-3">
     <form action="{{ route('notifications.markAllAsRead') }}" method="POST">
         @csrf
-        @method('PATCH')
-        <button class="btn btn-sm btn-outline-success shadow-sm">
-            <i class="bi bi-check2-all me-1"></i> Tout marquer comme lu
-        </button>
+        
+        @method('PATCH')  <button type="submit" class="btn btn-sm btn-outline-primary">Marquer tout comme lu</button>
     </form>
 </div>
-    <h2 class="mb-4 text-primary fw-bold">
-        <i class="bi bi-bell-fill me-2"></i>Mes notifications
-    </h2>
 
-    @if($notifications->isEmpty())
-        <div class="alert alert-info fade show shadow-sm" role="alert">
-            <i class="bi bi-info-circle me-2"></i>
-            Vous n'avez aucune notification pour le moment.
-        </div>
-    @else
-        <ul class="list-group shadow-sm">
-            @foreach ($notifications as $notification)
-                <li class="list-group-item d-flex justify-content-between align-items-start py-3 position-relative">
-                    <div class="ms-2 me-auto">
-                        <div class="fw-semibold text-dark">
-                            <i class="bi bi-person-circle me-1"></i>
-                            {{ $notification->data['sender_name'] ?? 'Expéditeur inconnu' }}
-                        </div>
-                       <span>
-    vous a envoyé un
-    @if($notification->conversation_id)
-        <a href="{{ route('messages.show_conversation', $notification->conversation_id) }}" class="text-decoration-underline">message</a>.
-    @else
-        <span class="text-muted">message (non disponible)</span>.
+    @if (session('success'))
+        <div class="alert alert-success">{{ session('success') }}</div>
     @endif
-</span>
 
-                        <div class="small text-muted mt-1">
-                            <i class="bi bi-clock me-1"></i>
-                            Reçu le {{ \Carbon\Carbon::parse($notification->created_at)->translatedFormat('d M Y à H:i') }}
-                        </div>
+    <div class="list-group">
+        @forelse ($notifications as $notification)
+            @php
+                $route = '#';
+                $icon = 'fas fa-info-circle';
+                $messageText = '';
+                $bgColor = 'bg-primary'; // Couleur par défaut
+
+                // Récupération des données spécifiques à la notification
+                $data = $notification->data;
+
+                // Construction du lien et du texte en fonction du type de notification
+                if ($notification->type === 'App\Notifications\MessageReceived') {
+                    $conversationId = $notification->conversation_id; // déjà attaché dans le contrôleur
+                    $conversationRouteName = $notification->conversation_route_name; // déjà attaché
+
+                    if ($conversationId && $conversationRouteName) {
+                         $route = route($conversationRouteName, ['conversation' => $conversationId]);
+                    }
+
+                    if ($notification->message_type === 'article_message') {
+                        $icon = 'fas fa-comment-alt';
+                        $messageText = 'Nouveau message de ' . ($data['sender_name'] ?? 'Inconnu') . '  l\'article : ' . ($data['article_name'] ?? 'N/A');
+                    } elseif ($notification->message_type === 'echange_message') {
+                        $icon = 'fas fa-exchange-alt';
+                        $messageText = 'Nouveau message de ' . ($data['sender_name'] ?? 'Inconnu') . '  l\'échange : ' . ($data['echange_name'] ?? 'N/A');
+                        $bgColor = 'bg-info'; // Pour différencier visuellement
+                    } else { // general_message
+                        $icon = 'fas fa-envelope';
+                        $messageText = 'Nouveau message de ' . ($data['sender_name'] ?? 'Inconnu');
+                    }
+                }
+                elseif ($notification->type === 'App\Notifications\NewDisputeNotification') {
+                    $route = route('disputes.show', $data['dispute_id']);
+                    $icon = 'fas fa-exclamation-triangle';
+                    $bgColor = 'bg-warning';
+                    $messageText = 'Nouveau litige créé : ' . ($data['dispute_subject'] ?? 'N/A');
+                } elseif ($notification->type === 'App\Notifications\DisputeResolvedNotification') {
+                    $route = route('disputes.show', $data['dispute_id']);
+                    $icon = 'fas fa-check-circle';
+                    $bgColor = 'bg-success';
+                    $messageText = 'Litige résolu : ' . ($data['dispute_subject'] ?? 'N/A');
+                }
+                // Ajoutez ici d'autres types de notifications avec leur logique
+                else {
+                    $messageText = $data['message'] ?? 'Notification inconnue'; // Message générique si le type n'est pas géré
+                }
+            @endphp
+
+            {{-- Utilisation de la nouvelle route markAsRead pour marquer comme lue en cliquant --}}
+            <a href="{{ $route }}"
+               class="list-group-item list-group-item-action d-flex align-items-center mb-2
+               {{ $notification->read() ? 'text-muted' : 'bg-light fw-bold' }}"
+               onclick="event.preventDefault(); document.getElementById('mark-as-read-form-{{ $notification->id }}').submit();">
+                <div class="flex-shrink-0 me-3">
+                    <div class="icon-circle {{ $bgColor }}">
+                        <i class="{{ $icon }} text-white"></i>
                     </div>
-                    <div>
-                        @if($notification->read_at === null)
-                            <form action="{{ route('notifications.markAsRead', $notification->id) }}" method="POST">
-                                @csrf
-                                @method('PATCH')
-                                <button class="btn btn-sm btn-outline-primary shadow-sm">
-                                    <i class="bi bi-check2-circle me-1"></i>Marquer comme lu
-                                </button>
-                            </form>
-                        @else
-                            <span class="badge bg-success rounded-pill px-3 py-2">
-                                <i class="bi bi-check2-circle me-1"></i>Lu
-                            </span>
-                        @endif
+                </div>
+                <div class="flex-grow-1">
+                    <div class="d-flex w-100 justify-content-between">
+                        <h5 class="mb-1 {{ $notification->read() ? 'text-muted' : 'text-dark' }}">{{ $messageText }}</h5>
+                        <small class="{{ $notification->read() ? 'text-muted' : 'text-gray-500' }}">
+                            {{ \Carbon\Carbon::parse($notification->created_at)->translatedFormat('d F Y à H:i') }}
+                        </small>
                     </div>
-                </li>
-            @endforeach
-        </ul>
+                    @if(!$notification->read())
+                        <small class="text-primary">Non lue</small>
+                    @endif
+                </div>
+            </a>
+            {{-- Formulaire caché pour marquer comme lu via JS --}}
+            <form id="mark-as-read-form-{{ $notification->id }}"
+                  action="{{ route('notifications.read', $notification->id) }}"
+                  method="POST" style="display: none;">
+                @csrf
+                @method('PATCH')
+            </form>
+        @empty
+            <div class="alert alert-info text-center">Vous n'avez aucune notification pour le moment.</div>
+        @endforelse
+    </div>
 
-        <div class="mt-4 d-flex justify-content-center">
-            {{-- La pagination doit être utilisée sur une collection paginée, pas unreadNotifications --}}
-            {{ $notifications->links() }}
-        </div>
-    @endif
+    <div class="mt-4">
+        {{ $notifications->links() }}
+    </div>
 </div>
-</div>
-
-
-
 @endsection
-
-@push('styles')
-<style>
-    .list-group-item {
-        transition: background-color 0.3s ease;
-    }
-    .list-group-item:hover {
-        background-color: #f8f9fa;
-    }
-</style>
-@endpush

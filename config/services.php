@@ -42,9 +42,23 @@ return [
             'tolerance' => 300, // 5 minutes
         ],
     ],    
-    'boxtail' => [
-    'api_key' => env('BOXTAIL_API_KEY'),
+ 'boxtal_v1' => [
+        'base_url' => env('BOXTAL_V1_BASE_URL'),
+        'access_key' => env('BOXTAL_V1_ACCESS_KEY'),
+        'secret_key' => env('BOXTAL_V1_SECRET_KEY'),
     ],
+
+    'boxtal_auth' => [ // Nouvelle section
+        'base_url' => env('BOXTAL_AUTH_BASE_URL'),
+    ],
+
+    'boxtal_v3' => [
+        'base_url' => env('BOXTAL_V3_BASE_URL'),
+        'access_key' => env('BOXTAL_V3_ACCESS_KEY'),
+        'secret_key' => env('BOXTAL_V3_SECRET_KEY'),
+        'webhook_secret' => env('BOXTAL_V3_WEBHOOK_SECRET'),
+    ],
+
     'perspective' => [
         'key' => env('PERSPECTIVE_API_KEY'),
     ],    
@@ -68,8 +82,26 @@ return [
     ],
 ],
 
+'google' => [
+        'client_id' => env('GOOGLE_CLIENT_ID'),
+        'client_secret' => env('GOOGLE_CLIENT_SECRET'),
+        'redirect' => env('GOOGLE_REDIRECT_URI'),
+    ],
 
+    'facebook' => [
+        'client_id' => env('FACEBOOK_CLIENT_ID'),
+        'client_secret' => env('FACEBOOK_CLIENT_SECRET'),
+        'redirect' => env('FACEBOOK_REDIRECT_URI'),
+    ],
 
-    // config/services.php
+    'apple' => [
+        'client_id' => env('APPLE_CLIENT_ID'),
+        'client_secret' => env('APPLE_CLIENT_SECRET_KEY'), // Peut être le chemin du fichier .p8 ou le contenu
+        'redirect' => env('APPLE_REDIRECT_URI'),
+        'key_id' => env('APPLE_KEY_ID'),
+        'team_id' => env('APPLE_TEAM_ID'),
+    ],
+
+   
 
 ];

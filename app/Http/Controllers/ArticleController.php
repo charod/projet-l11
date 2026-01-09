@@ -2,8 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\ArticleStatus;
+use App\Enums\EuroStandard;
+use App\Models\Make;
+use App\Models\VehicleDetail;
 use App\Notifications\ShippingLabelGenerated;
 use App\Notifications\ShippingLabelGenerated2;
+use App\Notifications\ShippingLabelGeneratedToSeller;
 use App\Services\ScamDetector;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -14,9 +19,11 @@ use App\Models\Category;
 use App\Models\Article;
 use App\Models\CategoryVisit;
 use App\Models\Conversation;
+use App\Models\Offer;
 use App\Models\Order;
 use App\Models\Photo;
 use App\Models\Shipping;
+use App\Models\ShippingLabel;
 use App\Models\Transaction;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Log; 
@@ -32,37 +39,99 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use App\Pipes\DetectScamInDescription;
+use App\Services\MondialRelayService;
+use Bmwsly\MondialRelayApi\Exceptions\MondialRelayException;
 use Carbon\Carbon;
+use Bmwsly\MondialRelayApi\Services\MondialRelayService as BmwslyMondialRelayService; // Alias pour éviter les conflits de nom
+use Exception;
+use GuzzleHttp\Client;
+use Illuminate\Validation\Rules\Enum;
 
 class ArticleController extends Controller
 {
      use AuthorizesRequests, SoftDeletes;
+protected MondialRelayService $mondialRelayService;
+    protected Client $httpClient; // <<< Ajoutez une propriété pour le client HTTP Guzzle
 
-    public function __construct()
+    public function __construct(MondialRelayService $mondialRelayService)
     {
+        $this->mondialRelayService = $mondialRelayService;
+        $this->httpClient = new Client(); 
+      // Supprimez `$this->api = $mondialRelayClient;`
         $this->middleware('auth')->except(['index', 'show', 'search', 'nearby']);
     }
     public function create()
     {
         $cities = City::all();
         $categories = Category::all();
-        return view('articles.create', compact('cities', 'categories'));
+        $remiseOptions = [
+            'livraison' => 'Livraison',
+            'main_propre' => 'Remise en main propre',
+        ];
+        $stateOptions= [
+            'neuf' => 'Neuf',
+            'reconditionné' => 'Reconditionné',
+            'comme_neuf' => 'Comme Neuf',
+            'bon_etat' => 'Bon état',
+            'satisfaisant' => 'Satisfaisant',
+            'occasion' => 'Occasion',
+            'pour_pieces_ou_hs' => 'Pour pièces ou HS',
+
+        ];
+        $makes = Make::with('models')->orderBy('name')->get();
+        return view('articles.create', compact('cities', 'categories', 'remiseOptions', 'stateOptions', 'makes'));
     }
-   public function store(Request $request, PerspectiveService $perspective, ScamDetector $scamDetector)
+public function store(Request $request, PerspectiveService $perspective, ScamDetector $scamDetector)
 {
-    // Validation des données
-    $validatedData = $request->validate([
+   $autoCategoryId = 11; // Exemple : Remplacez 11 par l'ID réel.
+    $isVehicle = $request->input('category_id') == $autoCategoryId;
+
+    // --- 1. Validation des données ---
+    
+    // Règles de base
+    $rules = [
         'name' => 'required|string|max:255',
         'description' => 'required|string',
         'price' => 'required|numeric',
         'city_id' => 'required|exists:cities,id',
         'telephone' => 'nullable|string|max:15|regex:/^[0-9\+\-\s]+$/',
         'category_id' => 'required|exists:categories,id',
-        'photos' => 'nullable|array|max:3',
-        'photos.*' => 'image|mimes:jpeg,png,jpg,gif|max:5120',
+
+        'photos' => 'nullable|array|max:5',
+        'photos.*' => 'image|mimes:jpeg,png,jpg,gif,webp|max:5120',
+   
+      'state' => 'required|string|in:neuf,reconditionné,comme_neuf,bon_etat,satisfaisant,occasion,pour_pieces_ou_hs',
+    ];
+if (!$isVehicle) {
+    // Règles OBLIGATOIRES UNIQUEMENT si ce n'est PAS un véhicule
+    $rules['package_size_profile'] = 'required|string|in:small,medium,large'; 
+    $rules['type_remise'] = 'required|string|in:livraison,main_propre';
+}
+ // Règles conditionnelles pour l'automobile
+if ($isVehicle) {
+    $rules = array_merge($rules, [
+        'make_id' => 'required|exists:makes,id',
+        'model_id' => 'required|exists:models,id',
+        'year' => 'required|integer|min:1900|max:' . (date('Y') + 1),
+        'km' => 'required|integer|min:0',
+        'fuel_type' => 'required|string|in:essence,diesel,electrique,hybride',
+        'transmission' => 'required|string|in:manuelle,automatique',
+        'color' => 'nullable|string|max:50',
+        'license_plate' => 'nullable|string|max:15',
+        'vin' => 'nullable|string|max:17|min:17|unique:vehicle_details,vin',
+        'number_of_doors' => 'nullable|integer|min:2|max:5',
+        'number_of_seats' => 'nullable|integer|min:2|max:9',
+        'finishing' => 'nullable|string|max:100',
+        'din_power' => 'nullable|integer|min:10|max:1500',
+        'fiscal_power' => 'nullable|integer|min:4|max:50',
+      'euro_standard' => ['nullable', new Enum(EuroStandard::class)],
     ]);
-    
-    // Détection de contenu indésirable et d'arnaques
+}
+
+$validatedData = $request->validate($rules);
+
+    // --- 2. Détection de contenu indésirable et d'arnaques (inchangé) ---
+
     try {
         app(Pipeline::class)
             ->send($validatedData)
@@ -70,7 +139,7 @@ class ArticleController extends Controller
                 new DetectScamInDescription($scamDetector),
             ])
             ->thenReturn();
-    } catch (\Exception $e) {
+    } catch (Exception $e) {
         return back()->with('error', $e->getMessage())->withInput();
     }
 
@@ -94,31 +163,62 @@ class ArticleController extends Controller
             ->with('error', 'Contenu inapproprié détecté : ' . implode(', ', $messages));
     }
     
-    // Simplification de l'attribution des options premium
+    // --- 3. Création de l'Article de Base  ---
+    if ($isVehicle) {
+    $validatedData['package_size_profile'] = 'large';
+    $validatedData['type_remise'] = 'main_propre'; // Ou une autre valeur logique pour une grosse transaction
+}
     $user = Auth::user();
-    $premium = $user->premium; // Utiliser la relation
+    $premium = $user->premium; 
     
     $validatedData['is_featured'] = ($premium && $premium->is_featured && $premium->featured_until > now());
     $validatedData['featured_until'] = $validatedData['is_featured'] ? $premium->featured_until : null;
     $validatedData['is_urgent'] = ($premium && $premium->is_urgent && $premium->urgent_until > now());
     $validatedData['urgent_until'] = $validatedData['is_urgent'] ? $premium->urgent_until : null;
-// Ajout de la journalisation pour vérifier les options premium
-Log::info('Tentative de création d\'un article', [
-    'user_id' => Auth::id(),
-    'is_premium' => (bool) $premium,
-    'is_featured_applied' => $validatedData['is_featured'],
-    'featured_until' => $validatedData['featured_until'],
-    'is_urgent_applied' => $validatedData['is_urgent'],
-    'urgent_until' => $validatedData['urgent_until'],
-    'current_time' => now()->toDateTimeString(),
-]);
+
+    Log::info('Tentative de création d\'un article', [
+        'user_id' => Auth::id(),
+        'is_premium' => (bool) $premium,
+        'is_featured_applied' => $validatedData['is_featured'],
+        'featured_until' => $validatedData['featured_until'],
+        'is_urgent_applied' => $validatedData['is_urgent'],
+        'urgent_until' => $validatedData['urgent_until'],
+        'current_time' => now()->toDateTimeString(),
+    ]);
+
     $validatedData['user_id'] = $user->id;
     $validatedData['email'] = $user->email;
 
     // Créer l'article
     $article = Article::create($validatedData);
 
-    // Enregistrer les photos
+    // --- 4. Enregistrement des Détails du Véhicule ---
+    if ($isVehicle) {
+        // Préparer les données pour la table 'vehicle_details'
+        $vehicleDetailsData = [
+            'article_id' => $article->id,
+            'make_id' => $validatedData['make_id'],
+            'model_id' => $validatedData['model_id'],
+            'year' => $validatedData['year'],
+            'km' => $validatedData['km'],
+            'fuel_type' => $validatedData['fuel_type'],
+            'transmission' => $validatedData['transmission'],
+            'color' => $validatedData['color'] ?? null,
+            'vin' => $validatedData['vin'] ?? null,
+            'license_plate' => $validatedData['license_plate'] ?? null,
+            'number_of_doors' => $validatedData['number_of_doors'] ?? null,
+            'number_of_seats' => $validatedData['number_of_seats'] ?? null,
+            'finishing' => $validatedData['finishing'] ?? null,
+            'din_power' => $validatedData['din_power'] ?? null,
+            'fiscal_power' => $validatedData['fiscal_power'] ?? null,
+           'euro_standard' => $validatedData['euro_standard'] ?? null,
+        ];
+
+        // Créer l'entrée dans la table vehicle_details
+        VehicleDetail::create($vehicleDetailsData);
+    }
+    
+    // --- 5. Enregistrer les photos (inchangé) ---
     if ($request->hasFile('photos')) {
         foreach ($request->file('photos') as $photo) {
             if ($photo->isValid()) {
@@ -131,26 +231,22 @@ Log::info('Tentative de création d\'un article', [
         }
     }
 
-    // --- Logique de notification ajoutée ici ---
+    // --- 6. Logique de notification (inchangé) ---
     $categoryId = $article->category_id;
     $threeDaysAgo = Carbon::now()->subDays(3);
 
-    // Trouver les utilisateurs qui ont visité la catégorie il y a moins de 72h
     $visitedUsers = CategoryVisit::where('category_id', $categoryId)
         ->where('visited_at', '>=', $threeDaysAgo)
         ->pluck('user_id');
 
-    // Trouver les utilisateurs qui ont des articles favoris dans cette catégorie
     $favoriteUsers = User::whereHas('favorites', function ($query) use ($categoryId) {
         $query->whereHas('article', function ($subQuery) use ($categoryId) {
             $subQuery->where('category_id', $categoryId);
         });
     })->pluck('id');
 
-    // Combiner les deux listes d'utilisateurs et supprimer les doublons
     $usersToNotify = $visitedUsers->merge($favoriteUsers)->unique();
     
-    // Envoyer la notification
     $users = User::whereIn('id', $usersToNotify)->get();
     foreach ($users as $user) {
         $user->notify(new NewArticleNotification($article));
@@ -161,8 +257,8 @@ Log::info('Tentative de création d\'un article', [
     
    public function index(Request $request)
 {
-    
-  $categories = Category::orderBy('name')->get();
+  $categories = Category::with('articles')->get()->sortBy('name');
+
   $latestArticles = Article::latest()->take(9)->get();
         // -------------------------------------------------------------
         // PARTIE 1 : Récupérer les articles Premium et Urgents séparément
@@ -265,14 +361,17 @@ Log::info('Tentative de création d\'un article', [
         // -------------------------------------------------------------
 
     // Pagination avec conservation des filtres dans l'URL
-$articles = $query->paginate(10)->appends($request->query());
+$articles = $query->orderByRaw("CASE WHEN status = ? THEN 0 ELSE 1 END", [ArticleStatus::AVAILABLE->value])
+                  ->paginate(10)
+                  ->appends($request->query());
 
 // Mettez à jour cette ligne pour inclure toutes les variables
 return view('articles.index', compact('premiumArticles', 'urgentArticles', 'articles', 'categories', 'latestArticles'));
 }
 public function show($id)
 {
-    $article = Article::with('city', 'category')->find($id);
+  $article = Article::with(['city', 'category', 'vehicleDetail'])->find($id);
+
 
     if (!$article) {
         return redirect()->route('articles.index')->with('error', 'Article introuvable ou supprimé.');
@@ -301,7 +400,8 @@ public function show($id)
     $keywords = $this->extractSignificantKeywords($article->name);
     
     // Chercher les articles similaires dans la même catégorie
-    $similarArticles = Article::where('id', '!=', $article->id)
+   $similarArticles = Article::with('photos')
+         ->where('id', '!=', $article->id)
         ->where('category_id', $article->category_id)
         ->where(function ($query) use ($keywords) {
             $this->buildSimilarityQuery($query, $keywords);
@@ -315,8 +415,15 @@ public function show($id)
     if ($similarArticles->isEmpty()) {
         $similarArticles = collect(); // Collection vide
     }
+ // Recuperer les autres articles du vendeur
+$sellerArticles = Article::with('photos')
+    ->where('user_id', $article->user_id)
+    ->where('id', '!=', $article->id)
+    ->where('is_sold', false)
+    ->limit(5)
+    ->get();
 
-    return view('articles.show', compact('article', 'similarArticles', 'existingConversation'));
+    return view('articles.show', compact('article', 'similarArticles', 'existingConversation', 'sellerArticles'));
 }
 
 /**
@@ -399,7 +506,15 @@ private function generateWordVariations($word)
         'ette' => ['et', 'e'],
         'ade' => ['a'],
         'ille' => ['il', 'i'],
-        'ette' => ['et']
+        'ion' => ['i'],
+        'eur' => ['euse', 'rice'],
+        'eux' => ['euse'],
+        'if' => ['ive'],
+        'eau' => ['eaux'],
+        'al' => ['aux'],
+        
+       
+
     ];
     
     foreach ($suffixReplacements as $suffix => $replacements) {
@@ -417,65 +532,126 @@ private function generateWordVariations($word)
         $this->authorize('update', $article);
         $cities = City::all();
         $categories = Category::all();
-        return view('articles.edit', compact('cities', 'categories', 'article'));
+        $remiseOptions = [
+            'livraison' => 'Livraison',
+            'main_propre' => 'Remise en main propre',
+        ];
+        $stateOptions= [
+            'neuf' => 'Neuf',
+            'reconditionné' => 'Reconditionné',
+            'comme_neuf' => 'Comme Neuf',
+            'bon_etat' => 'Bon état',
+            'satisfaisant' => 'Satisfaisant',
+            'occasion' => 'Occasion',
+            'pour_pieces_ou_hs' => 'Pour pièces ou HS',
+        ];
+        return view('articles.edit', compact('cities', 'categories', 'article', 'remiseOptions', 'stateOptions'));
     }
     
-    public function update(Request $request, Article $article, PerspectiveService $perspective)
+   public function update(Request $request, Article $article, PerspectiveService $perspective, ScamDetector $scamDetector)
     {
-      $this->authorize('update', $article);
-        // Validation des données
+        // 1. Autorisation (Policy)
+        $this->authorize('update', $article);
+
+        // 2. Validation des données
         $validatedData = $request->validate([
             'name' => 'required|string|max:255',
             'description' => 'required|string',
-            'price' => 'required|numeric',
+            'price' => 'required|numeric|min:0', // Ajout d'une règle min:0 pour le prix
             'city_id' => 'required|exists:cities,id',
-            'telephone' => 'nullable|string|max:15|regex:/^[0-9\+\-\s]+$/', // Validation du téléphone
+            'telephone' => 'nullable|string|max:15|regex:/^[0-9\+\-\s]+$/',
             'category_id' => 'required|exists:categories,id',
-            'photos' => 'nullable|array|max:3', // Photos optionnelles
+            'package_size_profile' => 'required|string|in:small,medium,large',
+            'photos' => 'nullable|array|max:3',
             'photos.*' => 'image|mimes:jpeg,png,jpg,gif|max:5120',
+            'type_remise' => 'required|string|in:main_propre,livraison', // Ajusté pour 'main_propre'
+            'state' => 'required|string|in:neuf,reconditionné,comme_neuf,bon_etat,satisfaisant,occasion,pour_pieces_ou_hs',
         ]);
-     // Analiser les données de l'article
-     $description = $validatedData['description'];
-     // Ici, tu peux ajouter une logique pour analyser le texte si nécessaire
-     // Par exemple, utiliser un service externe pour l'analyse de texte
-     $scores = $perspective->analyzeText($description);
-     $toxicity = $scores['TOXICITY']['summaryScore']['value'] ?? 0;
-     if ($toxicity > 0.7) {
-         return back()->with('error', 'La description contient un contenu inapproprié. Veuillez la modifier.')
-         ->withInput();
-     }
 
+        // 3. Détection de contenu indésirable et d'arnaques (similaire à la méthode store)
+        try {
+            app(Pipeline::class)
+                ->send($validatedData)
+                ->through([
+                    new DetectScamInDescription($scamDetector),
+                ])
+                ->thenReturn();
+        } catch (Exception $e) {
+            Log::error("Détection d'arnaque échouée lors de la mise à jour : " . $e->getMessage(), ['user_id' => Auth::id(), 'article_id' => $article->id, 'article_data' => $validatedData]);
+            return back()->with('error', $e->getMessage())->withInput();
+        }
 
-     
-         // Mettre à jour l'article
-        $article->update($validatedData);
+        $scores = $perspective->analyzeText($validatedData['description']);
+        $attributesToCheck = ['TOXICITY', 'INSULT', 'SEXUALLY_EXPLICIT', 'THREAT'];
+        $dangerous = false;
+        $messages = [];
 
-        // Suppression des anciennes photos si de nouvelles sont ajoutées
-        if ($request->hasFile('photos')) {
-            foreach ($article->photos as $photo) {
-                // Supprimer l'ancienne photo du stockage
-                Storage::disk('public')->delete($photo->url);
-                // Supprimer l'entrée de la base de données
-                $photo->delete();
-            }
-    
-            // Enregistrement des nouvelles photos
-            foreach ($request->file('photos') as $photo) {
-                // Déplacer la photo vers le répertoire `public/photos` et obtenir le chemin
-                $path = $photo->store('photos', 'public'); // Déplace le fichier et retourne le chemin
-    
-                // Sauvegarder la nouvelle photo dans la base de données
-                Photo::create([
-                    'url' => $path,
-                    'article_id' => $article->id,
-                ]);
+        foreach ($attributesToCheck as $attr) {
+            $score = $scores[$attr]['summaryScore']['value'] ?? 0;
+            if ($score > 0.7) {
+                $dangerous = true;
+                $messages[] = ucfirst(strtolower(str_replace('_', ' ', $attr))) . " détecté(e)";
             }
         }
-    
-        // Rediriger avec un message de succès
-        return redirect()->route('articles.index')->with('success', 'Article mis à jour avec succès !');
+
+        if ($dangerous) {
+            Log::warning("Contenu inapproprié détecté par Perspective API lors de la mise à jour", ['user_id' => Auth::id(), 'article_id' => $article->id, 'scores' => $scores, 'article_data' => $validatedData]);
+            return redirect()
+                ->back()
+                ->withInput()
+                ->with('error', 'Contenu inapproprié détecté : ' . implode(', ', $messages));
+        }
+
+        // 4. Gestion des options premium (MISE À JOUR)
+        $user = Auth::user();
+        $premium = $user->premium; // Récupère la relation premium de l'utilisateur
+
+   $article->is_featured = ($premium && $premium->is_featured && $premium->featured_until > now());
+        $article->featured_until = $article->is_featured ? $premium->featured_until : null;
+        $article->is_urgent = ($premium && $premium->is_urgent && $premium->urgent_until > now());
+        $article->urgent_until = $article->is_urgent ? $premium->urgent_until : null;
+
+        Log::info('Tentative de mise à jour d\'un article', [
+            'user_id' => Auth::id(),
+            'article_id' => $article->id,
+            'is_premium_active' => (bool) $premium,
+            'is_featured_applied' => $article->is_featured,
+            'featured_until' => $article->featured_until,
+            'is_urgent_applied' => $article->is_urgent,
+            'urgent_until' => $article->urgent_until,
+            'current_time' => now()->toDateTimeString(),
+        ]);
         
+        // 5. Mettre à jour l'article avec les données validées et les options premium
+        // Les options premium ont déjà été définies directement sur l'objet $article.
+        // Assurez-vous que 'email' n'est pas mis à jour si ce n'est pas le but (souvent l'email est lié à l'utilisateur)
+        // ou si l'email de l'utilisateur peut changer.
+        $article->update($validatedData);
+
+        // 6. Gestion des photos
+        if ($request->hasFile('photos')) {
+            // Suppression des anciennes photos
+            foreach ($article->photos as $photo) {
+                Storage::disk('public')->delete($photo->url);
+                $photo->delete();
+            }
+
+            // Enregistrement des nouvelles photos
+            foreach ($request->file('photos') as $photo) {
+                if ($photo->isValid()) {
+                    $path = $photo->store('photos', 'public');
+                    Photo::create([
+                        'url' => $path,
+                        'article_id' => $article->id,
+                    ]);
+                }
+            }
+        }
+
+        // 7. Rediriger avec un message de succès
+        return redirect()->route('articles.index')->with('success', 'Article mis à jour avec succès !');
     }
+
     public function destroy(Article $article)
 {
     if (Auth::id() !== $article->user_id) {
@@ -496,7 +672,7 @@ private function generateWordVariations($word)
     return redirect()->route('articles.index')
         ->with('success', 'Article supprimé avec succès');
 
-} catch (\Exception $e) {
+} catch (Exception $e) {
     Log::error("Erreur suppression : " . $e->getMessage());
     return back()->with('error', 'Erreur lors de la suppression');
 }
@@ -505,6 +681,7 @@ private function generateWordVariations($word)
 
 public function search(Request $request)
 {
+     
     $categories = Category::orderBy('name')->get();
 
     // Récupérer les articles Premium et Urgents séparément (non indexés par MeiliSearch)
@@ -629,7 +806,8 @@ $user = Auth::user();
     return response()->json([
         'success' => true,
         'action' => 'added',
-        'message' => 'Article ajouté aux favoris'
+        'message' => 'Article ajouté aux favoris',
+        'vendor_id' => $article->user_id
 
     ]);
 }
@@ -671,90 +849,301 @@ public function showConfirmAvailability(Article $article)
 }
 public function confirmAvailability(Article $article, Request $request)
 {
-    // Vérifications
     $this->authorize('update', $article);
-    
+
     if (!$article->is_paid) {
-        return back()->with('error', "L'article n'a pas été payé");
+        return back()->with('error', "L'article n'a pas été payé.");
     }
 
-    // Trouver la transaction payée
     $transaction = Transaction::where('article_id', $article->id)
-                            ->where('status', 'paid')
-                            ->firstOrFail();
+        ->where('status', 'paid')
+        ->firstOrFail();
+// Recupreration du mode de livraison choisi par l'acheteur
+$deliveryMode = $transaction->shipping_method; // 'mondial_relay' ou ' main propre'
 
     DB::beginTransaction();
 
     try {
-        // Mettre à jour l'article
         $article->update([
-            'status' => 'shipped', // Mettre à jour le statut de l'article
-            'is_available' => true
+            'status' => 'shipped',
+            'is_available' => false,
         ]);
+        
+        if ($transaction->offer_id) {
+            $offer = Offer::findOrFail($transaction->offer_id);
+            $offer->update(['status' => 'shipped']);
+        }
 
-        // Créer ou trouver la commande
         $order = Order::firstOrCreate(
             ['transaction_id' => $transaction->id],
             [
                 'user_id' => $transaction->buyer_id,
                 'seller_id' => $article->user_id,
                 'article_id' => $article->id,
-               'total_amount' => ($transaction->article_price + $transaction->shipping_price) / 100,
-
-                'status' => 'shipped', // Mettre à jour le statut de la commande
+                // Assurez-vous que total_amount est en centimes si transaction->article_price et shipping_price le sont
+                'total_amount' => $transaction->article_price + $transaction->shipping_price, 
+                'status' => 'shipped',
+                'offer_id' => $transaction->offer_id,
             ]
         );
+        $order->update(['status' => 'shipped']);
 
-        // Créer l'expédition Boxtal
+        if ($order->items()->count() > 0) {
+            $order->items()->update(['status' => 'shipped']);
+        } else {
+            $order->items()->create([
+                'article_id' => $article->id,
+                'price' => $article->price,
+                'quantity' => 1,
+                'status' => 'shipped',
+            ]);
+        }
+//Gestion de l'expédition en fonction du mode choisi
+// pour main propre, on n'a pas besoin de générer un bon de livraison
+if ($deliveryMode === 'main_propre') {
+    $shipping = Shipping::create([
+        'order_id' => $order->id,
+        'provider' => 'main_propre',
+        'carrier_service' => 'main_propre',
+        'status' => 'pending_scheduling', // CHANGEMENT: Utiliser 'pending_scheduling' ou 'pending_handover'
+        'cost' => 0,
+        'shipping_address' => $transaction->shipping_address,
+        'shipping_postal_code' => $transaction->shipping_postal_code,
+        'shipping_city' => $transaction->shipping_city,
+        'shipping_country' => $transaction->shipping_country,
+        'relay_point_id' => null,
+        'validation_code'=> Str::upper(Str::random(8)), // Code de validation pour la remise en main propre
+    ]);
+    
+    // Mettre à jour le statut de la commande pour la planification
+    $order->update(['status' => 'pending_scheduling']);
+    
+    DB::commit();
+return redirect()->route('shipping.schedule.form', $shipping->id)
+    ->with('success', 'Vente confirmée, veuillez planifier le rendez-vous.');
+}
+
+            
+
+// Gestion de l'expédition Mondial Relay
+        $provider = 'mondialrelay';
+        $carrierService = 'mondialrelay'; // Vous pouvez stocker le mode de livraison MR ici (ex: '24R', 'HOM')
+
         $shipping = Shipping::create([
             'order_id' => $order->id,
-            'provider' => 'boxtal',
-            'carrier_service' => $transaction->shipping_method === 'express' ? 'chronopost' : 'colissimo',
+            'provider' => $provider,
+            'carrier_service' => $carrierService, // Stocke le service Mondial Relay exact
             'status' => 'pending',
-            'cost' => $transaction->shipping_price / 100,
+            'cost' => $transaction->shipping_price, // Coût de l'expédition payé par l'acheteur (en centimes)
             'shipping_address' => $transaction->shipping_address,
             'shipping_postal_code' => $transaction->shipping_postal_code,
             'shipping_city' => $transaction->shipping_city,
-            'shipping_country' => $transaction->shipping_country
+            'shipping_country' => $transaction->shipping_country,
+            'relay_point_id' => $transaction->relay_point_id,
         ]);
+        
+    $labelGenerationResult = $this->generateShippingLabel($shipping, $order, $transaction->shipping_price); 
 
-        // Générer le bon de livraison (exemple avec un service fictif)
-        $labelUrl = $this->generateShippingLabel($shipping);
- $shipping->update([
-            'tracking_number' => 'BOXTAL-' . strtoupper(Str::random(10)),
-            'label_url' => $labelUrl,
-            'status' => 'generated'
-        ]);
-        // Notifier l'acheteur
-        $buyer = User::find(($transaction->buyer_id));
-         $buyer->notify(new ShippingLabelGenerated($shipping));
-//Notifier le vendeur
-        $seller = User::find($article->user_id);
-        $seller->notify(new ShippingLabelGenerated2($shipping));
-        DB::commit();
+    if ($labelGenerationResult) {
+    $shipping->update([
+        'tracking_number' => $labelGenerationResult['tracking_number'],
+        // 'label_url' contient déjà le chemin stocké grâce à generateShippingLabel
+        'label_url' => $labelGenerationResult['label_url'], 
+        'status' => 'generated' 
+    ]);
+    
+    // Notification pour l'acheteur
+    $buyer = User::find($transaction->buyer_id);
+    $buyer->notify(new ShippingLabelGenerated($shipping));
+    
+    // Notification pour le vendeur
+    $seller = User::find($article->user_id);
+    $seller->notify(new ShippingLabelGeneratedToSeller($shipping)); // Utilisation de la nouvelle notification pour le vendeur
+    
+    DB::commit();
+return response()->json([
+                'success' => true,
+                'message' => 'Bon de livraison Mondial Relay généré !',
+                'shipping_id' => $shipping->id,
+                'label_url' => route('shipping.label.download', $shipping), // URL de redirection pour téléchargement
+            ]);
 
-        return redirect()->route('shipping.label', $shipping)
-                       ->with('success', 'Bon de livraison généré');
-
-    } catch (\Exception $e) {
+        } else {
+            DB::rollBack();
+            return response()->json([
+                'success' => false,
+                'message' => 'Erreur lors de la génération du bon de livraison Mondial Relay. Veuillez vérifier les logs.',
+            ], 500); 
+        }
+        
+    } catch (Exception $e) {
         DB::rollBack();
-        Log::error("Erreur confirmation disponibilité: " . $e->getMessage());
-        return back()->with('error', 'Erreur lors de la génération du bon de livraison');
+        Log::error("Erreur confirmation disponibilité : " . $e->getMessage(), [
+            'exception' => $e,
+            'order_id' => $order->id ?? 'N/A',
+        ]);
+        // Retour JSON pour le frontend
+        return response()->json([
+            'success' => false,
+            'message' => 'Erreur lors de la confirmation : ' . $e->getMessage(),
+        ], 500);
     }
 }
-private function generateShippingLabel(Shipping $shipping)
+
+
+  /**
+ * Génère le bon de livraison en appelant le service Mondial Relay et stocke le PDF localement.
+ *
+ * @param Shipping $shipping L'objet Shipping créé.
+ * @param Order $order L'objet Order associé.
+ * @param int $quotedCostInCents Le coût de l'expédition (en centimes) selon le devis/paiement.
+ * @return array|null Tableau avec 'tracking_number', 'label_url' (le chemin stocké ou URL API) et 'cost_in_cents' ou null en cas d'erreur.
+ */
+private function generateShippingLabel(Shipping $shipping, Order $order, int $quotedCostInCents): ?array
 {
-    $pdf = Pdf::loadView('shippings.pdf_label', ['shipping' => $shipping]);
+    // Charge les relations nécessaires.
+    $shipping->load(['order.seller', 'order.buyer', 'order.article']);
 
-    $path = 'labels/bon-de-livraison-' . $shipping->id . '.pdf';
+    $seller = $shipping->order->seller;
+    $buyer = $shipping->order->buyer;
+    $article = $shipping->order->article;
 
-    
-    Storage::put($path, $pdf->output());
-Log::info('PDF généré et stocké à : ' . storage_path('app/' . $path));
-    return $path;
+    // Déterminez le mode de livraison exact pour Mondial Relay.
+    // Votre champ 'carrier_service' dans Shipping pourrait déjà le stocker.
+    $deliveryMode = $shipping->relay_point_id ? '24R' : 'HOM'; 
+    $weightInKg = ($article->weight_grams ?? 500) / 1000;
+
+    // --- PRÉPARATION DES DONNÉES POUR MONDIAL RELAY ---
+    $expeditorName = $seller->name ?? 'Vendeur Inconnu';
+    $expeditorAddress1 = $seller->address_line1 ?? ''; 
+    $expeditorAddress2 = $seller->address_line2 ?? ''; 
+    $expeditorCity = $seller->city_name ?? ''; 
+    $expeditorPostalCode = $seller->postal_code ?? ''; 
+    $expeditorCountry = $seller->country_code ?? 'FR'; 
+    $expeditorPhone = (string)($seller->phone ?? $article->telephone ?? ''); // Assurez-vous que c'est une chaîne
+    $expeditorEmail = $seller->email ?? $article->email ?? ''; 
+
+    if (empty($expeditorAddress1) || empty($expeditorCity) || empty($expeditorPostalCode) || empty($expeditorCountry) || empty($expeditorPhone)) {
+        Log::warning("ArticleController: Données d'adresse/contact de l'expéditeur (User ID: {$seller->id}) sont incomplètes. Bon de livraison risque d'échouer.", [
+            'seller_id' => $seller->id,
+            'address_line1' => $expeditorAddress1,
+            'city_name' => $expeditorCity,
+            'postal_code' => $expeditorPostalCode,
+            'country_code' => $expeditorCountry,
+            'phone_number' => $expeditorPhone, 
+            'email' => $expeditorEmail,
+        ]);
+    }
+
+    $shippingData = [
+        'expeditor_name' => $expeditorName,
+        'expeditor_address1' => $expeditorAddress1,
+        'expeditor_address2' => $expeditorAddress2,
+        'expeditor_city' => $expeditorCity,
+        'expeditor_postal_code' => $expeditorPostalCode,
+        'expeditor_country' => $expeditorCountry,
+        'expeditor_phone' => $expeditorPhone,
+        'expeditor_email' => $expeditorEmail,
+
+        'buyer_name' => $buyer->name,
+        'shipping_address' => $shipping->shipping_address, 
+        'buyer_address2' => null, 
+        'buyer_city' => $shipping->shipping_city,
+        'buyer_postal_code' => $shipping->shipping_postal_code,
+        'buyer_country' => $shipping->shipping_country,
+        'buyer_phone' => $buyer->phone_number ?? '0607080910', // Utilisez le champ réel de votre modèle User
+        'buyer_email' => $buyer->email,
+
+        'delivery_mode' => $deliveryMode,
+        'parcel_weight_kg' => $weightInKg,
+        'order_reference' => 'CMD-' . $shipping->order->id,
+        'articles_description' => $article->name,
+        'declared_value' => $article->price ?? 50, // Pensez à convertir en centimes si $article->price est en euros
+        'relay_point_id' => (string) $shipping->relay_point_id,
+        'recipient_country' => $shipping->shipping_country,
+    ];
+
+    try {
+        $expeditionResult = $this->mondialRelayService->createShipment($shippingData);
+
+        if (!$expeditionResult) {
+            Log::error('Échec de la création d\'expédition via MondialRelayService::createShipment pour shipping ID: ' . $shipping->id);
+            return null;
+        }
+
+        $trackingNumber = $expeditionResult['tracking_number'];
+        $labelUrlFromApi = $expeditionResult['label_url'];
+        
+        // --- COÛT RÉEL DE L'ÉTIQUETTE ---
+        // Idéalement, ce coût viendrait d'un champ spécifique dans $expeditionResult
+        // ou d'une nouvelle méthode dans MondialRelayService qui renverrait le prix exact.
+        // Pour l'instant, nous utilisons $quotedCostInCents qui est le prix de livraison payé par l'acheteur.
+        // Si Mondial Relay a un coût interne différent, il faudrait l'ajuster ici.
+        $actualLabelCostInCents = $quotedCostInCents; 
+        // ------------------------------
+
+        $pdfContent = null;
+        $storedLabelPath = null;
+        try {
+            $response = $this->httpClient->get($labelUrlFromApi);
+            if ($response->getStatusCode() === 200) {
+                $pdfContent = $response->getBody()->getContents();
+            } else {
+                Log::warning("Impossible de télécharger le PDF depuis l'URL Mondial Relay. Statut HTTP: " . $response->getStatusCode() . " URL: " . $labelUrlFromApi);
+            }
+        } catch (\GuzzleHttp\Exception\RequestException $e) {
+            Log::error("Erreur Guzzle lors du téléchargement du PDF: " . $e->getMessage() . " URL: " . $labelUrlFromApi);
+        }
+
+        if ($pdfContent) {
+            $path = 'labels/mondialrelay-' . $trackingNumber . '.pdf';
+            Storage::put($path, $pdfContent);
+            Log::info('Bon de transport Mondial Relay stocké à : ' . $path);
+            $storedLabelPath = $path; // Enregistrez le chemin local
+        } else {
+            Log::error("Contenu PDF vide ou échec du téléchargement pour shipping ID: " . $shipping->id . ". Retour de l'URL API.");
+            // Si le téléchargement échoue, nous stockons l'URL directe de l'API.
+            $storedLabelPath = $labelUrlFromApi; 
+        }
+
+        // --- ENREGISTREMENT DANS LA TABLE SHIPPINGLABEL ---
+        // Vérifier si une étiquette existe déjà pour cette commande (normalement non car 'unique')
+        $shippingLabel = ShippingLabel::updateOrCreate(
+            ['order_id' => $order->id], // Critère de recherche
+            [
+                'carrier_name' => 'Mondial Relay',
+                'tracking_number' => $trackingNumber,
+                'label_url' => $storedLabelPath, // Utilisez le chemin local si disponible, sinon l'URL API
+                'cost_in_cents' => $actualLabelCostInCents,
+                'is_generated' => true,
+                'is_used' => false, // Initialement, l'étiquette n'est pas utilisée
+                'is_refund_processed' => false, // Initialement, pas de remboursement traité
+                'generated_at' => now(),
+            ]
+        );
+        // --- FIN ENREGISTREMENT ---
+
+        return [
+            'tracking_number' => $trackingNumber,
+            'label_url' => $storedLabelPath, // Retournez le chemin stocké
+            'cost_in_cents' => $actualLabelCostInCents,
+        ];
+
+    } catch (MondialRelayException $e) {
+        Log::error('Erreur Mondial Relay lors de la génération de l\'étiquette (ArticleController) : ' . $e->getMessage(), [
+            'context' => $e->getContext(),
+            'shipping_id' => $shipping->id,
+            'shipping_data_sent' => $shippingData,
+        ]);
+        return null;
+    } catch (Exception $e) {
+        Log::error('Erreur inattendue lors de la génération de l\'étiquette (ArticleController) : ' . $e->getMessage(), [
+            'shipping_id' => $shipping->id,
+            'shipping_data_sent' => $shippingData,
+        ]);
+        return null;
+    }
 }
-
-
 public function confirmDelivery(Article $article, Request $request)
 {
     // Vérifications
@@ -771,7 +1160,7 @@ public function confirmDelivery(Article $article, Request $request)
     }
        $seller = $article->user;
        $wallet = $seller->wallet ?? $seller->wallet()->create(['balance' => 0]);
-       $wallet->deposit($transaction->amount); 
+     $wallet->deposit($transaction->amount, "Paiement de la vente de l'article #{$article->id}");
          // Mettre à jour le statut de l'article
     $article->update([
         'status' => 'delivered']);

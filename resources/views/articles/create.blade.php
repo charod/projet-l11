@@ -11,7 +11,7 @@
 
     <div class="form-card">
         <h1 class="form-title">
-            <i class="fas fa-plus-circle"></i> Créer un nouvel article
+            <i class="fas fa-plus-circle"></i> Ajouter un nouvel article
         </h1>
         
         <form action="{{ route('articles.store') }}" method="POST" enctype="multipart/form-data" class="article-form">
@@ -27,7 +27,199 @@
                     <i class="fas fa-edit"></i>
                 </div>
             </div>
-            
+            <div class="form-group">
+                <label for="category_id" class="form-label">
+                    <i class="fas fa-list-ul"></i> Catégorie
+                </label>
+                <select name="category_id" id="category_id" class="form-select" required>
+                    @foreach($categories as $category)
+                    <option value="{{ $category->id }}" {{ old('category_id') == $category->id ? 'selected' : '' }}>{{ $category->name }}</option>
+                    @endforeach
+                </select>
+              
+            </div>
+
+    <div id="vehicle-fields-container" style="display: none; padding-top: 15px; border-top: 1px solid #eee;">
+    <h2 class="form-title small mb-4"><i class="fas fa-car-side"></i> Détails du Véhicule</h2>
+
+    {{-- Marque / Modèle --}}
+    <div class="form-group">
+        <label for="make_id" class="form-label"><i class="fas fa-star"></i> Marque</label>
+        <select name="make_id" id="make_id" class="form-select">
+            <option value="">-- Sélectionnez la marque --</option>
+            {{-- $makes doit être passé depuis le contrôleur --}}
+            @foreach($makes as $make)
+                <option value="{{ $make->id }}" {{ old('make_id') == $make->id ? 'selected' : '' }}>{{ $make->name }}</option>
+            @endforeach
+        </select>
+        @error('make_id') <div class="text-danger small">{{ $message }}</div> @enderror
+    </div>
+
+    <div class="form-group">
+        <label for="model_id" class="form-label"><i class="fas fa-car"></i> Modèle</label>
+        <select name="model_id" id="model_id" class="form-select" disabled>
+            <option value="">-- Sélectionnez le modèle --</option>
+            {{-- Les options seront ajoutées ici par JS --}}
+        </select>
+        @error('model_id') <div class="text-danger small">{{ $message }}</div> @enderror
+    </div>
+
+    {{-- Année / KM --}}
+    <div class="form-row">
+        <div class="form-group half-width">
+            <label for="year" class="form-label"><i class="fas fa-calendar"></i> Année</label>
+            <input type="number" name="year" id="year" class="form-input" min="1900" max="{{ date('Y') + 1 }}" value="{{ old('year') }}">
+            @error('year') <div class="text-danger small">{{ $message }}</div> @enderror
+        </div>
+        <div class="form-group half-width">
+            <label for="km" class="form-label"><i class="fas fa-tachometer-alt"></i> Kilométrage (KM)</label>
+            <input type="number" name="km" id="km" class="form-input" min="0" value="{{ old('km') }}">
+            @error('km') <div class="text-danger small">{{ $message }}</div> @enderror
+        </div>
+    </div>
+    
+    {{-- Carburant / Transmission --}}
+    <div class="form-row">
+        <div class="form-group half-width">
+            <label for="fuel_type" class="form-label"><i class="fas fa-gas-pump"></i> Carburant</label>
+            <select name="fuel_type" id="fuel_type" class="form-select">
+                <option value="">-- Carburant --</option>
+                @php
+                    $fuelOptions = ['essence' => 'Essence', 'diesel' => 'Diesel', 'electrique' => 'Électrique', 'hybride' => 'Hybride'];
+                @endphp
+                @foreach($fuelOptions as $key => $label)
+                    <option value="{{ $key }}" {{ old('fuel_type') == $key ? 'selected' : '' }}>{{ $label }}</option>
+                @endforeach
+            </select>
+            @error('fuel_type') <div class="text-danger small">{{ $message }}</div> @enderror
+        </div>
+        <div class="form-group half-width">
+            <label for="transmission" class="form-label"><i class="fas fa-cogs"></i> Transmission</label>
+            <select name="transmission" id="transmission" class="form-select">
+                <option value="">-- Transmission --</option>
+                @php
+                    $transOptions = ['manuelle' => 'Manuelle', 'automatique' => 'Automatique'];
+                @endphp
+                @foreach($transOptions as $key => $label)
+                    <option value="{{ $key }}" {{ old('transmission') == $key ? 'selected' : '' }}>{{ $label }}</option>
+                @endforeach
+            </select>
+            @error('transmission') <div class="text-danger small">{{ $message }}</div> @enderror
+        </div>
+    </div>
+    
+    {{-- Couleur / Plaque d'Immatriculation --}}
+    <div class="form-row">
+        <div class="form-group half-width">
+            <label for="color" class="form-label"><i class="fas fa-paint-roller"></i> Couleur</label>
+            <input type="text" name="color" id="color" class="form-input" value="{{ old('color') }}">
+            @error('color') <div class="text-danger small">{{ $message }}</div> @enderror
+        </div>
+        
+        <div class="form-group half-width">
+            <label for="license_plate" class="form-label">
+                <i class="fas fa-id-card"></i> Plaque d'Immatriculation
+            </label>
+            <input type="text" 
+                       name="license_plate" 
+                       id="license_plate" 
+                       class="form-input text-uppercase" 
+                       maxlength="9" 
+                       placeholder="AA-123-BB"
+                       value="{{ old('license_plate') }}"
+                       oninput="formatLicensePlate(this)">
+            <small class="form-hint">
+                <i class="fas fa-info-circle"></i> Format automatique : AA-123-BB
+            </small>
+            @error('license_plate') 
+                <div class="text-danger small">{{ $message }}</div> 
+            @enderror
+        </div>
+    </div>
+
+    {{-- VIN (Châssis) --}}
+    <div class="form-row">
+        <div class="form-group full-width">
+            <label for="vin" class="form-label"><i class="fas fa-fingerprint"></i> VIN (Châssis)</label>
+            <input type="text" name="vin" id="vin" class="form-input" maxlength="17" value="{{ old('vin') }}">
+            <small class="form-hint">
+                <i class="fas fa-barcode"></i> Numéro d'identification du véhicule (17 caractères). Facultatif mais recommandé.
+            </small>
+            @error('vin') <div class="text-danger small">{{ $message }}</div> @enderror
+        </div>
+    </div> 
+    
+    <hr class="my-4">
+
+    <h3 class="form-title small mb-4"><i class="fas fa-tools"></i> Détails techniques et Finition</h3>
+
+    {{-- Nbre de Portes / Nbre de Places --}}
+    <div class="form-row">
+        <div class="form-group half-width">
+            <label for="number_of_doors" class="form-label"><i class="fas fa-door-open"></i> Nbre de Portes</label>
+            <input type="number" name="number_of_doors" id="number_of_doors" class="form-input" min="2" max="5" value="{{ old('number_of_doors') }}">
+            @error('number_of_doors') <div class="text-danger small">{{ $message }}</div> @enderror
+        </div>
+        <div class="form-group half-width">
+            <label for="number_of_seats" class="form-label"><i class="fas fa-users"></i> Nbre de Places</label>
+            <input type="number" name="number_of_seats" id="number_of_seats" class="form-input" min="1" max="9" value="{{ old('number_of_seats') }}">
+            @error('number_of_seats') <div class="text-danger small">{{ $message }}</div> @enderror
+        </div>
+    </div>
+
+    {{-- Puissance DIN / Puissance Fiscale --}}
+    <div class="form-row">
+        <div class="form-group half-width">
+            <label for="din_power" class="form-label"><i class="fas fa-bolt"></i> Puissance DIN (ch)</label>
+            <input type="number" name="din_power" id="din_power" class="form-input" min="1" value="{{ old('din_power') }}">
+            @error('din_power') <div class="text-danger small">{{ $message }}</div> @enderror
+        </div>
+        <div class="form-group half-width">
+            <label for="fiscal_power" class="form-label"><i class="fas fa-file-invoice"></i> Puissance Fiscale (CV)</label>
+            <input type="number" name="fiscal_power" id="fiscal_power" class="form-input" min="1" value="{{ old('fiscal_power') }}">
+            @error('fiscal_power') <div class="text-danger small">{{ $message }}</div> @enderror
+        </div>
+    </div>
+
+   {{-- NOUVEAU: Norme Euro / Finition --}}
+    <div class="form-row">
+        {{-- Norme Euro --}}
+        <div class="form-group half-width">
+            <label for="euro_standard" class="form-label"><i class="fas fa-leaf"></i> Norme Euro</label>
+            <select name="euro_standard" id="euro_standard" class="form-select">
+                <option value="">-- Norme Euro --</option>
+                @php
+                    // Normes Euro de 1 à 6
+                    $euroOptions = [
+                        'EURO_1' => 'Euro 1',
+                        'EURO_2' => 'Euro 2',
+                        'EURO_3' => 'Euro 3',
+                        'EURO_4' => 'Euro 4',
+                        'EURO_5' => 'Euro 5',
+                        'EURO_6' => 'Euro 6',
+                        'EURO_7' => 'Euro 7',
+                    ];
+                @endphp
+                @foreach($euroOptions as $key => $label)
+                    <option value="{{ $key }}" {{ old('euro_standard') == $key ? 'selected' : '' }}>{{ $label }}</option>
+                @endforeach
+            </select>
+            @error('euro_standard') <div class="text-danger small">{{ $message }}</div> @enderror
+        </div>
+        
+        {{-- Finition --}}
+        <div class="form-group half-width">
+            <label for="finishing" class="form-label"><i class="fas fa-tag"></i> Finition / Niveau d'équipement</label>
+            <input type="text" name="finishing" id="finishing" class="form-input" maxlength="100" value="{{ old('finishing') }}">
+            @error('finishing') <div class="text-danger small">{{ $message }}</div> @enderror
+        </div>
+    </div>
+    
+    {{-- L'ancienne Finition était ici, elle est maintenant au-dessus --}}
+
+</div>
+
+</div>
             <!-- Description -->
             <div class="form-group">
                 <label for="description" class="form-label">
@@ -68,20 +260,7 @@
                 </div>
             </div>
             
-            <!-- Catégorie -->
-            <div class="form-group">
-                <label for="category_id" class="form-label">
-                    <i class="fas fa-list-ul"></i> Catégorie
-                </label>
-                <select name="category_id" id="category_id" class="form-select" required>
-                    @foreach($categories as $category)
-                    <option value="{{ $category->id }}">{{ $category->name }}</option>
-                    @endforeach
-                </select>
-                <div class="select-arrow">
-                    <i class="fas fa-chevron-down"></i>
-                </div>
-            </div>
+          
             
             <!-- Téléphone -->
             <div class="form-group">
@@ -107,7 +286,72 @@
                 <small class="form-hint">Votre email sera associé à cet article</small>
             </div>
             @endauth
-            
+  <div id="shipping-fields-container"> 
+                
+                {{-- Taille estimée du colis --}}
+                <div class="mb-3">
+                    <label for="package_size_profile" class="form-label">Taille estimée du colis</label>
+                    <select name="package_size_profile" id="package_size_profile" class="form-control" required>
+                        <option value="">-- Sélectionner une taille --</option>
+                        @foreach (config('shipping.package_profiles') as $key => $profile)
+                            <option value="{{ $key }}" {{ ($article->package_size_profile ?? old('package_size_profile')) == $key ? 'selected' : '' }}>
+                                {{ $profile['label'] }}
+                            </option>
+                        @endforeach
+                    </select>
+                    <div class="form-text text-muted">
+                        Choisissez la taille de colis qui correspond le mieux à votre article.
+                    </div>
+                    @error('package_size_profile')
+                        <div class="text-danger">{{ $message }}</div>
+                    @enderror
+                </div>
+                
+                {{-- Type de remise --}}
+                <div class="mb-3">
+                    <label for="type_remise" class="form-label">Type de remise</label>
+                    <select name="type_remise" id="type_remise" class="form-control @error('type_remise') is-invalid @enderror" required>
+                        @foreach($remiseOptions as $key => $label)
+                            <option 
+                                value="{{ $key }}"
+                                {{ (old('type_remise', $article->type_remise ?? null) == $key) ? 'selected' : '' }}
+                            >
+                                {{ $label }}
+                            </option>
+                        @endforeach
+                    </select>
+                    @error('type_remise')
+                        <div class="invalid-feedback">{{ $message }}</div>
+                    @enderror
+                </div>
+                
+            </div>
+
+<div class="mb-3">
+    <label for="state" class="form-label">État de l'article</label>
+    <select name="state" id="state" class="form-control @error('state') is-invalid @enderror" required>
+        <option value="">Sélectionnez l'état</option> {{-- Option vide par défaut --}}
+        {{-- Boucle sur les options d'état passées depuis le contrôleur --}}
+        @foreach($stateOptions as $key => $label)
+            <option 
+                value="{{ $key }}"
+                {{ (old('state', $article->state ?? null) == $key) ? 'selected' : '' }}
+            >
+                {{ $label }}
+            </option>
+        @endforeach
+    </select>
+    @error('state')
+        <div class="invalid-feedback">{{ $message }}</div>
+    @enderror
+</div>
+    <div class="form-text text-muted">
+        Choisissez la taille de colis qui correspond le mieux à votre article. Assurez-vous que l'article rentrera dans ces dimensions maximales pour éviter les surcoûts.
+    </div>
+    @error('package_size_profile')
+        <div class="text-danger">{{ $message }}</div>
+    @enderror
+</div>
             <!-- Photos -->
             <div class="form-group">
                 <label class="form-label">
@@ -149,91 +393,33 @@
 
 <!-- Scripts -->
 <script>
-document.addEventListener('DOMContentLoaded', function() {
-    // Recherche de villes par code postal
-    const postalCodeInput = document.getElementById('postal_code');
-    const cityListContainer = document.getElementById('city-list');
-    const cityNameInput = document.getElementById('city_name');
-    const cityIdInput = document.getElementById('city_id');
+    // ---------------------------------------------------------------------------------
+    // FONCTION DE FORMATAGE DE PLAQUE D'IMMATRICULATION (Déportée en haut pour l'appel oninput)
+    // ---------------------------------------------------------------------------------
+    function formatLicensePlate(input) {
+        // 1. On enlève tout sauf lettres et chiffres
+        let value = input.value.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+        
+        // 2. On limite à 7 caractères SIV (sans les tirets)
+        if (value.length > 7) value = value.substr(0, 7);
 
-    postalCodeInput.addEventListener('input', debounce(function() {
-        const postalCode = this.value.trim();
-
-        if (postalCode.length < 2) {
-            cityListContainer.innerHTML = '';
-            cityListContainer.style.display = 'none';
-            return;
+        // 3. On applique le format automatique selon la longueur (AA-123-BB)
+        let formatted = '';
+        if (value.length <= 2) {
+            formatted = value;
+        } else if (value.length <= 5) {
+            formatted = value.slice(0, 2) + '-' + value.slice(2);
+        } else {
+            formatted = value.slice(0, 2) + '-' + 
+                        value.slice(2, 5) + '-' + 
+                        value.slice(5);
         }
 
-        fetch(`/api/cities?postal_code=${postalCode}`)
-            .then(response => response.json())
-            .then(cities => {
-                cityListContainer.innerHTML = '';
-
-                if (cities.length === 0) {
-                    const item = document.createElement('div');
-                    item.className = 'dropdown-item empty';
-                    item.textContent = 'Aucune ville trouvée';
-                    cityListContainer.appendChild(item);
-                } else {
-                    cities.forEach(city => {
-                        const item = document.createElement('div');
-                        item.className = 'dropdown-item';
-                        item.innerHTML = `
-                            <div class="city-name">${city.name}</div>
-                            <div class="postal-code">${city.postal_code}</div>
-                        `;
-                        item.dataset.cityId = city.id;
-                        item.dataset.cityName = `${city.name} (${city.postal_code})`;
-
-                        item.addEventListener('click', function() {
-                            cityNameInput.value = this.dataset.cityName;
-                            cityIdInput.value = this.dataset.cityId;
-                            cityListContainer.style.display = 'none';
-                        });
-
-                        cityListContainer.appendChild(item);
-                    });
-                }
-                
-                if (cities.length > 0) {
-                    cityListContainer.style.display = 'block';
-                    animateDropdown(cityListContainer);
-                }
-            });
-    }, 300));
-
-    // Formatage du téléphone
- // Formatage du téléphone
-const phoneInput = document.getElementById('telephone');
-phoneInput.addEventListener('input', function(e) {
-    let numbers = e.target.value.replace(/\D/g, '');
-    // Limite à 10 chiffres (pour la France)
-    numbers = numbers.substring(0, 10);
-    
-    let formatted = '';
-    if (numbers.length > 0) formatted = numbers.substring(0, 2);
-    if (numbers.length > 2) formatted += ' ' + numbers.substring(2, 4);
-    if (numbers.length > 4) formatted += ' ' + numbers.substring(4, 6);
-    if (numbers.length > 6) formatted += ' ' + numbers.substring(6, 8);
-    if (numbers.length > 8) formatted += ' ' + numbers.substring(8, 10);
-    
-    e.target.value = formatted;
-});
-
-    // Animation de la liste déroulante
-    function animateDropdown(element) {
-        element.style.opacity = '0';
-        element.style.transform = 'translateY(-10px)';
-        element.style.display = 'block';
-        
-        setTimeout(() => {
-            element.style.opacity = '1';
-            element.style.transform = 'translateY(0)';
-        }, 10);
+        // 4. On met à jour l'input
+        input.value = formatted;
     }
-
-    // Fonction de debounce pour limiter les appels API
+    
+    // Fonction de debounce pour limiter les appels API (utile pour le CP)
     function debounce(func, wait, immediate) {
         let timeout;
         return function() {
@@ -248,50 +434,219 @@ phoneInput.addEventListener('input', function(e) {
             if (callNow) func.apply(context, args);
         };
     }
-});
 
-// Prévisualisation des photos
-function previewPhotos(event) {
-    const preview = document.getElementById('photo-preview');
-    preview.innerHTML = "";
-    
-    const files = Array.from(event.target.files).slice(0, 3); // Limite à 3 photos
-    
-    files.forEach((file, index) => {
-        const reader = new FileReader();
-        reader.onload = function(e) {
-            const photoContainer = document.createElement("div");
-            photoContainer.className = "photo-container";
-            photoContainer.innerHTML = `
-                <img src="${e.target.result}" class="photo-thumbnail">
-                <button type="button" onclick="removePhoto(${index})" class="remove-photo-btn">
-                    <i class="fas fa-times"></i>
-                </button>
-            `;
-            preview.appendChild(photoContainer);
-            
-            // Animation d'apparition
-            setTimeout(() => {
-                photoContainer.style.opacity = '1';
-                photoContainer.style.transform = 'scale(1)';
-            }, 50);
-        };
-        reader.readAsDataURL(file);
-    });
-}
-
-// Suppression d'une photo
-function removePhoto(index) {
-    // Implémentez la logique de suppression si nécessaire
-    const photoContainers = document.querySelectorAll('.photo-container');
-    if (photoContainers[index]) {
-        photoContainers[index].style.transform = 'scale(0)';
-        photoContainers[index].style.opacity = '0';
+    // Animation de la liste déroulante (utile pour la ville)
+    function animateDropdown(element) {
+        element.style.opacity = '0';
+        element.style.transform = 'translateY(-10px)';
+        element.style.display = 'block';
+        
         setTimeout(() => {
-            photoContainers[index].remove();
-        }, 300);
+            element.style.opacity = '1';
+            element.style.transform = 'translateY(0)';
+        }, 10);
     }
-}
+
+    // Prévisualisation des photos
+    function previewPhotos(event) {
+        const preview = document.getElementById('photo-preview');
+        preview.innerHTML = "";
+        
+        const files = Array.from(event.target.files).slice(0, 3); // Limite à 3 photos
+        
+        files.forEach((file, index) => {
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const photoContainer = document.createElement("div");
+                photoContainer.className = "photo-container";
+                photoContainer.innerHTML = `
+                    <img src="${e.target.result}" class="photo-thumbnail">
+                    <button type="button" onclick="removePhoto(${index})" class="remove-photo-btn">
+                        <i class="fas fa-times"></i>
+                    </button>
+                `;
+                preview.appendChild(photoContainer);
+                
+                // Animation d'apparition
+                setTimeout(() => {
+                    photoContainer.style.opacity = '1';
+                    photoContainer.style.transform = 'scale(1)';
+                }, 50);
+            };
+            reader.readAsDataURL(file);
+        });
+    }
+
+    // Suppression d'une photo
+    function removePhoto(index) {
+        const photoContainers = document.querySelectorAll('.photo-container');
+        if (photoContainers[index]) {
+            photoContainers[index].style.transform = 'scale(0)';
+            photoContainers[index].style.opacity = '0';
+            setTimeout(() => {
+                photoContainers[index].remove();
+            }, 300);
+        }
+    }
+
+
+    // ---------------------------------------------------------------------------------
+    // LOGIQUE PRINCIPALE DU DOMContentLoaded (TOUT LE CODE DOIT ÊTRE ICI)
+    // ---------------------------------------------------------------------------------
+    document.addEventListener('DOMContentLoaded', function() {
+        // --- Constantes pour la Catégorie / Véhicule ---
+        const categorySelect = document.getElementById('category_id');
+        const vehicleFieldsContainer = document.getElementById('vehicle-fields-container');
+        const makeSelect = document.getElementById('make_id');
+        const modelSelect = document.getElementById('model_id');
+        
+        // AJOUT DE L'ID POUR LES CHAMPS DE LIVRAISON/TAILLE
+        const shippingFieldsContainer = document.getElementById('shipping-fields-container');
+        
+        const packageSizeSelect = document.getElementById('package_size_profile');
+        const typeRemiseSelect = document.getElementById('type_remise');
+        
+        // 🚨 ID DE LA CATÉGORIE AUTO
+        const CATEGORY_ID_AUTO = 11; 
+        
+        // 🚨 Les marques et modèles doivent être passés via PHP/Blade
+        const allMakes = @json($makes); 
+        const oldModelId = '{{ old('model_id') }}'; 
+
+        /**
+         * Affiche/masque les conteneurs de champs spécifiques.
+         * Et gère les attributs 'required'
+         */
+        function toggleCategoryFields() {
+            const selectedCategoryId = parseInt(categorySelect.value);
+            const isAuto = selectedCategoryId === CATEGORY_ID_AUTO;
+
+            // 1. Masquer/Afficher les champs Véhicule
+            vehicleFieldsContainer.style.display = isAuto ? 'block' : 'none';
+            
+            // 2. Masquer/Afficher les champs Livraison/Colis (INVERSION)
+            if (shippingFieldsContainer) {
+                shippingFieldsContainer.style.display = isAuto ? 'none' : 'block';
+
+                // 3. Gérer les attributs 'required' (pour la soumission du formulaire)
+                packageSizeSelect.required = !isAuto;
+                typeRemiseSelect.required = !isAuto;
+            }
+        }
+
+        /**
+         * Charge la liste des modèles pour la marque sélectionnée. (Inchangé)
+         */
+        function loadModels() {
+            const selectedMakeId = parseInt(makeSelect.value);
+            
+            modelSelect.innerHTML = '<option value="">-- Sélectionnez le modèle --</option>';
+            modelSelect.disabled = true;
+
+            if (selectedMakeId) {
+                const selectedMake = allMakes.find(make => make.id === selectedMakeId);
+                
+                if (selectedMake && selectedMake.models) {
+                    selectedMake.models.forEach(model => {
+                        const option = document.createElement('option');
+                        option.value = model.id;
+                        option.textContent = model.name;
+                        
+                        if (oldModelId && model.id == oldModelId) {
+                            option.selected = true;
+                        }
+
+                        modelSelect.appendChild(option);
+                    });
+                    modelSelect.disabled = false;
+                }
+            }
+        }
+        
+        // --- Écouteurs d'événements Catégorie/Véhicule ---
+        categorySelect.addEventListener('change', toggleCategoryFields);
+        makeSelect.addEventListener('change', loadModels);
+        
+        // --- Initialisation Catégorie/Véhicule ---
+        toggleCategoryFields(); 
+        if (makeSelect.value) {
+            loadModels();
+        }
+
+        // ---------------------------------------------------------------------------------
+        // --- LOGIQUE DE RECHERCHE DE VILLES PAR CODE POSTAL ---
+        // ---------------------------------------------------------------------------------
+        const postalCodeInput = document.getElementById('postal_code');
+        const cityListContainer = document.getElementById('city-list');
+        const cityNameInput = document.getElementById('city_name');
+        const cityIdInput = document.getElementById('city_id');
+
+        postalCodeInput.addEventListener('input', debounce(function() {
+            const postalCode = this.value.trim();
+
+            if (postalCode.length < 2) {
+                cityListContainer.innerHTML = '';
+                cityListContainer.style.display = 'none';
+                return;
+            }
+
+            fetch(`/api/cities?postal_code=${postalCode}`)
+                .then(response => response.json())
+                .then(cities => {
+                    cityListContainer.innerHTML = '';
+
+                    if (cities.length === 0) {
+                        const item = document.createElement('div');
+                        item.className = 'dropdown-item empty';
+                        item.textContent = 'Aucune ville trouvée';
+                        cityListContainer.appendChild(item);
+                    } else {
+                        cities.forEach(city => {
+                            const item = document.createElement('div');
+                            item.className = 'dropdown-item';
+                            item.innerHTML = `
+                                <div class="city-name">${city.name}</div>
+                                <div class="postal-code">${city.postal_code}</div>
+                            `;
+                            item.dataset.cityId = city.id;
+                            item.dataset.cityName = `${city.name} (${city.postal_code})`;
+
+                            item.addEventListener('click', function() {
+                                cityNameInput.value = this.dataset.cityName;
+                                cityIdInput.value = this.dataset.cityId;
+                                cityListContainer.style.display = 'none';
+                            });
+
+                            cityListContainer.appendChild(item);
+                        });
+                    }
+                    
+                    if (cities.length > 0) {
+                        cityListContainer.style.display = 'block';
+                        animateDropdown(cityListContainer);
+                    }
+                });
+        }, 300));
+
+        // ---------------------------------------------------------------------------------
+        // --- LOGIQUE DE FORMATAGE DU TÉLÉPHONE ---
+        // ---------------------------------------------------------------------------------
+        const phoneInput = document.getElementById('telephone');
+        phoneInput.addEventListener('input', function(e) {
+            let numbers = e.target.value.replace(/\D/g, '');
+            // Limite à 10 chiffres (pour la France)
+            numbers = numbers.substring(0, 10);
+            
+            let formatted = '';
+            if (numbers.length > 0) formatted = numbers.substring(0, 2);
+            if (numbers.length > 2) formatted += ' ' + numbers.substring(2, 4);
+            if (numbers.length > 4) formatted += ' ' + numbers.substring(4, 6);
+            if (numbers.length > 6) formatted += ' ' + numbers.substring(6, 8);
+            if (numbers.length > 8) formatted += ' ' + numbers.substring(8, 10);
+            
+            e.target.value = formatted;
+        });
+    });
 </script>
 
 <style>

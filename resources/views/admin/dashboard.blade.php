@@ -39,8 +39,19 @@
                 </div>
             </div>
         </div>
-    </div> 
-<div class="col-md-3">
+          {{-- Nouvelle carte pour les requêtes d'aide --}}
+        <div class="col-md-3">
+            <div class="card shadow-sm h-100 border-0 bg-secondary-subtle">
+                <div class="card-body">
+                    <h5 class="card-title text-secondary"><i class="bi bi-question-circle me-2"></i> Requêtes en attente</h5>
+                    <p class="card-text fs-2 fw-bold">{{ $pendingHelpRequests->count() }}</p>
+                    <a href="{{ route('admin.help_requests.index') }}" class="btn btn-sm btn-secondary mt-2">
+                        Gérer les requêtes <i class="bi bi-arrow-right-circle ms-2"></i>
+                    </a>
+                </div>
+            </div>
+        </div>
+          <div class="col-md-3">
     <div class="card shadow-sm h-100 border-0 bg-primary-subtle">
         <div class="card-body">
             <h5 class="card-title text-primary"><i class="bi bi-person-check-fill me-2"></i> KYC en attente</h5>
@@ -51,6 +62,11 @@
         </div>
     </div>
 </div>
+    </div>
+  
+    </div> 
+
+
     {{-- Section des litiges avec demande d'intervention --}}
     <div class="card shadow-sm mb-5 border-0">
         <div class="card-header bg-danger text-white d-flex justify-content-between align-items-center">
@@ -108,7 +124,57 @@
             @endif
         </div>
     </div>
-    
+    {{-- Nouvelle section pour les requêtes d'aide en attente --}}
+    <div class="card shadow-sm mb-5 border-0">
+        <div class="card-header bg-secondary text-white d-flex justify-content-between align-items-center">
+            <h2 class="card-title h5 mb-0"><i class="bi bi-question-circle me-2"></i> Requêtes d'Aide en attente</h2>
+            <a href="{{ route('admin.help_requests.index') }}" class="btn btn-sm btn-light fw-bold">
+                Voir tout <i class="bi bi-arrow-right-circle ms-2"></i>
+            </a>
+        </div>
+        <div class="card-body">
+            @if($pendingHelpRequests->isEmpty())
+                <div class="alert alert-info mb-0">
+                    <i class="bi bi-info-circle-fill me-2"></i> Aucune requête d'aide en attente.
+                </div>
+            @else
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle">
+                        <thead class="table-secondary">
+                            <tr>
+                                <th>ID</th>
+                                <th>Sujet</th>
+                                <th>Email</th>
+                                <th>Statut</th>
+                                <th>Date de création</th>
+                                <th class="text-center">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach ($pendingHelpRequests as $helpRequest)
+                            <tr>
+                                <td>{{ $helpRequest->id }}</td>
+                                <td>{{ Str::limit($helpRequest->subject, 50) }}</td>
+                                <td>{{ $helpRequest->email }}</td>
+                                <td>
+                                    <span class="badge text-bg-warning">En attente</span>
+                                </td>
+                                <td>{{ $helpRequest->created_at->format('d/m/Y H:i') }}</td>
+                                <td class="text-center">
+                                    <a href="{{ route('admin.help_requests.show', $helpRequest->id) }}"
+                                       class="btn btn-sm btn-outline-secondary"
+                                       title="Voir et répondre">
+                                        <i class="bi bi-reply-fill"></i>
+                                    </a>
+                                </td>
+                            </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @endif
+        </div>
+    </div>
     {{-- Sections existantes (Gestion des utilisateurs, Signalements, Conversations) --}}
     <div class="card shadow-sm mb-5 border-0">
         <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
@@ -195,8 +261,7 @@
             </div>
         </div>
     </div>
-
-    <div class="card shadow-sm mb-5 border-0">
+  <div class="card shadow-sm mb-5 border-0">
         <div class="card-header bg-warning text-white d-flex justify-content-between align-items-center">
             <h2 class="card-title h5 mb-0"><i class="bi bi-flag-fill me-2"></i> Signalements</h2>
         </div>
@@ -205,98 +270,130 @@
                 <table class="table table-hover align-middle">
                     <thead class="table-light">
                         <tr>
-                            <th>Article</th>
+                            <th>ID Rapport</th> {{-- Renommé pour clarté --}}
+                            <th>Type Annonce</th> {{-- Renommé pour clarté --}}
+                            <th>Annonce Signalée</th>
+                            <th>Signalé par</th>
+                            <th>Vendeur / Propriétaire</th> {{-- NOUVELLE COLONNE --}}
                             <th>Raison</th>
                             <th>Description</th>
-                            <th>Reporteur</th>
-                            <th>Vendeur</th>
-                            <th>Date</th>
-                            <th class="text-center">Actions</th>
+                            <th>Date Signalement</th> {{-- Renommé pour clarté --}}
+                            <th>Statut</th>
+                            <th>Actions</th> {{-- Intitulé ajusté --}}
                         </tr>
                     </thead>
                     <tbody>
-                        @foreach ($reports as $report)
+                        @forelse($reports as $report)
                         <tr>
-                            <td class="text-center">
+                            <td>{{ $report->id }}</td>
+                            <td>
+                                @if($report->article_id) 
+                                    <span class="badge bg-info text-dark">Article</span> 
+                                @endif
+                                @if($report->echange_id) 
+                                    <span class="badge bg-primary">Échange</span> 
+                                @endif
+                            </td>
+                            <td>
                                 @if($report->article)
-                                    <img src="{{ $report->article->first_image }}" alt="{{ $report->article->name ?? 'Image Article' }}" class="article-thumb img-fluid rounded" style="border: 2px solid #e67e22;">
+                                    <a href="{{ route('articles.show', $report->article->id) }}" target="_blank" class="text-decoration-none text-primary">
+                                        {{ Str::limit($report->article->name ?? 'Article sans nom', 30) }}
+                                    </a>
+                                @elseif($report->echange)
+                                    <a href="{{ route('echanges.show', $report->echange->id) }}" target="_blank" class="text-decoration-none text-primary">
+                                        {{ Str::limit($report->echange->name ?? 'Échange sans nom', 30) }} 
+                                    </a>
                                 @else
-                                    <i class="bi bi-image-fill text-muted fs-4" title="Pas d'image" style="color: #95a5a6 !important;"></i>
+                                    <span class="text-muted">Annonce Supprimée</span>
                                 @endif
                             </td>
-                            <td>
-                                <span class="badge text-bg-warning">{{ str_replace('_', ' ', ucfirst($report->reason)) }}</span>
-                            </td>
-                            <td>{{ Str::limit($report->description ?? 'Aucune description', 50) }}</td>
-                            <td>
-                                @if($report->user)
-                                <a href="{{ route('users.show', $report->user->id) }}" target="_blank" class="text-decoration-none">
-                                    {{ $report->user->name }}
-                                </a>
-                                @else
-                                <span class="badge text-bg-secondary">N/A</span>
-                                @endif
-                            </td>
-                            <td>
+                            <td>{{ $report->user ? $report->user->name : 'Utilisateur Supprimé' }}</td>
+                            <td>{{-- NOUVELLE COLONNE 'Vendeur / Propriétaire' --}}
                                 @if($report->article && $report->article->user)
-                                <a href="{{ route('users.show', $report->article->user->id) }}" target="_blank" class="text-decoration-none">
-                                    {{ $report->article->user->name }}
-                                </a>
+                                    <a href="{{ route('users.show', $report->article->user->id) }}" target="_blank" class="text-decoration-none text-info">
+                                        {{ $report->article->user->name }}
+                                    </a>
+                                @elseif($report->echange && $report->echange->user) {{-- Assurez-vous que l'échange a aussi un user --}}
+                                    <a href="{{ route('users.show', $report->echange->user->id) }}" target="_blank" class="text-decoration-none text-info">
+                                        {{ $report->echange->user->name }}
+                                    </a>
                                 @else
-                                <span class="badge text-bg-secondary">N/A</span>
+                                    <span class="text-muted">Inconnu / Supprimé</span>
                                 @endif
                             </td>
-                            <td>{{ $report->created_at->format('d/m/Y') }}</td>
-                            <td class="text-center">
-                                <div class="dropdown">
-                                    <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
-                                        <i class="bi bi-three-dots"></i>
-                                    </button>
-                                    <ul class="dropdown-menu">
-                                        <li>
-                                            <a class="dropdown-item" href="#"
-                                                data-bs-toggle="modal" data-bs-target="#markAsTreatedModal"
-                                                data-report-id="{{ $report->id }}"
-                                                data-article-name="{{ $report->article->name ?? 'Article supprimé' }}">
-                                                <i class="bi bi-check-circle me-2 text-success"></i> Marquer comme traité
-                                            </a>
-                                        </li>
-                                        @if($report->article)
-                                        <li>
-                                            <a class="dropdown-item text-danger" href="#"
-                                                data-bs-toggle="modal" data-bs-target="#deleteArticleModal"
-                                                data-report-id="{{ $report->id }}"
-                                                data-article-id="{{ $report->article->id }}"
-                                                data-article-name="{{ $report->article->name }}">
-                                                <i class="bi bi-trash me-2"></i> Supprimer l'article
-                                            </a>
-                                        </li>
-                                        <li><hr class="dropdown-divider"></li>
-                                        <li>
-                                            @if (! $report->article->user->restricted_until || now()->greaterThanOrEqualTo($report->article->user->restricted_until))
-                                                <a class="dropdown-item restrict-btn" href="#"
-                                                    data-user-id="{{ $report->article->user->id }}"
-                                                    data-user-name="{{ $report->article->user->name }}"
-                                                    data-bs-toggle="modal"
-                                                    data-bs-target="#restrictModal">
-                                                    <i class="bi bi-lock me-2 text-warning"></i> Restreindre le vendeur
-                                                </a>
-                                            @else
-                                                <a class="dropdown-item unrestrict-btn" href="#"
-                                                    data-user-id="{{ $report->article->user->id }}"
-                                                    data-user-name="{{ $report->article->user->name }}"
-                                                    data-bs-toggle="modal"
-                                                    data-bs-target="#unrestrictModal">
-                                                    <i class="bi bi-unlock me-2 text-success"></i> Lever la restriction
-                                                </a>
-                                            @endif
-                                        </li>
-                                        @endif
-                                    </ul>
-                                </div>
+                            <td>{{ $report->reason }}</td>
+                            <td>{{ Str::limit($report->description, 50) }}</td>
+                            <td>{{ $report->created_at->format('d/m/Y H:i') }}</td>
+                            <td>
+                                <form action="{{ route('admin.reports.updateStatus', $report) }}" method="POST" class="d-inline">
+                                    @csrf
+                                    @method('PATCH')
+                                    <select name="status" class="form-select form-select-sm {{ 
+                                        $report->status === 'pending' ? 'bg-warning' : 
+                                        ($report->status === 'in_review' ? 'bg-info text-white' :
+                                        ($report->status === 'resolved' ? 'bg-success text-white' : 
+                                        ($report->status === 'dismissed' ? 'bg-secondary text-white' : 
+                                        ($report->status === 'action_taken' ? 'bg-danger text-white' : 
+                                        '')))) 
+                                    }}" onchange="this.form.submit()">
+                                        @foreach([
+                                            'pending' => 'En Attente', 
+                                            'in_review' => 'En Examen', 
+                                            'resolved' => 'Résolu', 
+                                            'dismissed' => 'Rejeté', 
+                                            'action_taken' => 'Action Prise'
+                                        ] as $statusValue => $statusLabel)
+                                            <option value="{{ $statusValue }}" {{ $report->status === $statusValue ? 'selected' : '' }}>
+                                                {{ $statusLabel }}
+                                            </option>
+                                        @endforeach
+                                    </select>
+                                </form>
+                            </td>
+                           <td> {{-- Colonne Actions --}}
+                                <div class="d-flex justify-content-center gap-2"> {{-- Conteneur Flexbox pour les boutons --}}
+                                    {{-- Bouton pour Voir le rapport (ou détails) --}}
+                                    {{-- Si vous avez une page `show` pour un rapport, utilisez-la.
+                                         Sinon, le lien vers `index` avec un ID peut être pour filtrer/mettre en avant un rapport. --}}
+                                    <a href="{{ route('admin.reports.index', ['report_id' => $report->id]) }}" class="btn btn-sm btn-outline-info" title="Voir les détails du rapport">
+                                        <i class="bi bi-eye"></i>
+                                    </a>
+
+                                    {{-- Bouton pour Supprimer le SIGNALEMENT --}}
+                                    <form action="{{ route('admin.reports.destroy', $report) }}" method="POST" class="d-inline" onsubmit="return confirm('Êtes-vous sûr de vouloir supprimer ce signalement ?');">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" class="btn btn-sm btn-outline-secondary" title="Supprimer le signalement">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </form>
+
+                                    {{-- Boutons pour Supprimer L'ANNONCE SIGNALÉE --}}
+                                    @if($report->article)
+                                        <form action="{{ route('admin.reports.deleteArticle', $report->article) }}" method="POST" class="d-inline" onsubmit="return confirm('ATTENTION : Êtes-vous sûr de vouloir SUPPRIMER DÉFINITIVEMENT cet article et marquer les signalements comme traités ?');">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button type="submit" class="btn btn-sm btn-danger" title="Supprimer définitivement l'Article">
+                                                <i class="bi bi-x-circle"></i>
+                                            </button>
+                                        </form>
+                                    @elseif($report->echange)
+                                        <form action="{{ route('admin.reports.deleteEchange', $report->echange) }}" method="POST" class="d-inline" onsubmit="return confirm('ATTENTION : Êtes-vous sûr de vouloir SUPPRIMER DÉFINITIVEMENT cet échange et marquer les signalements comme traités ?');">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button type="submit" class="btn btn-sm btn-danger" title="Supprimer définitivement l'Échange">
+                                                <i class="bi bi-x-circle"></i>
+                                            </button>
+                                        </form>
+                                    @endif
+                                </div> {{-- Fin du d-flex --}}
                             </td>
                         </tr>
-                        @endforeach
+                        @empty
+                        <tr>
+                            <td colspan="10" class="text-center py-4">Aucun signalement trouvé.</td>
+                        </tr>
+                        @endforelse
                     </tbody>
                 </table>
             </div>
@@ -469,6 +566,7 @@
 @endsection
 @push('scripts')
 <script>
+     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css"> 
 document.addEventListener('DOMContentLoaded', function () {
     // Événement pour la modale de restriction
     const restrictModal = document.getElementById('restrictModal');

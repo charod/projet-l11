@@ -2,391 +2,334 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\ArticleStatus;
 use App\Events\NewMessage;
-use App\Events\UserTyping;
+use App\Events\UserTyping; // Assurez-vous d'importer l'événement UserTyping
 use App\Models\Article;
+use App\Models\Conversation;
+use App\Models\Echange; // Importer le modèle Echange
 use App\Models\Message;
-use App\Models\Offer;
+use App\Models\OffreEchange; // Importer le modèle OffreEchange
+use App\Models\ReservationRequest; // Importer le modèle ReservationRequest
+use App\Models\Avis; // Importer le modèle Avis
 use App\Models\User;
-use App\Models\Conversation; // <-- Gardez cet import !
-use App\Models\Echange;
 use App\Notifications\MessageReceived;
 use App\Services\PerspectiveService;
 use App\Services\ScamDetector;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage; // Importer la façade Storage
+use App\Enums\EchangeStatus; // Assurez-vous d'importer votre Enum pour les statuts d'échange
+use App\Enums\OffreEchangeStatus; // Assurez-vous d'importer votre Enum pour les statuts d'offre d'échange
+use App\Enums\ReservationRequestStatus; // Assurez-vous d'importer votre Enum pour les statuts de demande de réservation
+use App\Models\Donation;
 
 class MessageController extends Controller
 {
-    /**
-     * Affiche la liste des conversations de l'utilisateur authentifié.
-     * Cette méthode remplace et consolide l'ancienne 'index()' et 'conversation()'.
-     * Elle est destinée à la route 'messages.conversation'.
-     */
-    public function conversationList()
-{
-    $user = Auth::user();
-    if (!$user) {
-        abort(403, 'Non authentifié');
+    protected $perspective;
+    protected $scamDetector;
+
+    public function __construct(PerspectiveService $perspective, ScamDetector $scamDetector)
+    {
+        $this->perspective = $perspective;
+        $this->scamDetector = $scamDetector;
     }
 
-    // Récupérer les conversations où l'utilisateur est participant
-    $conversations = Conversation::where(function($query) use ($user) {
+    public function conversationList()
+    {
+        $user = Auth::user();
+        if (!$user) {
+            abort(403, 'Non authentifié');
+        }
+
+        $conversations = Conversation::where(function ($query) use ($user) {
             $query->where('user_one_id', $user->id)
-                  ->orWhere('user_two_id', $user->id);
+                ->orWhere('user_two_id', $user->id);
         })
-        ->with(['article.photos', 'userOne', 'userTwo', 
-               'messages' => function($query) {
-                   $query->latest()->limit(1);
-               }])
-        ->get();
+            ->with(['article.photos', 'userOne', 'userTwo',
+                'messages' => function ($query) {
+                    $query->latest()->limit(1);
+                }])
+            ->get();
 
-    $processedConversations = $conversations->map(function ($conversation) use ($user) {
-        // Déterminer l'interlocuteur
-        $interlocutor = ($conversation->user_one_id == $user->id) 
-            ? $conversation->userTwo 
-            : $conversation->userOne;
+        $processedConversations = $conversations->map(function ($conversation) use ($user) {
+            $interlocutor = ($conversation->user_one_id == $user->id)
+                ? $conversation->userTwo
+                : $conversation->userOne;
 
-        // Récupérer le dernier message
-        $latestMessage = $conversation->messages->first();
-        
-        return (object) [
-            'id' => $conversation->id,
-            'article' => $conversation->article,
-            'latest_message' => $latestMessage,
-            'interlocutor' => $interlocutor,
-            'unread_count' => $conversation->messages()
-                ->where('recipient_id', $user->id)
-                ->where('read', false)
-                ->count(),
-        ];
-    })->filter(function($conv) {
-        // Filtrer les conversations avec article existant
-        return $conv->article !== null;
-    })->sortByDesc(function($conv) {
-        return $conv->latest_message ? $conv->latest_message->created_at : now();
-    });
+            $latestMessage = $conversation->messages->first();
 
-    return view('messages.conversation', compact('processedConversations'));
-}
+            return (object) [
+                'id' => $conversation->id,
+                'article' => $conversation->article,
+                'latest_message' => $latestMessage,
+                'interlocutor' => $interlocutor,
+                'unread_count' => $conversation->messages()
+                    ->where('recipient_id', $user->id)
+                    ->where('read', false)
+                    ->count(),
+            ];
+        })->filter(function ($conv) {
+            return $conv->article !== null;
+        })->sortByDesc(function ($conv) {
+            return $conv->latest_message ? $conv->latest_message->created_at : now();
+        });
 
-    /**
-     * Affiche la vue pour créer un nouveau message.
-     * (Typiquement pour initier une conversation depuis une page d'article/profil)
-     */
+        return view('messages.conversation', ['processedConversations' => $processedConversations, 'type' => 'article']);
+    }
+
     public function create()
     {
-        // Vous devrez passer les articles et utilisateurs si nécessaire
         return view('messages.create');
     }
 
-    /**
-     * Stocke un nouveau message dans la conversation appropriée.
-     */
-    
-public function store(Request $request, PerspectiveService $perspective, ScamDetector $scamDetector)
-{
-    $validated = $request->validate([
-        'recipient_id' => 'required|exists:users,id',
-        'article_id' => 'required|exists:articles,id',
-        'content' => 'required_without:attachment|string|max:2000',
-        'attachment_path' => 'nullable|file|mimes:jpg,jpeg,png,pdf,doc,docx|max:5048',
-    ]);
- // Analyse du contenu pour détecter les arnaques
-// Analyse de contenu inapproprié (Perspective API)
-if (!empty($validated['content'])) {
-    // Analyse avec Perspective API
-    try {
-        $scores = $perspective->analyzeText($validated['content']);
-        $attributesToCheck = ['TOXICITY', 'INSULT', 'SEXUALLY_EXPLICIT', 'THREAT'];
-        $problems = [];
+  public function store(Request $request)
+    {
+        // Définir la règle de validation pour le contenu si c'est un message automatique (non-requis) ou manuel (requis)
+        $is_automatic = $request->input('is_automatic_favorite', false);
 
-        foreach ($attributesToCheck as $attr) {
-            $score = $scores[$attr]['summaryScore']['value'] ?? 0;
-            if ($score > 0.7) {
-                $problems[] = ucfirst(strtolower(str_replace('_', ' ', $attr))) . " détecté(e)";
-            }
+        $rules = [
+            'recipient_id' => 'required|exists:users,id',
+            'article_id' => 'required|exists:articles,id',
+            'attachment_path' => 'nullable|file|mimes:jpg,jpeg,png,pdf,doc,docx|max:5048',
+        ];
+        
+        if (!$is_automatic) {
+            $rules['content'] = 'required_without:attachment_path|string|max:2000';
+        } else {
+            $rules['content'] = 'nullable|string|max:2000'; // Contenu optionnel pour les messages auto
         }
 
-        if (!empty($problems)) {
+        $validated = $request->validate($rules);
+
+        // Si c'est un message automatique, on génère le contenu par défaut
+        if ($is_automatic) {
+             // MESSAGE AUTOMATIQUE POUR LE FAVORIS
+             $articleName = Article::find($validated['article_id'])->name ?? 'cet article';
+             $validated['content'] = "Bonjour,\n\nJe voulais vous informer que votre article '{$articleName}' m'intéresse beaucoup et que je l'ai ajouté à mes favoris.";
+        }
+
+
+        DB::beginTransaction();
+
+        try {
+            $sender = Auth::user();
+            $recipient = User::find($validated['recipient_id']);
+            $article = Article::find($validated['article_id']);
+
+            if (!$sender || !$recipient || !$article) {
+                throw new \Exception('Sender, recipient, or article not found.');
+            }
+
+            // --- Logique de détection de contenu (si non automatique) ---
+            if (!empty($validated['content']) && !$is_automatic) {
+                // Analyse du contenu pour détecter les arnaques et le contenu inapproprié
+                // ... (Votre logique de détection de contenu et d'arnaque - conservée)
+                // NOTE: On suppose que les services $this->perspective et $this->scamDetector sont définis
+                $scores = $this->perspective->analyzeText($validated['content']);
+                $attributesToCheck = ['TOXICITY', 'INSULT', 'SEXUALLY_EXPLICIT', 'THREAT'];
+                $problems = [];
+
+                foreach ($attributesToCheck as $attr) {
+                    $score = $scores[$attr]['summaryScore']['value'] ?? 0;
+                    if ($score > 0.7) {
+                        $problems[] = ucfirst(strtolower(str_replace('_', ' ', $attr))) . " détecté(e)";
+                    }
+                }
+
+                if (!empty($problems)) {
+                    DB::rollBack();
+                    return response()->json([
+                        'success' => false,
+                        'error' => 'Contenu inapproprié détecté : ' . implode(', ', $problems)
+                    ], 422);
+                }
+
+                if ($this->scamDetector->isScam($validated['content'])) {
+                    DB::rollBack();
+                    return response()->json([
+                        'success' => false,
+                        'error' => 'Message suspecté d’être une arnaque. Veuillez reformuler.'
+                    ], 422);
+                }
+            }
+            // --- Fin Logique de détection de contenu ---
+
+
+            $conversation = Conversation::findOrCreateArticleConversation($sender, $recipient, $article);
+
+            if (!$conversation) {
+                throw new \Exception('Impossible de trouver ou créer la conversation.');
+            }
+
+            $messageData = [
+                'conversation_id' => $conversation->id,
+                'sender_id' => $sender->id,
+                'recipient_id' => $recipient->id,
+                'article_id' => $article->id,
+                'content' => $validated['content'],
+                'read' => false
+            ];
+
+            // Gestion des pièces jointes (conservée)
+            if ($request->hasFile('attachment')) { 
+                $messageData['attachment_path'] = $request->file('attachment')
+                    ->store('attachments', 'public');
+            } elseif ($request->hasFile('attachment_path')) { 
+                $messageData['attachment_path'] = $request->file('attachment_path')
+                    ->store('attachments', 'public');
+            }
+
+
+            $message = Message::create($messageData);
+
+            // Marquer les messages précédents comme lus si nécessaire (conservée)
+            $conversation->messages()
+                ->where('recipient_id', Auth::id())
+                ->where('sender_id', $recipient->id)
+                ->where('read', false)
+                ->update(['read' => true]);
+
+            DB::commit();
+
+            $message->load('sender', 'conversation', 'article');
+            NewMessage::dispatch($message, $conversation);
+
+            try {
+                $recipient->notify(
+                    (new MessageReceived($message))
+                        ->delay(now()->addSeconds(10))
+                );
+            } catch (\Exception $notificationException) {
+                Log::error("Échec de l'envoi de la notification de message (ID {$message->id}): " . $notificationException->getMessage());
+            }
+
+            return response()->json([
+                'success' => true,
+                'message' => $message->toArray()
+            ], 201);
+
+        } catch (\Exception $e) {
+            DB::rollBack();
+            Log::error("Erreur envoi message (Article): " . $e->getMessage(), ['trace' => $e->getTraceAsString()]);
+
             return response()->json([
                 'success' => false,
-                'error' => 'Contenu inapproprié détecté : ' . implode(', ', $problems)
-            ], 422);
+                'error' => 'Erreur lors de l\'envoi du message. ' . $e->getMessage()
+            ], 500);
         }
-    } catch (\Exception $e) {
-        Log::error("Erreur Perspective API: " . $e->getMessage());
     }
 
-    // Analyse avec ScamDetector
-    if ($scamDetector->isScam($validated['content'])) {
-        return response()->json([
-            'success' => false,
-            'error' => 'Message suspecté d’être une arnaque. Veuillez reformuler.'
-        ], 422);
-    }
-}
 
 
-    try {
-        $sender = Auth::user();
-        $recipient = User::find($validated['recipient_id']);
-        $article = Article::find($validated['article_id']);
-
-        // Créer ou trouver la conversation
-        $conversation = $this->getOrCreateConversationForMessaging($sender, $recipient, $article);
-
-        if (!$conversation) {
-            throw new \Exception('Impossible de créer la conversation');
-        }
-  DB::beginTransaction();
-        // Création du message
-        $messageData = [
-            'conversation_id' => $conversation->id,
-            'sender_id' => $sender->id,
-            'recipient_id' => $recipient->id,
-            'article_id' => $article->id,
-            'content' => $validated['content'],
-            'read' => false
-        ];
-
-        if ($request->hasFile('attachment_path')) {
-            $messageData['attachment_path'] = $request->file('attachment_path')
-                ->store('attachments', 'public');
-        }
-
-      
-        
-        $message = Message::create($messageData);
-          $conversation->messages()
-                         ->where('recipient_id', Auth::id()) // Messages reçus par l'utilisateur courant
-                         ->where('sender_id', $recipient->id) // Envoyés par l'interlocuteur
-                         ->where('read', false)
-                         ->update(['read' => true]);
-        DB::commit();
-        $message->load('sender', 'conversation');
-        // Déclenchez l'événement de diffusion
-          NewMessage::dispatch($message, $conversation);
-        $recipient->notify(
-            (new MessageReceived($message))
-            ->delay(now()->addSeconds(10))
-        );
-         // Marquer les messages précédents de l'autre utilisateur comme lus
-       
-
-        return response()->json([
-            'success' => true,
-            'message' => [
-                'id' => $message->id,
-                'content' => $message->content,
-                'created_at' => $message->created_at->format('H:i'),
-                'sender' => [
-                    'id' => $sender->id,
-                    'name' => $sender->name
-                ],
-                'attachment_url' => $message->attachment_url
-            ]
-        ]);
-
-    } catch (\Exception $e) {
-        DB::rollBack();
-        Log::error("Erreur envoi message: " . $e->getMessage());
-        
-        return response()->json([
-            'success' => false,
-            'error' => $e->getMessage()
-        ], 500);
-    }
-} 
-   /**  public function handleTyping(Request $request)
+    public function handleTypingEvent(Request $request)
     {
-        $validated = $request->validate([
-            'article_id' => 'required|exists:articles,id',
+        $request->validate([
+            'article_id' => 'sometimes|exists:articles,id', // article_id ou echange_id sont requis
+            'echange_id' => 'sometimes|exists:echanges,id',
             'recipient_id' => 'required|exists:users,id',
             'is_typing' => 'required|boolean',
         ]);
 
-        $user = Auth::user();
-        if (!$user) {
-            return response()->json(['error' => 'Non authentifié'], 403);
+        $currentUser = Auth::user();
+        $recipient = User::find($request->input('recipient_id'));
+        $conversation = null;
+
+        if ($request->has('article_id')) {
+            $article = Article::find($request->input('article_id'));
+            $conversation = Conversation::findOrCreateArticleConversation($currentUser, $recipient, $article);
+        } elseif ($request->has('echange_id')) {
+            $echange = Echange::find($request->input('echange_id'));
+            $conversation = Conversation::findOrCreateExchangeConversation($currentUser, $recipient, $echange);
         }
-        try{
 
-        // Déclencher l'événement UserTyping
-        event(new UserTyping(
-            $user->id,
-            $user->name,
-            $validated['article_id'],
-            $validated['recipient_id'],
-            $validated['is_typing']
-        ));
+        if (!$conversation) {
+            return response()->json(['error' => 'Conversation not found or type not specified.'], 404);
+        }
 
-        return response()->json(['success' => true]);
-    } catch (\Exception $e) {
-        Log::error("Erreur lors de la gestion de l'événement UserTyping: " . $e->getMessage());
-        return response()->json(['error' => 'Erreur interne du serveur'], 500);
+    broadcast(new UserTyping($conversation->id, $currentUser->id, $currentUser->name, $request->input('is_typing')))->toOthers();
+
+        return response()->json(['status' => 'Typing event broadcasted']);
     }
-    }
-    */
- /**
-     * Affiche les messages d'une conversation spécifique.
-     * Cette méthode est destinée à la route 'messages.show_conversation'.
-     */
-    public function showConversation(Conversation $conversation) 
+
+
+    public function showConversation(Conversation $conversation)
     {
         $currentUser = Auth::user();
         if (!$currentUser) {
             abort(403, 'Non authentifié');
         }
 
-        // Vérifier que l'utilisateur fait bien partie de cette conversation
-        // (La logique peut varier si vous avez une table pivot conversation_user)
-        $isParticipant = $conversation->messages()
-                                     ->where(function($query) use ($currentUser) {
-                                         $query->where('sender_id', $currentUser->id)
-                                               ->orWhere('recipient_id', $currentUser->id);
-                                     })->exists();
-
-        if (!$isParticipant) {
+        if ($conversation->user_one_id !== $currentUser->id && $conversation->user_two_id !== $currentUser->id) {
             abort(403, 'Vous n\'avez pas accès à cette conversation.');
         }
 
         // Marquer les messages reçus par l'utilisateur courant comme lus
         $conversation->messages()
-                     ->where('recipient_id', $currentUser->id)
-                     ->where('read', false)
-                     ->update(['read' => true]);
+            ->where('recipient_id', $currentUser->id)
+            ->where('read', false)
+            ->update(['read' => true]);
 
-        // Charger tous les messages de cette conversation
         $messages = $conversation->messages()
-                                 ->with(['sender', 'recipient', 'article', 'echange'])
-                                 ->orderBy('created_at')
-                                 ->get();
+            ->with(['sender', 'recipient', 'article', 'echange']) // Garder 'echange' pour la cohérence
+            ->orderBy('created_at')
+            ->get();
 
-        // Déterminer l'interlocuteur pour la vue
-        $interlocutor = null;
-        if ($messages->isNotEmpty()) {
-            $firstMessage = $messages->first();
-            $interlocutor = ($firstMessage->sender_id == $currentUser->id) ? $firstMessage->recipient : $firstMessage->sender;
-        } else {
-            // Logique pour trouver l'interlocuteur si la conversation est vide
-            // Si vous avez une table pivot conversation_user, ce serait:
-            // $interlocutor = $conversation->users->where('id', '!=', $currentUser->id)->first();
-            // Sinon, vous pourriez avoir besoin de passer les IDs des participants à la conversation lors de sa création.
-        }
+        $interlocutor = ($conversation->user_one_id == $currentUser->id) ? $conversation->userTwo : $conversation->userOne;
+        $article = $conversation->article; // Récupérer l'article directement depuis la conversation
 
-        // Récupérer l'article associé à la conversation (si pertinent)
-        $article = $messages->isNotEmpty() ? $messages->first()->article : null;
-
-        // Récupérer les offres liées à cet article et à l'interlocuteur
         $offers = [];
         $offer = null;
         if ($article && $interlocutor) {
-            $offers = Offer::where('article_id', $article->id)
-                            ->where('user_id', $interlocutor->id)
-                            ->get();
+            $offers = \App\Models\Offer::where('article_id', $article->id) // Assurez-vous d'importer le modèle Offer
+                ->where('user_id', $interlocutor->id)
+                ->get();
             $offer = $offers->sortByDesc('created_at')->first();
         }
-        // Si vous avez une logique de transaction, vous pouvez la récupérer ici
-        $transaction = null; // Placeholder pour une logique de transaction si nécessaire
-        if ($offer){
-            $transaction  = \App\Models\Transaction::where('offer_id', $offer->id)->first();  
+
+        $transaction = null;
+        if ($offer) {
+            $transaction = \App\Models\Transaction::where('offer_id', $offer->id)->first();
         } elseif ($article) {
             $transaction = \App\Models\Transaction::where('article_id', $article->id)
-            ->where('buyer_id', $interlocutor->id)
-            ->latest()
-            ->first();
+                ->where('buyer_id', $interlocutor->id)
+                ->latest()
+                ->first();
         }
+
         return view('messages.show', [
-            'conversation'   => $conversation,
-            'messages'       => $messages,
-            'interlocutor'   => $interlocutor,
-            'article'        => $article,
-            'offers'         => $offers,
-            'offer'          => $offer,
-            'currentUser'    => $currentUser,
-            'transaction'    => $transaction, // Passer la transaction si nécessaire
-            // Si vous avez une logique de transaction, vous pouvez l'ajouter ici
+            'conversation' => $conversation,
+            'messages' => $messages,
+            'interlocutor' => $interlocutor,
+            'article' => $article,
+            'offers' => $offers,
+            'offer' => $offer,
+            'currentUser' => $currentUser,
+            'transaction' => $transaction,
         ]);
     }
 
-    /**
-     * Gère la recherche ou la création d'une conversation.
-     * Cette méthode est protégée, donc elle ne doit pas être directement appelée par une route.
-     */
-    
-     public function getOrCreateConversationAndRedirect(User $user, Article $article)
-{
-    $currentUser = Auth::user();
-
-    if ($currentUser->id === $user->id) {
-        return redirect()->route('messages.conversation')->with('info', 'Vous ne pouvez pas démarrer une conversation avec vous-même.');
-    }
-
-    $conversation = $this->getOrCreateConversationForMessaging($currentUser, $user, $article);
-
-    if ($conversation) {
-        return redirect()->route('messages.show_conversation', $conversation->id);
-    }
-
-    return redirect()->back()->with('error', 'Impossible d\'ouvrir la conversation.');
-}
-
-    /**
-     * Protégé : Trouve une conversation existante entre deux utilisateurs pour un article/échange donné,
-     * ou en crée une nouvelle si elle n'existe pas.
-     * Retourne l'objet Conversation ou null en cas d'échec.
-     *
-     * @param \App\Models\User $user1 Le premier utilisateur (généralement l'expéditeur)
-     * @param \App\Models\User $user2 Le deuxième utilisateur (généralement le destinataire)
-     * @param \App\Models\Article|null $article L'article associé à la conversation (peut être null)
-     * @param mixed $echange L'échange associé à la conversation (peut être null)
-     * @return \App\Models\Conversation|null
-     */
-     protected function getOrCreateConversationForMessaging(User $user1, User $user2, Article $article, $offer = null): ?Conversation
+    public function getOrCreateConversationAndRedirect(User $user, Article $article)
     {
-        // Trouver une conversation existante pour cet article entre ces utilisateurs
-        $conversation = Conversation::where('article_id', $article->id)
-            ->where(function($query) use ($user1, $user2) {
-                $query->where(function($q) use ($user1, $user2) {
-                            $q->where('user_one_id', $user1->id)
-                              ->where('user_two_id', $user2->id);
-                        })
-                        ->orWhere(function($q) use ($user1, $user2) {
-                            $q->where('user_one_id', $user2->id)
-                              ->where('user_two_id', $user1->id);
-                        });
-            })
-            ->first();
+        $currentUser = Auth::user();
 
-        if (!$conversation) {
-            DB::beginTransaction();
-            try {
-                $conversation = Conversation::create([
-                    'user_one_id' => $user1->id,
-                    'user_two_id' => $user2->id,
-                    'article_id' => $article->id
-                ]);
-
-                DB::commit();
-                Log::info("Nouvelle conversation créée: {$conversation->id}");
-            } catch (\Exception $e) {
-                DB::rollBack();
-                Log::error("Erreur création conversation: " . $e->getMessage());
-                return null;
-            }
+        if ($currentUser->id === $user->id) {
+            return redirect()->route('messages.conversation')->with('info', 'Vous ne pouvez pas démarrer une conversation avec vous-même.');
         }
 
-        return $conversation;
+        $conversation = Conversation::findOrCreateArticleConversation($currentUser, $user, $article);
+
+        if ($conversation) {
+            return redirect()->route('messages.show_conversation', $conversation->id);
+        }
+
+        return redirect()->back()->with('error', 'Impossible d\'ouvrir la conversation.');
     }
 
-
-    public function show(Request $request, Message $message) // Utilisation du Model Binding pour Message
+    public function show(Request $request, Message $message)
     {
-        // Vous pouvez ajouter une vérification pour s'assurer que l'utilisateur peut voir ce message
         if (!Auth::user()->is($message->sender) && !Auth::user()->is($message->recipient)) {
             abort(403);
         }
@@ -395,88 +338,751 @@ if (!empty($validated['content'])) {
 
     public function edit(Message $message)
     {
-        // Logic to show the form for editing a message
-        // Add authorization check
         return view('messages.edit', compact('message'));
     }
 
     public function update(Request $request, Message $message)
     {
-        // Logic to update a specific message
-        // Add validation and authorization
-        $message->update($request->validate(['content' => 'required|string'])); // Example
+        $message->update($request->validate(['content' => 'required|string']));
         return redirect()->route('messages.show', $message->id)->with('success', 'Message updated!');
     }
 
     public function destroy(Message $message)
     {
-        // Logic to delete a specific message
-        // Add authorization
         $message->delete();
         return back()->with('success', 'Message deleted!');
     }
 
-public function getLatestMessages(Request $request, Conversation $conversation = null)
-{
-    // Si la conversation n'est pas passée directement, on la trouve
-    if (!$conversation) {
+     public function getLatestMessagesForArticle(Request $request, Article $article) // ⬅️ Article injecté ici
+    {
         $interlocutorId = $request->query('interlocutor_id');
-        $articleId = $request->query('article_id');
+        $lastMessageId = $request->query('last_message_id');
 
-        if (!$interlocutorId || !$articleId) {
-            return response()->json(['success' => false, 'error' => 'Paramètres manquants.'], 400);
+        $currentUser = Auth::user();
+
+        if (!$interlocutorId) {
+            return response()->json(['success' => false, 'error' => 'Paramètre interlocutor_id manquant.'], 400);
         }
 
-        $conversation = $this->getOrCreateConversationForMessaging(Auth::user(), User::find($interlocutorId), Article::find($articleId));
+        $recipient = User::find($interlocutorId);
+        if (!$recipient) {
+             return response()->json(['success' => false, 'error' => 'Destinataire non trouvé.'], 404);
+        }
+
+        $conversation = Conversation::findOrCreateArticleConversation($currentUser, $recipient, $article); // Utilisez l'objet $article
+
         if (!$conversation) {
-            return response()->json(['success' => false, 'error' => 'Impossible de trouver la conversation.'], 404);
+            return response()->json(['success' => false, 'error' => 'Impossible de trouver ou créer la conversation.'], 404);
         }
+
+        if (Auth::id() !== $conversation->user_one_id && Auth::id() !== $conversation->user_two_id) {
+            return response()->json(['success' => false, 'error' => 'Accès non autorisé à cette conversation.'], 403);
+        }
+
+        $query = $conversation->messages()->with('sender');
+
+        if ($lastMessageId) {
+            $messages = $query->where('id', '>', $lastMessageId)
+                ->orderBy('created_at', 'asc')
+                ->get();
+        } else {
+            $messages = $query->orderBy('created_at', 'desc')
+                ->take(5) // Par exemple, pour un chargement initial de 5 messages
+                ->get()
+                ->sortBy('created_at'); // S'assurer qu'ils sont triés par ordre croissant après le take
+        }
+
+        // Marquer les messages récupérés comme lus
+        $conversation->messages()
+            ->where('recipient_id', Auth::id())
+            ->whereIn('id', $messages->pluck('id')) // Ne marque que les messages qui viennent d'être récupérés
+            ->where('read', false)
+            ->update(['read' => true]);
+// 3. NOUVEAU : Récupérer les IDs de MES messages que L'AUTRE a lus
+    // Cela permet de mettre à jour les coches côté client
+    $readIds = $conversation->messages()
+        ->where('sender_id', Auth::id())
+        ->where('read', true)
+        ->pluck('id');
+
+        return response()->json([
+            'success' => true,
+            'messages' => $messages->values()->map(function ($message) {
+                return [
+                    'id' => $message->id,
+                    'sender' => ['id' => $message->sender->id, 'name' => $message->sender->name],
+                    'content' => $message->content,
+                    'attachment_url' => $message->attachment_path ? Storage::url($message->attachment_path) : null,
+                    'created_at_formatted' => $message->created_at->format('H:i'),
+                    'read' => (bool) $message->read,
+                ];
+            }),
+            'read_ids' => $readIds, // 🥇 Renvoyer les IDs des messages LUS par moi-même
+            'last_message_id' => $messages->isNotEmpty() ? $messages->last()->id : null,
+        ]);
     }
-    
-    if (Auth::id() !== $conversation->user_one_id && Auth::id() !== $conversation->user_two_id) {
-        return response()->json(['success' => false, 'error' => 'Accès non autorisé à cette conversation.'], 403);
+public function getLatestMessagesForExchange(Request $request, Echange $echange)
+{
+    $interlocutorId = $request->query('interlocutor_id');
+    $lastId = (int) $request->query('last_message_id', 0); // On va l'appeler last_id pour être générique
+    $currentUser = Auth::user();
+
+    $recipient = User::findOrFail($interlocutorId);
+    $conversation = Conversation::findOrCreateExchangeConversation($currentUser, $recipient, $echange);
+
+    // 1. Récupérer les nouveaux messages TEXTE
+    $newMessages = $conversation->messages()
+        ->where('id', '>', $lastId)
+        ->with('sender')
+        ->get();
+
+    // 2. Récupérer les nouvelles OFFRES (basé sur l'ID aussi)
+    $newOffres = $conversation->offresEchange()
+        ->where('id', '>', $lastId)
+        ->with(['proposeur', 'echangePropose'])
+        ->get();
+
+    // 3. Fusionner et trier comme dans le showExchangeConversation
+    $combined = $newMessages->concat($newOffres)->sortBy('id')->values();
+
+    // Marquage comme lu (uniquement pour les messages texte ici)
+    if ($newMessages->isNotEmpty()) {
+        $conversation->messages()
+            ->where('recipient_id', Auth::id())
+            ->where('read', false)
+            ->whereIn('id', $newMessages->pluck('id'))
+            ->update(['read' => true]);
     }
-
-    $lastMessageId = $request->query('last_message_id');
-
-    $query = $conversation->messages()->with('sender');
-
-    if ($lastMessageId) {
-        // Logique pour les nouveaux messages, à partir du dernier ID
-        $messages = $query->where('id', '>', $lastMessageId)
-                          ->orderBy('created_at', 'asc')
-                          ->get();
-    } else {
-        // Logique pour le premier chargement: on prend les 5 derniers et on les trie
-        // CORRECTED: Fetching the last 5 messages and then reversing the collection
-        // to ensure correct chronological order for the client.
-        $messages = $query->orderBy('created_at', 'desc')
-                          ->take(5)
-                          ->get()
-                          ->sortBy('created_at'); // Assure un ordre chronologique
-    }
-
-    // Marquer les messages reçus comme lus
-    Message::where('conversation_id', $conversation->id)
-        ->where('recipient_id', Auth::id())
-        ->where('read', false)
-        ->update(['read' => true]);
 
     return response()->json([
         'success' => true,
-        'messages' => $messages->values()->map(function ($message) {
+        'items' => $combined->map(function ($item) {
+            // On ajoute un champ 'type' pour que le JS sache quoi afficher
+            $isMessage = $item instanceof \App\Models\Message;
+            
             return [
-                'id' => $message->id,
-                'sender' => ['id' => $message->sender->id, 'name' => $message->sender->name],
-                'content' => $message->content,
-                'attachment_url' => $message->attachment_path ? Storage::url($message->attachment_path) : null,
-                'created_at_formatted' => $message->created_at->format('H:i'),
-                'read' => $message->read,
+                'id' => $item->id,
+                'type' => $isMessage ? 'message' : 'offre',
+                'sender_id' => $isMessage ? $item->sender_id : $item->proposeur_id,
+                'content' => $isMessage ? $item->content : $item->message,
+                'created_at_formatted' => $item->created_at->format('H:i'),
+                // Si c'est une offre, on peut passer les détails nécessaires
+                'status' => !$isMessage ? $item->status->value : null,
+                'attachment_url' => ($isMessage && $item->attachment_path) ? Storage::url($item->attachment_path) : null,
             ];
         }),
-        'last_message_id' => $messages->isNotEmpty() ? $messages->last()->id : null,
+        'last_id' => $combined->isNotEmpty() ? $combined->max('id') : $lastId,
     ]);
 }
-    public function confirmAvailability(Article $article) { /* ... */ }
-    public function validateTransactionCode(Article $article) { /* ... */ }
+    public function exchangeConversationList()
+    {
+        $user = Auth::user();
+        if (!$user) {
+            abort(403, 'Non authentifié');
+        }
+        $conversations = Conversation::where(function ($query) use ($user) {
+            $query->where('user_one_id', $user->id)
+                ->orWhere('user_two_id', $user->id);
+        })
+            ->whereNotNull('echange_id')
+            ->with(['echange.photos', 'userOne', 'userTwo', 'messages' => function ($query) {
+                $query->latest()->limit(1);
+            }])
+            ->get();
+        $processedConversations = $conversations->map(function ($conversation) use ($user) {
+            $interlocutor = ($conversation->user_one_id == $user->id)
+                ? $conversation->userTwo
+                : $conversation->userOne;
+
+            $latestMessage = $conversation->messages->first();
+
+            return (object) [
+                'id' => $conversation->id,
+                'echange' => $conversation->echange,
+                'latest_message' => $latestMessage,
+                'interlocutor' => $interlocutor,
+                'unread_count' => $conversation->messages()
+                    ->where('recipient_id', $user->id)
+                    ->where('read', false)
+                    ->count(),
+            ];
+        })->filter(function ($conv) {
+            return $conv->echange !== null;
+        })->sortByDesc(function ($conv) {
+            return $conv->latest_message ? $conv->latest_message->created_at : now();
+        });
+        return view('messages.conversation', ['processedConversations' => $processedConversations, 'type' => 'echange']);
+    }
+
+    public function exchangeStore(Request $request) // Suppression des services injectés ici
+    {
+        $validated = $request->validate([
+            'recipient_id' => 'required|exists:users,id',
+            'echange_id' => 'required|exists:echanges,id',
+            'content' => 'required_without:attachment|string|max:2000',
+            'attachment_path' => 'nullable|file|mimes:jpg,jpeg,png,pdf,doc,docx|max:5048',
+        ]);
+
+        DB::beginTransaction(); // Déplacé au début
+
+        try {
+            $sender = Auth::user();
+            $recipient = User::find($validated['recipient_id']);
+            $echange = Echange::find($validated['echange_id']);
+
+            if (!$sender || !$recipient || !$echange) {
+                throw new \Exception('Sender, recipient, or exchange not found.');
+            }
+
+            // Analyse du contenu pour détecter les arnaques et le contenu inapproprié
+            if (!empty($validated['content'])) {
+                $scores = $this->perspective->analyzeText($validated['content']);
+                $attributesToCheck = ['TOXICITY', 'INSULT', 'SEXUALLY_EXPLICIT', 'THREAT'];
+                $problems = [];
+
+                foreach ($attributesToCheck as $attr) {
+                    $score = $scores[$attr]['summaryScore']['value'] ?? 0;
+                    if ($score > 0.7) {
+                        $problems[] = ucfirst(strtolower(str_replace('_', ' ', $attr))) . " détecté(e)";
+                    }
+                }
+
+                if (!empty($problems)) {
+                    DB::rollBack();
+                    return response()->json([
+                        'success' => false,
+                        'error' => 'Contenu inapproprié détecté : ' . implode(', ', $problems)
+                    ], 422);
+                }
+
+                if ($this->scamDetector->isScam($validated['content'])) {
+                    DB::rollBack();
+                    return response()->json([
+                        'success' => false,
+                        'error' => 'Message suspecté d’être une arnaque. Veuillez reformuler.'
+                    ], 422);
+                }
+            }
+
+            $conversation = Conversation::findOrCreateExchangeConversation($sender, $recipient, $echange);
+
+            if (!$conversation) {
+                throw new \Exception('Impossible de créer ou trouver la conversation d\'échange.');
+            }
+
+            $messageData = [
+                'conversation_id' => $conversation->id,
+                'sender_id' => $sender->id,
+                'recipient_id' => $recipient->id,
+                'echange_id' => $echange->id,
+                'content' => $validated['content'] ?? null,
+                'read' => false
+            ];
+
+            if ($request->hasFile('attachment_path')) {
+                $messageData['attachment_path'] = $request->file('attachment_path')
+                    ->store('attachments', 'public');
+            } else {
+                if (empty($validated['content'])) {
+                    DB::rollBack();
+                    return response()->json([
+                        'success' => false,
+                        'error' => 'Un message ne peut pas être vide.'
+                    ], 422);
+                }
+            }
+
+            $message = Message::create($messageData);
+
+            $conversation->messages()
+                ->where('recipient_id', Auth::id())
+                ->where('sender_id', $recipient->id)
+                ->where('read', false)
+                ->update(['read' => true]);
+
+            DB::commit();
+
+   $message->load('sender', 'conversation', 'echange');
+
+Log::debug('Message data before notification:', [
+    'message_id' => $message->id,
+    'echange_id_on_message' => $message->echange_id,
+    'echange_loaded_id' => $message->echange->id ?? 'NULL',
+    'echange_loaded_name' => $message->echange->name ?? 'NULL' // Ou titre
+]);
+
+$recipient->notify(
+    (new MessageReceived($message))
+        ->delay(now()->addSeconds(10))
+);
+
+            return response()->json([
+                'success' => true,
+                'message' => [
+                    'id' => $message->id,
+                    'content' => $message->content,
+                    'created_at' => $message->created_at->format('H:i'),
+                    'sender' => [
+                        'id' => $sender->id,
+                        'name' => $sender->name
+                    ],
+                    'attachment_url' => $message->attachment_path ? Storage::url($message->attachment_path) : null
+                ]
+            ]);
+        } catch (\Exception $e) {
+            DB::rollBack();
+            Log::error("Erreur envoi message (Exchange): " . $e->getMessage(), ['trace' => $e->getTraceAsString()]);
+            return response()->json([
+                'success' => false,
+                'error' => 'Erreur lors de l\'envoi du message. ' . $e->getMessage()
+            ], 500);
+        }
+    }
+
+  public function showExchangeConversation(Conversation $conversation)
+    {
+        $currentUser = Auth::user();
+        
+        // 1. Vérifications d'accès et d'authenticité
+        if (!$currentUser || ($conversation->user_one_id !== $currentUser->id && $conversation->user_two_id !== $currentUser->id)) {
+            abort(403, 'Accès non autorisé à cette conversation.');
+        }
+
+        if (!$conversation->echange_id) {
+            abort(404, 'Cette conversation n\'est pas liée à un échange.');
+        }
+
+        // 2. Marquer les messages comme lus
+        $conversation->messages()
+            ->where('recipient_id', $currentUser->id)
+            ->where('read', false)
+            ->update(['read' => true]);
+
+        // 3. Définir l'élément et l'interlocuteur
+        $item = $conversation->echange()->with(['photos', 'user', 'reservations'])->first(); // L'objet Echange
+        $itemType = 'echange';
+        $interlocutor = ($conversation->user_one_id == $currentUser->id) ? $conversation->userTwo : $conversation->userOne;
+$echange = $conversation->echange()->with(['photos', 'user', 'reservations'])->first();
+        // 4. Charger et trier les messages et les offres d'échange
+        $messagesCollection = $conversation->messages()->get();
+        $offresCollection = $conversation->offresEchange()->with(['proposeur', 'echangePropose'])->get();
+        $allConversationItems = $messagesCollection->concat($offresCollection)
+          ->sortBy(function($item) {
+        return $item->created_at; 
+    })
+    ->values();
+
+        // 5. Préparation des données spécifiques à l'ÉCHANGE
+        $viewData = [
+            'conversation' => $conversation,
+            'messages' => $allConversationItems,
+            'interlocutor' => $interlocutor,
+           'item' => $echange,
+           'itemType' => 'echange',
+            'currentUser' => $currentUser,
+            'echange' => $echange,
+            // Initialisation/Calcul des variables spécifiques
+            'showLeaveAvisButton' => false,
+            'userToRate' => null,
+            'avisAlreadyLeft' => false,
+            'offresRecuesEnAttente' => collect(),
+            'reservationRequestsRecuesEnAttente' => collect(),
+            'userHasPendingOffer' => false,
+            'userAcceptedOffer' => null,
+            'userHasPendingReservation' => false,
+            'isEchangeReservedOrExchanged' => in_array($item->status, [EchangeStatus::RESERVED, EchangeStatus::EXCHANGED, EchangeStatus::SOLD]),
+        ];
+
+     // Logique de notation (Avis)
+
+if ($item->status === EchangeStatus::SOLD || 
+    $item->status === EchangeStatus::EXCHANGED || 
+    $item->status === EchangeStatus::COMPLETED) {
+
+    if ($currentUser->id === $item->user_id) {
+        $viewData['userToRate'] = $interlocutor;
+    } else {
+        $viewData['userToRate'] = $item->user;
+    }
+
+    if ($viewData['userToRate']) {
+        $viewData['avisAlreadyLeft'] = Avis::where('author_id', $currentUser->id)
+            ->where('user_id', $viewData['userToRate']->id)
+            ->where('echange_id', $item->id)
+            ->exists();
+
+        // Le bouton ne s'affiche que si l'avis n'a pas encore été laissé
+        $viewData['showLeaveAvisButton'] = !$viewData['avisAlreadyLeft'];
+    }
+}
+
+        // Logique des offres et réservations
+        if ($currentUser->id === $item->user_id) {
+            $viewData['offresRecuesEnAttente'] = OffreEchange::where('echange_cible_id', $item->id)
+                ->where('receveur_id', $currentUser->id)
+                ->where('status', OffreEchangeStatus::PENDING->value)
+                ->with(['proposeur', 'echangePropose'])
+                ->get();
+
+            $viewData['reservationRequestsRecuesEnAttente'] = ReservationRequest::where('owner_id', $currentUser->id)
+                ->where('echange_id', $item->id)
+                ->where('status', ReservationRequestStatus::PENDING->value)
+                ->with('requester')
+                ->get();
+        } else {
+            $viewData['userHasPendingOffer'] = OffreEchange::where('proposeur_id', $currentUser->id)
+                ->where('echange_cible_id', $item->id)
+                ->where('status', OffreEchangeStatus::PENDING->value)
+                ->exists();
+
+            $viewData['userAcceptedOffer'] = OffreEchange::where('proposeur_id', $currentUser->id)
+                ->where('echange_cible_id', $item->id)
+                ->where('status', OffreEchangeStatus::ACCEPTED->value)
+                ->first();
+
+            $viewData['userHasPendingReservation'] = ReservationRequest::where('requester_id', $currentUser->id)
+                ->where('echange_id', $item->id)
+                ->where('status', ReservationRequestStatus::PENDING->value)
+                ->exists();
+        }
+
+        return view('messages.showexchange', $viewData);
+    }
+    
+    /**
+     * Affiche la conversation liée à un Don.
+     */
+protected function donationConversationList($user)
+{
+    $conversations = Conversation::where(function ($query) use ($user) {
+        $query->where('user_one_id', $user->id)
+            ->orWhere('user_two_id', $user->id);
+    })
+        ->whereNotNull('donation_id') // Filtrer sur les dons
+        ->with(['donation.photos', 'userOne', 'userTwo', 'messages' => function ($query) {
+            $query->latest()->limit(1);
+        }])
+        ->get();
+
+    $processedConversations = $conversations->map(function ($conversation) use ($user) {
+        $interlocutor = ($conversation->user_one_id == $user->id)
+            ? $conversation->userTwo
+            : $conversation->userOne;
+
+        $latestMessage = $conversation->messages->first();
+
+        // Ajout d'une propriété 'type' pour l'affichage dans la vue
+        return (object) [
+            'id' => $conversation->id,
+            'item' => $conversation->donation, // Renommé 'donation' en 'item' pour la fusion
+            'item_type' => 'donation',        // Type explicite
+            'latest_message' => $latestMessage,
+            'interlocutor' => $interlocutor,
+            'unread_count' => $conversation->messages()
+                ->where('recipient_id', $user->id)
+                ->where('read', false)
+                ->count(),
+        ];
+    })->filter(function ($conv) {
+        return $conv->item !== null;
+    })->sortByDesc(function ($conv) {
+        return $conv->latest_message ? $conv->latest_message->created_at : now();
+    });
+
+    return  view('messages.conversation', [
+        'processedConversations' => $processedConversations,
+        'type' => 'donation' 
+    ]);
+}
+public function donationStore(Request $request, Donation $donation)
+{
+    $validated = $request->validate([
+        'recipient_id' => 'required|exists:users,id',
+        'content'      => 'required_without:attachment_files|string|max:2000|nullable',
+        'attachment_files.*' => 'nullable|file|mimes:jpg,jpeg,png,pdf,doc,docx|max:5048',
+        'attachment_files'   => 'nullable|array',
+    ]);
+
+    DB::beginTransaction();
+
+    try {
+        $sender = Auth::user();
+        $recipient = User::find($validated['recipient_id']);
+
+        if (!$sender || !$recipient) {
+            throw new \Exception('Utilisateur introuvable');
+        }
+
+        $conversation = Conversation::findOrCreateDonationConversation($sender, $recipient, $donation);
+
+        $messageData = [
+            'conversation_id' => $conversation->id,
+            'sender_id'       => $sender->id,
+            'recipient_id'    => $recipient->id,
+            'donation_id'     => $donation->id,
+            'content'         => $validated['content'] ?? null,
+            'read'            => false,
+        ];
+
+        // Gestion des pièces jointes multiples
+        if ($request->hasFile('attachment_files')) {
+            $paths = [];
+            foreach ($request->file('attachment_files') as $file) {
+                if ($file->isValid()) {
+                    $paths[] = $file->store('attachments', 'public');
+                }
+            }
+            $messageData['attachment_path'] = count($paths) > 0 ? json_encode($paths) : null;
+        }
+
+        // Autoriser envoi sans texte si pièce jointe
+        if (empty($validated['content']) && empty($messageData['attachment_path'])) {
+            return response()->json(['success' => false, 'error' => 'Message ou pièce jointe requis'], 422);
+        }
+
+        $message = Message::create($messageData);
+
+        // Marquer les anciens messages comme lus
+        $conversation->messages()
+            ->where('recipient_id', $sender->id)
+            ->where('read', false)
+            ->update(['read' => true]);
+
+        DB::commit();
+
+        $recipient->notify(new MessageReceived($message));
+
+        return response()->json([
+            'success' => true,
+            'message' => [
+                'id' => $message->id,
+                'content' => $message->content,
+                'created_at' => $message->created_at->format('H:i'),
+                'sender' => ['name' => $sender->name],
+                'attachment_urls' => $message->attachment_path ? json_decode($message->attachment_path, true) : null
+                
+            ]
+        ]);
+
+    } catch (\Exception $e) {
+        DB::rollBack();
+        Log::error("Erreur message don: " . $e->getMessage());
+        return response()->json(['success' => false, 'error' => 'Erreur serveur'], 500);
+    }
+}
+
+  public function showDonationConversation(Conversation $conversation)
+    {
+        $currentUser = Auth::user();
+        
+        // 1. Vérifications d'accès et d'authenticité (inchangé)
+        if (!$currentUser || ($conversation->user_one_id !== $currentUser->id && $conversation->user_two_id !== $currentUser->id)) {
+            abort(403, 'Accès non autorisé à cette conversation.');
+        }
+        if (!$conversation->donation_id) {
+            abort(404, 'Cette conversation n\'est pas liée à un don.');
+        }
+
+        // 2. Marquer les messages comme lus (inchangé)
+        $conversation->messages()
+            ->where('recipient_id', $currentUser->id)
+            ->where('read', false)
+            ->update(['read' => true]);
+
+        // 3. Définir l'élément et l'interlocuteur (inchangé)
+     $item = $conversation->donation()
+    ->with(['photos', 'user', 'reserver']) // ← OBLIGATOIRE
+    ->firstOrFail();
+        $itemType = 'donation';
+        $interlocutor = ($conversation->user_one_id == $currentUser->id) ? $conversation->userTwo : $conversation->userOne;
+
+        // 4. Charger les messages (inchangé)
+        $messagesCollection = $conversation->messages()->get();
+        // Pour une conversation de don, $allConversationItems ne contiendra que des Messages
+        $allConversationItems = $messagesCollection->sortBy('created_at')->values();
+
+        // 5. Logique spécifique aux dons :
+        // Déterminer si l'utilisateur courant est le propriétaire de l'objet Don.
+        $isOwner = $currentUser->id === $item->user_id;
+        
+        // Exemple d'action pour le propriétaire (si le don est encore disponible)
+        $donationAction = null;
+        // Supposons que 'AVAILABLE' soit le statut par défaut pour un Don
+        if ($isOwner && $item->status === ArticleStatus::AVAILABLE) {
+       $donationAction = [
+               'text' => 'Marquer comme réservé',
+                 'route' => route('donations.reserve', $item->id), // À implémenter
+               'method' => 'POST',
+              'class' => 'btn-warning'
+             ];
+        }
+    Log ::debug('Donation Conversation View Data:', [
+        'isOwner' => $isOwner,
+        'donationAction' => $donationAction,
+        'status' => $item->status,
+    ]);
+
+        // 6. Préparation des données pour la vue
+        $viewData = [
+            'conversation' => $conversation,
+            'messages' => $allConversationItems,
+            'interlocutor' => $interlocutor,
+            'item' => $item, 
+            'itemType' => $itemType, 
+            'currentUser' => $currentUser,
+            
+            // Variables d'échange initialisées à des valeurs neutres
+            'showLeaveAvisButton' => false,
+            'userToRate' => null,
+            'avisAlreadyLeft' => false,
+            'offresRecuesEnAttente' => collect(), // Toujours vide pour un don
+            'reservationRequestsRecuesEnAttente' => collect(), // Toujours vide pour un don
+            'userHasPendingOffer' => false,
+            'userAcceptedOffer' => null,
+            'userHasPendingReservation' => false,
+            'isItemReservedOrExchanged' => false,
+            
+            // Variable spécifique au Don pour les actions ou informations
+            'isDonationOwner' => $isOwner,
+            'donationAction' => $donationAction,
+        ];
+
+        return view('messages.show_donation', $viewData); 
+    }
+
+    public function getOrCreateExchangeConversationAndRedirect(User $user, Echange $echange)
+    {
+        $currentUser = Auth::user();
+
+        if ($currentUser->id === $user->id) {
+            return redirect()->route('messages.exchange_conversation')->with('info', 'Vous ne pouvez pas démarrer une conversation avec vous-même.');
+        }
+
+        $conversation = Conversation::findOrCreateExchangeConversation($currentUser, $user, $echange);
+
+        if ($conversation) {
+            return redirect()->route('messages.show_exchange_conversation', $conversation->id);
+        }
+
+        return redirect()->back()->with('error', 'Impossible d\'ouvrir la conversation d\'échange.');
+    }
+
+public function conversationIndex()
+{
+    $user = Auth::user();
+    if (!$user) abort(403);
+
+    // ARTICLES
+    $articleConversations = Conversation::where(function($q) use ($user) {
+            $q->where('user_one_id', $user->id)->orWhere('user_two_id', $user->id);
+        })
+        ->whereNotNull('article_id')
+        ->with(['article.photos', 'userOne', 'userTwo', 'messages' => fn($q) => $q->latest()->limit(1)])
+        ->get();
+
+    $processedArticleConversations = $articleConversations->map(fn($c) => (object)[
+        'id' => $c->id,
+        'item' => $c->article,
+        'item_type' => 'article',
+        'interlocutor' => $c->user_one_id == $user->id ? $c->userTwo : $c->userOne,
+        'latest_message' => $c->messages->first(),
+        'unread_count' => $c->messages()->where('recipient_id', $user->id)->where('read', false)->count(),
+    ])->filter(fn($c) => $c->item)
+    ->sortByDesc(fn($c) => $c->latest_message?->created_at ?? now());
+
+    // ÉCHANGES + DONS
+    $exchangeDonConversations = Conversation::where(function($q) use ($user) {
+            $q->where('user_one_id', $user->id)->orWhere('user_two_id', $user->id);
+        })
+        ->where(function($q) {
+            $q->whereNotNull('echange_id')->orWhereNotNull('donation_id');
+        })
+        ->with(['echange.photos', 'donation.photos', 'userOne', 'userTwo', 'messages' => fn($q) => $q->latest()->limit(1)])
+        ->get();
+
+    $processedExchangeDonConversations = $exchangeDonConversations->map(function($c) use ($user) {
+        $interlocutor = $c->user_one_id == $user->id ? $c->userTwo : $c->userOne;
+        $latest = $c->messages->first();
+
+        if ($c->echange) {
+            $item = $c->echange;
+            $type = 'echange';
+            $icon = 'arrow-repeat';
+            $color = 'warning';
+        } else {
+            $item = $c->donation;
+            $type = 'donation';
+            $icon = 'gift';
+            $color = 'danger';
+        }
+
+        return (object)[
+            'id' => $c->id,
+            'item' => $item,
+            'item_type' => $type,
+            'icon' => $icon,
+            'color' => $color,
+            'interlocutor' => $interlocutor,
+            'latest_message' => $latest,
+            'unread_count' => $c->messages()->where('recipient_id', $user->id)->where('read', false)->count(),
+        ];
+    })->sortByDesc(fn($c) => $c->latest_message?->created_at ?? now());
+
+    $activeTab = request('tab', 'article');
+
+    return view('messages.conversation_index', [
+        'articleConversations' => $processedArticleConversations,
+        'exchangeDonConversations' => $processedExchangeDonConversations,
+        'activeTab' => $activeTab,
+    ]);
+}
+public function latestDonationMessages(Donation $donation, Request $request)
+{
+    $lastId = $request->get('last_id', 0);
+    $currentUserId = Auth::id(); // Assurez-vous d'avoir l'utilisateur actuel
+
+     // Marquer comme lues tous les messages reçus avant de récupérer les nouveaux
+    Message::where('donation_id', $donation->id)
+        ->where('recipient_id', $currentUserId)
+        ->where('read', false)
+        ->update(['read' => true]);
+    // 1. Récupérer les NOUVEAUX messages (reçus ou envoyés)
+    $newMessages = Message::where('donation_id', $donation->id)
+        ->where('id', '>', $lastId)
+        ->with('sender')
+        ->oldest('id')
+        ->get();
+
+    // 2. Récupérer les messages ENVOYÉS qui viennent d'être lus (ceux qui étaient non lus)
+    // On suppose que votre table Messages a une colonne 'read'
+  $readMessageIds = Message::where('donation_id', $donation->id)
+        ->where('sender_id', $currentUserId)
+        ->where('read', true)
+        ->pluck('id')
+        ->toArray();
+
+    // 3 Mapping des nouveaux messages
+    $messages = $newMessages->map(function ($msg) {
+        $createdAt = $msg->created_at
+         ?$msg->created_at->toIso8601String()
+         : now()->toIso8601String();
+
+        return [
+            'id' => $msg->id,
+            'content' => $msg->content,
+            'created_at' => $createdAt, 
+            'sender_id' => $msg->sender_id, // IMPORTANT: utilisé par appendMessage
+            'read' => $msg->read,
+            'sender' => ['id' => $msg->sender_id, 'name' => $msg->sender->name],
+            'attachment_urls' => $msg->attachment_path ? json_decode($msg->attachment_path, true) : null,
+        ];
+    });
+
+    return response()->json([
+        'messages' => $messages,
+        'read_ids' => $readMessageIds, // 🥇 Renvoyer les IDs des messages LUS
+    ]);
+}
+
+    
 }

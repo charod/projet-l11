@@ -4,15 +4,14 @@
 <div class="container py-5">
     <div class="row justify-content-center">
         <div class="col-md-8">
-            <div class="card shadow-sm">
-                <div class="card-header bg-primary text-white">
-                    <h4 class="mb-0">Laisser un avis</h4>
+            <div class="card shadow-lg border-0 rounded-lg">
+                <div class="card-header bg-primary text-white text-center py-3">
+                    <h3 class="mb-0"><i class="bi bi-star-fill me-2"></i> Laisser un avis</h3>
                 </div>
-
-                <div class="card-body">
+                <div class="card-body p-4">
                     @if ($errors->any())
                         <div class="alert alert-danger">
-                            <ul class="mb-0">
+                            <ul>
                                 @foreach ($errors->all() as $error)
                                     <li>{{ $error }}</li>
                                 @endforeach
@@ -20,46 +19,68 @@
                         </div>
                     @endif
 
-                    <form method="POST" action="{{ route('avis.store') }}">
+                    @if (session('warning'))
+                        <div class="alert alert-warning">
+                            {{ session('warning') }}
+                        </div>
+                    @endif
+                    @if (session('error')) {{-- Ajouté pour afficher l'erreur du contrôleur AvisController --}}
+                        <div class="alert alert-danger">
+                            {{ session('error') }}
+                        </div>
+                    @endif
+
+                    <form action="{{ route('avis.store') }}" method="POST">
                         @csrf
 
-                        <!-- Champ caché pour article_id si on évalue un article -->
-                        @isset($article)
-                            <input type="hidden" name="article_id" value="{{ $article->id }}">
-                        @endisset
+                        {{-- Section pour l'entité évaluée --}}
+                        @if (isset($article) && $article)
+                            <div class="mb-3">
+                                <label class="form-label fw-bold">Article évalué :</label>
+                                <p class="mb-1"><a href="{{ route('articles.show', $article->id) }}" target="_blank">{{ $article->name }}</a></p>
+                                <input type="hidden" name="article_id" value="{{ $article->id }}">
+                                <input type="hidden" name="user_id" value="{{ $user->id }}"> {{-- Utiliser $user ici --}}
+                                <p class="mb-0 text-muted">Vendeur : {{ $user->name }}</p> {{-- Utiliser $user ici --}}
+                            </div>
+                        @elseif (isset($echange) && $echange)
+                            <div class="mb-3">
+                                <label class="form-label fw-bold">Échange évalué :</label>
+                                <p class="mb-1"><a href="{{ route('echanges.show', $echange->id) }}" target="_blank">{{ $echange->name }}</a></p>
+                                <input type="hidden" name="echange_id" value="{{ $echange->id }}">
+                                <input type="hidden" name="user_id" value="{{ $user->id }}"> {{-- Utiliser $user ici --}}
+                                <p class="mb-0 text-muted">Partie évaluée : {{ $user->name }}</p> {{-- Utiliser $user ici --}}
+                            </div>
+                        @elseif (isset($transaction) && $transaction)
+                            <div class="mb-3">
+                                <label class="form-label fw-bold">Transaction évaluée :</label>
+                                <p class="mb-1">Transaction #{{ $transaction->id }}</p>
+                                <input type="hidden" name="transaction_id" value="{{ $transaction->id }}">
+                                <input type="hidden" name="user_id" value="{{ $user->id }}"> {{-- Utiliser $user ici --}}
+                                <p class="mb-0 text-muted">Partie évaluée : {{ $user->name }}</p> {{-- Utiliser $user ici --}}
+                            </div>
+                        @endif
+                        
 
-                        <div class="mb-3">
-                            <label for="user_id" class="form-label">Utilisateur à évaluer *</label>
-                            <select class="form-select" id="user_id" name="user_id" required>
-                                <option value="">Sélectionnez un utilisateur</option>
-                                @foreach($users as $user)
-                                    <option value="{{ $user->id }}" {{ old('user_id', $article->user_id ?? '') == $user->id ? 'selected' : '' }}>
-                                        {{ $user->name }} ({{ $user->email }})
-                                    </option>
-                                @endforeach
-                            </select>
-                        </div>
 
-                      
-                        <div class="mb-3">
-                            <label class="form-label">Note *</label>
-                            <div class="rating">
-                                @for($i = 5; $i >= 1; $i--)
-                                    <input type="radio" id="star{{ $i }}" name="note" value="{{ $i }}" {{ old('note') == $i ? 'checked' : '' }} required>
-                                    <label for="star{{ $i }}" title="{{ $i }} étoile{{ $i > 1 ? 's' : '' }}">★</label>
+                        <div class="mb-4">
+                            <label for="note" class="form-label">Note :</label>
+                            <div class="d-flex align-items-center">
+                                @for ($i = 1; $i <= 5; $i++)
+                                    <div class="form-check form-check-inline">
+                                        <input class="form-check-input" type="radio" name="note" id="note{{ $i }}" value="{{ $i }}" required>
+                                        <label class="form-check-label" for="note{{ $i }}">{{ $i }} <i class="bi bi-star-fill text-warning"></i></label>
+                                    </div>
                                 @endfor
                             </div>
                         </div>
 
-                        <div class="mb-3">
-                            <label for="commentaire" class="form-label">Commentaire (optionnel)</label>
-                            <textarea class="form-control" id="commentaire" name="commentaire" rows="4" maxlength="1000">{{ old('commentaire') }}</textarea>
-                            <div class="form-text">Maximum 1000 caractères</div>
+                        <div class="mb-4">
+                            <label for="comment" class="form-label">Commentaire (facultatif) :</label>
+                            <textarea name="comment" id="comment" rows="4" class="form-control" placeholder="Décrivez votre expérience..."></textarea>
                         </div>
 
-                        <div class="d-grid gap-2 d-md-flex justify-content-md-end">
-                            <a href="{{ url()->previous() }}" class="btn btn-outline-secondary me-md-2">Annuler</a>
-                            <button type="submit" class="btn btn-primary">Envoyer l'avis</button>
+                        <div class="d-grid gap-2">
+                            <button type="submit" class="btn btn-primary btn-lg"><i class="bi bi-send-fill me-2"></i> Soumettre l'avis</button>
                         </div>
                     </form>
                 </div>
@@ -67,7 +88,7 @@
         </div>
     </div>
 </div>
-
+@endsection
 <style>
     .rating {
         display: flex;
@@ -88,4 +109,3 @@
         color: #ffc107;
     }
 </style>
-@endsection

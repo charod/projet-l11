@@ -103,4 +103,8 @@ public function orderItems()
 {
     return $this->hasMany(\App\Models\OrderItem::class);
 }
+public function ShippingLabel()
+{
+    return $this->hasOne(\App\Models\ShippingLabel::class, 'order_id');
+}
 }

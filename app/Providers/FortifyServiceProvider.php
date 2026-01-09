@@ -16,17 +16,11 @@ use Laravel\Fortify\Fortify;
 
 class FortifyServiceProvider extends ServiceProvider
 {
-    /**
-     * Register any application services.
-     */
     public function register(): void
     {
         //
     }
 
-    /**
-     * Bootstrap any application services.
-     */
     public function boot(): void
     {
         Fortify::createUsersUsing(CreateNewUser::class);
@@ -35,14 +29,27 @@ class FortifyServiceProvider extends ServiceProvider
         Fortify::resetUserPasswordsUsing(ResetUserPassword::class);
         Fortify::redirectUserForTwoFactorAuthenticationUsing(RedirectIfTwoFactorAuthenticatable::class);
 
+        // Rate limiting
         RateLimiter::for('login', function (Request $request) {
-            $throttleKey = Str::transliterate(Str::lower($request->input(Fortify::username())).'|'.$request->ip());
-
+            $throttleKey = Str::transliterate(Str::lower($request->input(Fortify::username())) . '|' . $request->ip());
             return Limit::perMinute(5)->by($throttleKey);
         });
 
         RateLimiter::for('two-factor', function (Request $request) {
             return Limit::perMinute(5)->by($request->session()->get('login.id'));
         });
+
+        // === CORRECTION PRINCIPALE : UNE SEULE DÉFINITION DE LA VUE ===
+        Fortify::resetPasswordView(function ($request) {
+            return view('auth.reset-password', [
+                'request' => $request,
+                'token'   => $request->route('token'),
+                'email'   => $request->query('email'),
+            ]);
+        });
+       Fortify::requestPasswordResetLinkView(function () {
+        return view('auth.forgot-password');
+    });
+        // Tu peux aussi personnaliser la redirection dans la notification ou le contrôleur
     }
 }

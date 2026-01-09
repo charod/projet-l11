@@ -1,51 +1,44 @@
-<div class="col">
-    <div class="card h-100 shadow-sm">
-        @if($article->photos->isNotEmpty())
-        <div class="position-relative">
-            <img src="{{ $article->photos->first()->url }}" class="card-img-top object-fit-cover" style="height: 200px;" alt="{{ $article->name }}">
-            
-            <!-- Bouton favori -->
-            <div class="position-absolute top-0 end-0 p-2">
-                <form action="{{ route('articles.favorite', $article) }}" method="POST">
-                    @csrf
-                    @method('DELETE')
-                    <button type="submit" class="btn btn-sm btn-light rounded-circle p-1 btn-favorite">
-                        <i class="bi bi-heart-fill fs-5"></i>
-                    </button>
-                </form>
-            </div>
-            
-            @if($article->photos->count() > 1)
-                <span class="position-absolute bottom-0 end-0 bg-white px-2 py-1 m-1 rounded-circle border">
-                    {{ $article->photos->count() }} <i class="bi bi-images"></i>
-                </span>
-            @endif
-        </div>
-        @else
-        <div class="bg-light d-flex align-items-center justify-content-center" style="height: 200px;">
-            <span class="text-muted">Aucune photo</span>
-        </div>
+<div class="card h-100 shadow-sm clickable-card" data-href="{{ route('articles.show', $article->id) }}">
+    <div class="position-relative">
+        {{-- Image principale --}}
+        <img src="{{ $article->main_photo }}" class="card-img-top object-fit-cover" alt="{{ $article->name }}">
+
+        {{-- Badge Urgent ou Premium --}}
+        @if($article->is_urgent)
+            <span class="badge rounded-pill bg-danger text-light position-absolute top-0 start-0 m-2">🚨 Urgent</span>
+        @elseif($article->is_premium)
+            <span class="badge rounded-pill bg-warning text-dark position-absolute top-0 start-0 m-2">⭐ Premium</span>
         @endif
 
-        <div class="card-body">
-            <h5 class="card-title">{{ $article->name }}</h5>
-            <p class="card-text text-muted small">{{ Str::limit($article->description, 60) }}</p>
-          
-            <div class="d-flex justify-content-between align-items-center mt-3">
-                <strong class="text-primary">{{ number_format($article->price, 2) }} €</strong>
-                <small class="text-muted">
-                    @if($article->city)
-                        <i class="bi bi-geo-alt"></i> {{ $article->city->name }}
+        {{-- Bouton favoris --}}
+        <div class="position-absolute top-0 end-0 p-2" onclick="event.stopPropagation()">
+            @auth
+                <form id="favorite-form-{{ $article->id }}" action="{{ route('articles.favorite', $article) }}" method="POST" class="d-inline">
+                    @csrf
+                    @if(auth()->user()->favoriteArticles->contains($article))
+                        @method('DELETE')
+                        <button type="submit" class="btn btn-sm btn-light rounded-circle p-1 shadow-sm btn-favorite">
+                            <i class="bi bi-heart-fill text-danger fs-5"></i>
+                        </button>
+                    @else
+                        <button type="submit" class="btn btn-sm btn-light rounded-circle p-1 shadow-sm btn-favorite">
+                            <i class="bi bi-heart text-muted fs-5"></i>
+                        </button>
                     @endif
-                </small>
-            </div>
+                </form>
+            @endauth
         </div>
+    </div>
 
-        <div class="card-footer bg-white border-top-0">
-            <a href="{{ route('articles.show', $article->id) }}" class="btn btn-sm btn-outline-primary w-100">
-                Voir l'article
-            </a>
-        </div>
+    <div class="card-body d-flex flex-column">
+        <h5 class="card-title text-truncate">{{ $article->name }}</h5>
+        <p class="card-text text-muted mb-2">{{ Str::limit($article->description, 50) }}</p>
         
+        <div class="d-flex justify-content-between align-items-center mt-auto">
+            <strong class="text-primary">{{ number_format($article->price, 2) }} €</strong>
+            <small class="text-muted">
+                <i class="bi bi-geo-alt"></i> {{ $article->city->name ?? 'Ville inconnue' }}
+            </small>
+        </div>
     </div>
 </div>
