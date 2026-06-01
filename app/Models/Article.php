@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\ArticleStatus;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
@@ -40,7 +41,7 @@ class Article extends Model
         'featured_until' => 'datetime',
         'is_urgent' => 'boolean',
         'urgent_until' => 'datetime',
-        'price' => 'float', // 👈 Assurez-vous que le prix est casté en nombre
+       'price' => 'decimal:2', // 👈 Assurez-vous que le prix est casté en nombre
 
     ];
 
@@ -92,8 +93,6 @@ class Article extends Model
     {
         return $this->hasMany(Photo::class, 'article_id');
     }
-
-    // ... (Le reste de vos relations et accesseurs) ...
 
     public function getShippingAttribute()
     {
@@ -154,31 +153,30 @@ public function getFirstImageAttribute()
     }
 
    
-    public function scopeWithinRadius($query, $lat, $lng, $radius)
-    {
-        if (!$lat || !$lng) return $query;
-    
-        $haversine = "(6371 * acos(
-        cos(radians(?)) 
-        * cos(radians(CAST(SUBSTRING_INDEX(cities.gps_coordinates, ',', 1) AS DECIMAL(10,7))))
-        * cos(radians(CAST(SUBSTRING_INDEX(cities.gps_coordinates, ',', -1) AS DECIMAL(10,7))) - radians(?))
-        + sin(radians(?)) 
-        * sin(radians(CAST(SUBSTRING_INDEX(cities.gps_coordinates, ',', 1) AS DECIMAL(10,7))))
+public function scopeNearby($query, $lat, $lng, $radius)
+{
+    if (!$lat || !$lng) return $query;
+
+    // Expression pour extraire lat et lng de la colonne gps_coordinates (ex: "48.8566,2.3522")
+    $latExpr = "CAST(SUBSTRING_INDEX(cities.gps_coordinates, ',', 1) AS DECIMAL(10,7))";
+    $lngExpr = "CAST(SUBSTRING_INDEX(cities.gps_coordinates, ',', -1) AS DECIMAL(10,7))";
+
+    $haversine = "(6371 * acos(
+        cos(radians(?))
+      * cos(radians($latExpr))
+      * cos(radians($lngExpr) - radians(?))
+      + sin(radians(?))
+      * sin(radians($latExpr))
     ))";
-    
-        return $query
-            ->select('articles.*')
-            ->selectRaw("$haversine AS distance", [$lat, $lng, $lat])
-            ->join('cities', 'articles.city_id', '=', 'cities.id')
-            ->havingRaw("distance <= ?", [$radius])
-            ->orderBy('distance', 'asc');
-    }
 
-    public function scopeNearby($query, $lat, $lng, $radius)
-    {
-        return $this->scopeWithinRadius($query, $lat, $lng, $radius);
-    }
-
+    return $query
+        ->join('cities', 'articles.city_id', '=', 'cities.id')
+        // On spécifie articles.* pour éviter que l'ID de la ville n'écrase l'ID de l'article
+        ->select('articles.*') 
+        ->selectRaw("$haversine AS distance", [$lat, $lng, $lat])
+        ->having("distance", "<=", $radius)
+        ->orderBy('distance', 'asc');
+}
     public function favorites()
     {
         return $this->hasMany(Favorite::class);
@@ -223,5 +221,11 @@ public function getFirstImageAttribute()
     public function vehicleDetail()
 {
     return $this->hasOne(VehicleDetail::class);
+}
+public function scopeAvailable($query)
+{
+    return $query
+    ->where('is_sold', false)
+    ->where('status', ArticleStatus::AVAILABLE);
 }
 }

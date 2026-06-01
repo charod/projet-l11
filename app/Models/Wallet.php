@@ -71,4 +71,9 @@ class Wallet extends Model
         // Ou si vous avez une colonne `wallet_id` dans `wallet_transactions`
         return $this->hasMany(WalletTransaction::class, 'wallet_id'); 
     }
+    public function walletTransactions()
+    {
+        // Renvoie toutes les transactions associées à ce portefeuille via l'utilisateur
+        return $this->hasMany(WalletTransaction::class, 'user_id'); 
+    }
 }

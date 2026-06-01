@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\ArticleStatus;
 use App\Enums\EuroStandard;
+use App\Models\Advertisement;
 use App\Models\Make;
 use App\Models\VehicleDetail;
 use App\Notifications\ShippingLabelGenerated;
@@ -17,8 +18,10 @@ use Illuminate\Http\Request;
 use App\Models\City;
 use App\Models\Category;
 use App\Models\Article;
+use App\Models\BlockedAttempt;
 use App\Models\CategoryVisit;
 use App\Models\Conversation;
+use App\Models\ForbiddenKeyword;
 use App\Models\Offer;
 use App\Models\Order;
 use App\Models\Photo;
@@ -57,7 +60,7 @@ protected MondialRelayService $mondialRelayService;
     {
         $this->mondialRelayService = $mondialRelayService;
         $this->httpClient = new Client(); 
-      // Supprimez `$this->api = $mondialRelayClient;`
+     
         $this->middleware('auth')->except(['index', 'show', 'search', 'nearby']);
     }
     public function create()
@@ -83,16 +86,13 @@ protected MondialRelayService $mondialRelayService;
     }
 public function store(Request $request, PerspectiveService $perspective, ScamDetector $scamDetector)
 {
-   $autoCategoryId = 11; // Exemple : Remplacez 11 par l'ID réel.
+    $autoCategoryId = 11; // Exemple : Remplacez 11 par l'ID réel.
     $isVehicle = $request->input('category_id') == $autoCategoryId;
 
-    // --- 1. Validation des données ---
-    
-    // Règles de base
     $rules = [
         'name' => 'required|string|max:255',
         'description' => 'required|string',
-        'price' => 'required|numeric',
+        'price' => 'required|numeric|min:0',
         'city_id' => 'required|exists:cities,id',
         'telephone' => 'nullable|string|max:15|regex:/^[0-9\+\-\s]+$/',
         'category_id' => 'required|exists:categories,id',
@@ -129,6 +129,55 @@ if ($isVehicle) {
 }
 
 $validatedData = $request->validate($rules);
+$validatedData['price'] = round((float)$validatedData['price'], 2);
+// --- Détection des phrases interdites (Animaux, etc.) ---
+$rawText = $validatedData['name'] . ' ' . $validatedData['description'];
+$fullText = $this->cleanText($rawText); // On nettoie tout ici !
+
+$forbiddenKeywords = ForbiddenKeyword::all();
+
+  foreach ($forbiddenKeywords as $keywordModel) {
+    // On nettoie aussi la phrase de référence pour être sûr de comparer des pommes avec des pommes
+    $phrase = $this->cleanText($keywordModel->phrase);
+    
+    $escaped = preg_quote($phrase, '/');
+    $flexiblePattern = preg_replace('/([a-z0-9])/i', '$1[\\s\\-_\\.\\*\\d]*', $escaped);
+    
+    // Leet speak (déjà inclus dans ta version précédente)
+    $flexiblePattern = str_ireplace(
+        ['a', 'e', 'i', 'o', 'l'], 
+        ['[a4@]', '[e3]', '[i1y]', '[o0]', '[l1i]'], 
+        $flexiblePattern
+    );
+
+    $pattern = '/' . $flexiblePattern . '/i';
+
+    if (preg_match($pattern, $fullText)) {
+        
+        // A. Incrémenter le compteur statistique
+        $keywordModel->increment('hit_count');
+
+        // B. Enregistrer le log détaillé en BDD
+       BlockedAttempt::create([
+            'user_id' => Auth::id(),
+            'detected_phrase' => $phrase,
+            'attempted_title' => $validatedData['name'],
+            'attempted_description' => $validatedData['description'],
+        ]);
+
+        // C. Log système technique
+        Log::warning("Annonce bloquée pour phrase interdite (Variante détectée)", [
+            'user' => Auth::id(),
+            'phrase_originale' => $phrase,
+            'texte_detecte' => $fullText
+        ]);
+
+        return redirect()
+            ->back()
+            ->withInput()
+            ->with('error', "L'expression '" . $phrase . "' est interdite. La vente d'animaux n'est pas autorisée.");
+    }
+    }
 
     // --- 2. Détection de contenu indésirable et d'arnaques (inchangé) ---
 
@@ -143,7 +192,7 @@ $validatedData = $request->validate($rules);
         return back()->with('error', $e->getMessage())->withInput();
     }
 
-    $scores = $perspective->analyzeText($validatedData['description']);
+   $scores = $perspective->analyzeText($fullText);
     $attributesToCheck = ['TOXICITY', 'INSULT', 'SEXUALLY_EXPLICIT', 'THREAT'];
     $dangerous = false;
     $messages = [];
@@ -254,119 +303,128 @@ $validatedData = $request->validate($rules);
 
     return redirect()->route('articles.index')->with('success', 'Article créé avec succès !');
 }
-    
-   public function index(Request $request)
+    private function cleanText($text) {
+    // 1. Convertit en minuscules
+    $text = mb_strtolower($text, 'UTF-8');
+
+    // 2. Remplace les caractères accentués par leur version simple
+    $search  = ['à','á','â','ã','ä','å','ç','è','é','ê','ë','ì','í','î','ï','ð','ò','ó','ô','õ','ö','ù','ú','û','ü','ý','ÿ'];
+    $replace = ['a','a','a','a','a','a','c','e','e','e','e','i','i','i','i','o','o','o','o','o','o','u','u','u','u','y','y'];
+    $text = str_replace($search, $replace, $text);
+
+    return $text;
+}
+public function index(Request $request)
 {
-  $categories = Category::with('articles')->get()->sortBy('name');
+    // 1. Détecter si on est en mode recherche
+    $isSearch = $request->anyFilled(['query', 'category_id', 'city_id', 'price_min', 'price_max', 'lat']);
 
-  $latestArticles = Article::latest()->take(9)->get();
-        // -------------------------------------------------------------
-        // PARTIE 1 : Récupérer les articles Premium et Urgents séparément
-        // -------------------------------------------------------------
-         $premiumArticles = Article::with(['city', 'category', 'photos'])
-            ->where('is_featured', true)
-            ->where('featured_until', '>', Carbon::now())
-            ->get();
+    // --- CORRECTION ICI : On récupère les catégories AVEC le compte des articles ---
+    $categories = Category::withCount(['articles' => function($q) {
+        $q->where('status', 'available'); // Optionnel : ne compter que ce qui est à vendre
+    }])->get()->sortBy('name');
 
-        $urgentArticles = Article::with(['city', 'category', 'photos'])
-            ->where('is_urgent', true)
-            ->where('is_featured', false)
-            ->where('urgent_until', '>', Carbon::now())
-            ->get();
+    // 2. Préparer les articles Premium et Urgents
+    $premiumArticles = Article::with(['city', 'category', 'photos'])
+        ->where('is_featured', true)
+        ->where('featured_until', '>', now())
+        ->where('status', 'available')
+        ->get();
 
-        // Créer un tableau des IDs des articles déjà affichés (Premium et Urgents)
-        $excludedIds = $premiumArticles->pluck('id')->merge($urgentArticles->pluck('id'));
-// -------------------------------------------------------------
-        // PARTIE 2 : Construire la requête pour les articles standards avec vos filtres
-        // -------------------------------------------------------------
+    $urgentArticles = Article::with(['city', 'category', 'photos'])
+        ->where('is_urgent', true)
+        ->where('featured_until', '<=', now())
+        ->where('urgent_until', '>', now())
+        ->where('status', 'available')
+        ->get();
 
-    $query = Article::query()
-        ->with(['city', 'category', 'photos']);
+    // 3. Articles récemment visités
+    $recentlyViewed = collect();
+    if (!$isSearch && session()->has('viewed_articles')) {
+        $viewedIds = array_reverse(array_unique(session()->get('viewed_articles')));   
+        $limitedIds = array_slice($viewedIds, 0, 12);
+        $recentlyViewed = Article::with(['city', 'category', 'photos'])
+            ->whereIn('id', $limitedIds)
+            ->where('status', 'available')
+            ->get()
+                ->sortBy(fn($article) => array_search($article->id, $limitedIds));
+    }
 
-    // Filtre par mot-clé
-    if ($request->filled('query') && !empty(trim($request->input('query')))) {
+    // 4. Publicité
+    $adsQuery = Advertisement::active();
+    if (app()->environment('production')) {
+        $adsQuery->whereHas('user.subscriptions', function($sub) {
+            $sub->whereIn('stripe_status', ['active', 'trailing']);
+        });
+    }
+    $ads = $adsQuery->get();
+
+    // 5. Requête principale
+    $query = Article::query()->with(['city', 'category', 'photos']);
+    
+    // Filtres
+    if ($request->filled('query')) {
         $searchTerm = trim($request->input('query'));
         $query->where(function ($q) use ($searchTerm) {
-            $q->where('name', 'like', '%' . $searchTerm . '%')
-              ->orWhere('description', 'like', '%' . $searchTerm . '%')
-              ->orWhereHas('category', function ($q) use ($searchTerm) {
-                  $q->where('name', 'like', '%' . $searchTerm . '%');
-              })
-              ->orWhereHas('city', function ($q) use ($searchTerm) {
-                  $q->where('name', 'like', '%' . $searchTerm . '%');
-              });
+            $q->where('name', 'like', "%$searchTerm%")
+              ->orWhere('description', 'like', "%$searchTerm%")
+              ->orWhereHas('category', fn($sq) => $sq->where('name', 'like', "%$searchTerm%"));
         });
     }
 
-    // Filtre par catégorie
-    if ($request->filled('category_id')) {
-        $query->where('category_id', $request->input('category_id'));
-    }
+    if ($request->filled('category_id')) $query->where('category_id', $request->input('category_id'));
+    if ($request->filled('city_id')) $query->where('city_id', $request->input('city_id'));
+    if ($request->filled('price_min')) $query->where('price', '>=', $request->input('price_min'));
+    if ($request->filled('price_max')) $query->where('price', '<=', $request->input('price_max'));
 
-    // Filtre par ville
-    if ($request->filled('city_id')) {
-        $query->where('city_id', $request->input('city_id'));
-    }
+    $statusOrder = "'available', 'reserved', 'pending', 'pending_payment', 'shipped', 'sold', 'delivered', 'given', 'canceled'";
 
-    // Filtre par prix
-    if ($request->filled('price_min')) {
-        $query->where('price', '>=', $request->input('price_min'));
-    }
-    if ($request->filled('price_max')) {
-        $query->where('price', '<=', $request->input('price_max'));
-    }
-
-    // Filtre par note (via la table avis)
-    if ($request->filled('min_rating')) {
-        $minRating = (int) $request->input('min_rating');
-        $query->whereHas('avis', function ($q) use ($minRating) {
-            $q->where('note', '>=', $minRating);
-        });
-    }
-
-    // Filtre par localisation (optionnel)
-    if ($request->filled('lat') && $request->filled('lng') && $request->filled('radius')) {
-        $lat = $request->input('lat');
-        $lng = $request->input('lng');
-        $radius = $request->input('radius', 10);
-        $query->withinRadius($lat, $lng, $radius);
-    }
-
-    // Tri
-    if ($request->filled('sort_by')) {
-        switch ($request->input('sort_by')) {
-            case 'price_asc':
-                $query->orderBy('price', 'asc');
-                break;
-            case 'price_desc':
-                $query->orderBy('price', 'desc');
-                break;
-            case 'rating_desc':
-                $query->withAvg('avis', 'note')->orderByDesc('avis_avg_note');
-                break;
-            case 'date_desc':
-                $query->orderBy('created_at', 'desc');
-                break;
-            default:
-                $query->orderBy('created_at', 'desc');
-                break;
-        }
+    if ($isSearch) {
+        $articles = $query
+            ->orderByRaw("FIELD(status, $statusOrder) ASC")
+            ->latest()
+            ->paginate(20)
+            ->withQueryString();
+        $categoriesWithArticles = collect(); 
     } else {
-        $query->orderBy('created_at', 'desc');
+        $articles = collect();
+    
+        $categoriesWithArticles = Category::withCount(['articles' => function($q) {
+                $q->where('status', 'available');
+            }])
+            ->with(['articles' => function($q) use ($statusOrder) {
+                $q->with(['city', 'photos'])
+                  ->orderByRaw("FIELD(status, $statusOrder) ASC")
+                  ->latest()
+                  ->take(12);
+            }])
+            ->whereHas('articles', fn($q) => $q->where('status', 'available'))
+            ->get()
+            ->sortBy('name');
     }
 
-    Log::info('SQL:', [$query->toSql(), $query->getBindings()]);
-// -------------------------------------------------------------
-        // PARTIE 3 : Exécution de la requête et passage des données à la vue
-        // -------------------------------------------------------------
 
-    // Pagination avec conservation des filtres dans l'URL
-$articles = $query->orderByRaw("CASE WHEN status = ? THEN 0 ELSE 1 END", [ArticleStatus::AVAILABLE->value])
-                  ->paginate(10)
-                  ->appends($request->query());
+    return view('articles.index', compact(
+        'premiumArticles', 'urgentArticles', 'articles', 
+        'categories', 'categoriesWithArticles', 'isSearch', 'recentlyViewed', 'ads'
+    ));
+}
+public function explorerArticlesByCategory(Request $request, $categoryName)
+{
+    $category = Category::where('name', $categoryName)->firstOrFail();
+    
+    $articles = Article::with(['city', 'photos', 'user'])
+        ->where('category_id', $category->id)
+        ->where('status', 'available')
+        ->latest()
+        ->paginate(12); // On charge par paquets de 12
 
-// Mettez à jour cette ligne pour inclure toutes les variables
-return view('articles.index', compact('premiumArticles', 'urgentArticles', 'articles', 'categories', 'latestArticles'));
+    // Si c'est une requête AJAX (Scroll), on renvoie juste les cartes
+    if ($request->ajax()) {
+        return view('articles.partials.load_more', compact('articles'))->render();
+    }
+
+    return view('articles.category_only', compact('articles', 'category'));
 }
 public function show($id)
 {
@@ -376,7 +434,16 @@ public function show($id)
     if (!$article) {
         return redirect()->route('articles.index')->with('error', 'Article introuvable ou supprimé.');
     }
-
+// Ajout de gestion de l'historique de consultation
+$viewed = session()->get('viewed_articles', []);
+if (!in_array($article->id, $viewed)) {
+    if (count($viewed) >= 20) {
+        array_shift($viewed); // Supprimer le plus ancien si on dépasse 20
+    }
+    $viewed[] = $article->id;
+    session()->put('viewed_articles', $viewed);
+    session()->save();
+}
     $existingConversation = null;
     if (Auth::check() && Auth::id() !== $article->user_id) {
         $existingConversation = Conversation::where('article_id', $article->id)
@@ -735,59 +802,46 @@ public function search(Request $request)
 
 public function nearby(Request $request)
 {
+    if (!$request->filled('lat') || !$request->filled('lng')) {
+        return redirect()->route('articles.index')->with('warning', 'Veuillez activer la géolocalisation.');
+    }
+
     $query = Article::query()
         ->with(['city', 'category', 'photos'])
-        ->withinRadius(
+        ->nearby(
             $request->input('lat'),
             $request->input('lng'),
             $request->input('radius', 10)
         );
 
     if ($request->filled('category_id')) {
-        $query->where('category_id', $request->input('category_id'));
+        // Déjà corrigé : spécifie la table
+        $query->where('articles.category_id', $request->input('category_id'));
     }
 
     if ($request->filled('query')) {
         $searchTerm = $request->input('query');
         $query->where(function($q) use ($searchTerm) {
-            $q->where('name', 'like', '%'.$searchTerm.'%')
-              ->orWhere('description', 'like', '%'.$searchTerm.'%');
+            // CORRECTION : Ajout de "articles." devant les colonnes
+            $q->where('articles.name', 'like', '%'.$searchTerm.'%')
+              ->orWhere('articles.description', 'like', '%'.$searchTerm.'%');
         });
     }
 
-    $articles = $query->paginate(10)->appends($request->query());
+    // On utilise appends pour garder les paramètres dans la pagination
+$articles = $query->paginate(10)->appends($request->query());
 
     return view('articles.nearby', [
         'articles' => $articles,
-        'radius' => $request->input('radius', 10),
         'categories' => Category::all(),
+        'currentCategory' => Category::find($request->category_id),
+        'radius' => $request->input('radius', 10),
         'lat' => $request->lat,
-        'lng' => $request->lng
+        'lng' => $request->lng,
+        'query_term' => $request->query('query') // On passe le terme de recherche
     ]);
 }
-public function scopeNearby($query, $lat, $lng, $radius)
-{
-    if (!$lat || !$lng) return $query;
 
-    // Expressions SQL pour extraire lat/lng de gps_coordinates
-    $latExpr = "CAST(SUBSTRING_INDEX(cities.gps_coordinates, ',', 1) AS DECIMAL(10,7))";
-    $lngExpr = "CAST(SUBSTRING_INDEX(cities.gps_coordinates, ',', -1) AS DECIMAL(10,7))";
-
-    $haversine = "(6371 * acos(
-        cos(radians(?))
-      * cos(radians($latExpr))
-      * cos(radians($lngExpr) - radians(?))
-      + sin(radians(?))
-      * sin(radians($latExpr))
-    )";
-
-    return $query
-        ->join('cities', 'articles.city_id', '=', 'cities.id')
-        ->select('articles.*')
-        ->selectRaw("$haversine AS distance", [$lat, $lng, $lat])
-        ->havingRaw("distance <= ?", [$radius])
-        ->orderBy('distance', 'asc');
-}
 
 
 public function favorite(Article $article)
@@ -1160,7 +1214,7 @@ public function confirmDelivery(Article $article, Request $request)
     }
        $seller = $article->user;
        $wallet = $seller->wallet ?? $seller->wallet()->create(['balance' => 0]);
-     $wallet->deposit($transaction->amount, "Paiement de la vente de l'article #{$article->id}");
+     $wallet->deposit($transaction->article_price, "Paiement de la vente de l'article #{$article->id}");
          // Mettre à jour le statut de l'article
     $article->update([
         'status' => 'delivered']);

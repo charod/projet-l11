@@ -72,63 +72,106 @@ private function calculateNetCommission(float $serviceFee, float $amount): float
 
 public function showPaymentForm(Request $request)
 {
-    $article = null;
-    $offer = null;
-    $amount = 0.0;
+    $validated = $request->validate([
+        'offer_id' => 'nullable|integer|exists:offers,id',
+        'article_id' => 'nullable|integer|exists:articles,id',
+    ]);
 
-    Log::debug('Paramètres de la requête de paiement reçue:', $request->all());
-
- // 1. PRIORITÉ À L'OFFRE ACCEPTÉE
-if ($request->has('offer_id')) {
-    $offer = Offer::with('order', 'article')->findOrFail($request->input('offer_id'));
-    $article = $offer->article;
-
-    // L'offre appartient-elle à l'utilisateur et est-elle acceptée ?
-    $isOwner = $offer->user_id === Auth::id();
-    $isAccepted = (bool) $offer->is_accepted;
-    $isNotExpired = $offer->expires_at->isFuture(); // Assurez-vous du cast datetime
-    $isNotSold = $article->status !== ArticleStatus::SOLD;
-    $hasNoOrder = !$offer->order;
-
-    // Un utilisateur peut payer si :
-    // - L'offre est à lui, acceptée, non expirée, non vendue
-    // - ET (il est encore dans sa zone de priorité OU l'article est revenu en vente libre)
-    $isValid = $isOwner && $isAccepted && $isNotExpired && $isNotSold && $hasNoOrder;
-
-    if (!$isValid) {
-        Log::warning('Paiement refusé pour l\'offre ' . $offer->id, [
-            'owner' => $isOwner,
-            'accepted' => $isAccepted,
-            'not_expired' => $isNotExpired,
-            'not_sold' => $isNotSold,
-            'no_order' => $hasNoOrder
-        ]);
-        abort(403, 'Cette offre n\'est plus disponible ou l\'article a été vendu.');
-    }
-    
-    $amount = (float) $offer->amount;
-} 
-elseif ($request->has('article_id')) {
-        $article = Article::findOrFail($request->input('article_id'));
-
-        if ($article->status === ArticleStatus::SOLD->value) abort(404);
-        if (Auth::id() === $article->user_id) abort(403);
-
-        $amount = (float) $article->price;
-        Log::info('Mode Achat Direct détecté. Prix de base: ' . $amount . ' €');
-
-    } else {
+    // Un seul des deux doit être fourni
+    if (empty($validated['offer_id']) && empty($validated['article_id'])) {
         return redirect()->back()->with('error', 'Paramètres manquants.');
     }
 
-    // 3. Calcul des frais
+    if (!empty($validated['offer_id']) && !empty($validated['article_id'])) {
+        return redirect()->back()->with('error', 'Requête invalide.');
+    }
+
+    $article = null;
+    $offer = null;
+    $amount = 0.0;
+    $userId = Auth::id();
+
+    Log::debug('Paramètres de la requête de paiement reçue.', [
+        'offer_id' => $validated['offer_id'] ?? null,
+        'article_id' => $validated['article_id'] ?? null,
+        'user_id' => $userId,
+    ]);
+
+    // 1. Paiement depuis une offre acceptée
+    if (!empty($validated['offer_id'])) {
+        $offer = Offer::with(['order', 'article'])->findOrFail($validated['offer_id']);
+        $article = $offer->article;
+
+        if (!$article) {
+            abort(404, 'Article introuvable.');
+        }
+
+        $isOwner = (int) $offer->user_id === (int) $userId;
+        $isAccepted = (bool) $offer->is_accepted === true;
+        $isNotExpired = $offer->expires_at && $offer->expires_at->isFuture();
+        $isNotSold = $article->status !== ArticleStatus::SOLD && $article->status !== ArticleStatus::SOLD->value;
+        $hasNoOrder = !$offer->order;
+        $articleMatchesOffer = (int) $offer->article_id === (int) $article->id;
+
+        $isValid = $isOwner
+            && $isAccepted
+            && $isNotExpired
+            && $isNotSold
+            && $hasNoOrder
+            && $articleMatchesOffer;
+
+        if (!$isValid) {
+            Log::warning("Paiement refusé pour l'offre {$offer->id}", [
+                'owner' => $isOwner,
+                'accepted' => $isAccepted,
+                'not_expired' => $isNotExpired,
+                'not_sold' => $isNotSold,
+                'no_order' => $hasNoOrder,
+                'article_matches_offer' => $articleMatchesOffer,
+                'user_id' => $userId,
+            ]);
+
+            abort(403, 'Cette offre n’est plus disponible ou l’article a été vendu.');
+        }
+
+        $amount = (float) $offer->amount;
+    }
+
+    // 2. Achat direct
+    elseif (!empty($validated['article_id'])) {
+        $article = Article::findOrFail($validated['article_id']);
+
+        $isSold = $article->status === ArticleStatus::SOLD || $article->status === ArticleStatus::SOLD->value;
+        $isOwner = (int) $article->user_id === (int) $userId;
+
+        if ($isSold) {
+            abort(404, 'Cet article n’est plus disponible.');
+        }
+
+        if ($isOwner) {
+            abort(403, 'Vous ne pouvez pas acheter votre propre article.');
+        }
+
+        $amount = (float) $article->price;
+
+        Log::info('Mode Achat Direct détecté.', [
+            'article_id' => $article->id,
+            'base_amount' => $amount,
+            'user_id' => $userId,
+        ]);
+    }
+
+    // 3. Calcul des frais côté serveur
     $serviceFee = $this->calculateServiceFeeByTier($amount);
     $initialPaymentButtonAmount = $amount + $serviceFee;
 
-    Log::info('Montant final pour paiement:', [
+    Log::info('Montant final pour paiement.', [
+        'article_id' => $article?->id,
+        'offer_id' => $offer?->id,
         'base_amount' => $amount,
         'service_fee' => $serviceFee,
         'total' => $initialPaymentButtonAmount,
+        'user_id' => $userId,
     ]);
 
     return view('payment.form', compact(
@@ -147,12 +190,8 @@ elseif ($request->has('article_id')) {
 public function calculateShippingCost(Request $request)
 {
     $validated = $request->validate([
-        'article_id' => 'required|exists:articles,id',
-        'offer_id' => 'nullable|exists:offers,id',
-    
-        'base_amount_override' => 'nullable|numeric|min:0', 
-        'service_fee_override' => 'nullable|numeric|min:0', 
-        
+        'article_id' => 'required|integer|exists:articles,id',
+        'offer_id' => 'nullable|integer|exists:offers,id',
         'shipping_address' => 'required|string|max:255',
         'shipping_postal_code' => 'required|string|max:20',
         'shipping_city' => 'required|string|max:100',
@@ -162,99 +201,159 @@ public function calculateShippingCost(Request $request)
         'relay_point_id' => 'nullable|string',
     ]);
 
-    if (in_array($validated['delivery_mode'], ['24R', '24X']) && empty($validated['relay_point_id'])) {
-        return response()->json(['success' => false, 'error' => 'Point relais requis.'], 400);
+    if (in_array($validated['delivery_mode'], ['24R', '24X'], true) && empty($validated['relay_point_id'])) {
+        return response()->json([
+            'success' => false,
+            'error' => 'Point relais requis.'
+        ], 400);
     }
-    if (!in_array($validated['delivery_mode'], ['24R', '24X'])) {
+
+    if (!in_array($validated['delivery_mode'], ['24R', '24X'], true)) {
         $validated['relay_point_id'] = null;
     }
 
     try {
-        $article = Article::findOrFail($validated['article_id']);
-        
-        // 1. DÉTERMINATION DU BASE PRICE ET SERVICE FEE
-        // Si l'Override est fourni, on l'utilise directement (prix de l'offre validée)
-        if (!empty($validated['base_amount_override'])) {
-            $basePrice = (float) $validated['base_amount_override'];
-            // Récupérer le service fee si fourni, sinon le recalculer sur cette base (sécurité)
-            $serviceFee = (float) ($validated['service_fee_override'] ?? $this->calculateServiceFeeByTier($basePrice));
-            Log::info('BasePrice et ServiceFee déterminés par l\'Override du Formulaire de Paiement.', ['base_price' => $basePrice, 'service_fee' => $serviceFee]);
-        } else {
-            // Sinon, retour au mode par défaut (Achat Direct)
-            $basePrice = (float) $article->price;
-            $serviceFee = $this->calculateServiceFeeByTier($basePrice);
+        $buyer = Auth::user();
+        $article = Article::with('user')->findOrFail($validated['article_id']);
+
+        // Protection achat direct
+        $isSold = $article->status === ArticleStatus::SOLD || $article->status === ArticleStatus::SOLD->value;
+        if ($isSold) {
+            return response()->json([
+                'success' => false,
+                'error' => 'Cet article n’est plus disponible.'
+            ], 403);
         }
 
-        // Le log doit maintenant afficher 15 pour une offre acceptée.
-        Log::debug('Final BasePrice used for fees:', ['base_price' => $basePrice]);
+        if ((int) $article->user_id === (int) $buyer->id) {
+            return response()->json([
+                'success' => false,
+                'error' => 'Vous ne pouvez pas acheter votre propre article.'
+            ], 403);
+        }
 
-        // 2. CALCUL DES FRAIS DE PORT
+        $offer = null;
+        $basePrice = 0.0;
+
+        // Si une offre est utilisée, on la revalide complètement
+        if (!empty($validated['offer_id'])) {
+            $offer = Offer::with(['article', 'order'])->findOrFail($validated['offer_id']);
+
+            $articleMatches = (int) $offer->article_id === (int) $article->id;
+            $isOwner = (int) $offer->user_id === (int) $buyer->id;
+            $isAccepted = (bool) $offer->is_accepted === true;
+            $isNotExpired = $offer->expires_at && $offer->expires_at->isFuture();
+            $hasNoOrder = !$offer->order;
+
+            if (!($articleMatches && $isOwner && $isAccepted && $isNotExpired && $hasNoOrder)) {
+                Log::warning('Offre invalide pour calcul des frais.', [
+                    'offer_id' => $offer->id,
+                    'article_matches' => $articleMatches,
+                    'is_owner' => $isOwner,
+                    'is_accepted' => $isAccepted,
+                    'is_not_expired' => $isNotExpired,
+                    'has_no_order' => $hasNoOrder,
+                    'user_id' => $buyer->id,
+                ]);
+
+                return response()->json([
+                    'success' => false,
+                    'error' => 'Cette offre n’est plus payable.'
+                ], 403);
+            }
+
+            $basePrice = (float) $offer->amount;
+        } else {
+            $basePrice = (float) $article->price;
+        }
+
+        $serviceFee = $this->calculateServiceFeeByTier($basePrice);
+
+        Log::debug('Base price calculé côté serveur.', [
+            'article_id' => $article->id,
+            'offer_id' => $offer?->id,
+            'base_price' => $basePrice,
+            'service_fee' => $serviceFee,
+        ]);
+
         $shippingPrice = 0.0;
         $mrQuotes = null;
 
         if ($validated['delivery_mode'] !== 'main_propre') {
             $expeditor = $article->user;
+
+            // On refuse si les infos vendeur sont insuffisantes
+            if (
+                empty($expeditor?->country_code) ||
+                empty($expeditor?->postal_code) ||
+                empty($expeditor?->city_name) ||
+                empty($expeditor?->address1)
+            ) {
+                return response()->json([
+                    'success' => false,
+                    'error' => 'Les informations de livraison du vendeur sont incomplètes.'
+                ], 422);
+            }
+
             $expeditorData = [
-                'country' => $expeditor->country_code ?? 'FR',
-                'postal_code' => $expeditor->postal_code ?? '75001',
-                'city' => $expeditor->city_name ?? 'Paris',
-                'address1' => $expeditor->address1 ?? '1 Rue du Vendeur',
+                'country' => strtoupper($expeditor->country_code),
+                'postal_code' => $expeditor->postal_code,
+                'city' => $expeditor->city_name,
+                'address1' => $expeditor->address1,
                 'name' => $expeditor->last_name ?? 'Vendeur',
                 'first_name' => $expeditor->first_name ?? 'Prénom',
-                'email' => $expeditor->email ?? 'seller@example.com',
-                'phone' => $expeditor->phone_number ?? '0123456789',
+                'email' => $expeditor->email ?? '',
+                'phone' => $expeditor->phone_number ?? '',
             ];
 
-            $buyer = Auth::user();
             $recipientData = [
-                'country' => $validated['shipping_country'],
+                'country' => strtoupper($validated['shipping_country']),
                 'postal_code' => $validated['shipping_postal_code'],
                 'city' => $validated['shipping_city'],
                 'address1' => $validated['shipping_address'],
                 'name' => $buyer->last_name ?? 'Client',
                 'first_name' => $buyer->first_name ?? 'Prénom',
-                'email' => $buyer->email ?? 'client@example.com',
-                'phone' => $buyer->phone_number ?? '0987654321',
+                'email' => $buyer->email ?? '',
+                'phone' => $buyer->phone_number ?? '',
             ];
 
+            // Utiliser les valeurs ajustées réellement
             $dimensions = [
-                'length' => $article->length_cm ?? 30,
-                'width' => $article->width_cm ?? 20,
-                'height' => $article->height_cm ?? 10,
+                'length' => (int) round(($article->length_cm ?? 30) * 10),
+                'width' => (int) round(($article->width_cm ?? 20) * 10),
+                'height' => (int) round(($article->height_cm ?? 10) * 10),
             ];
-          $weight = $article->weight_kg ?? 1;
 
-            // --- CORRECTION CLÉ: Conversion en entiers et ajustement des unités ---
-            // Supposons que Mondial Relay attend le poids en grammes (g) et les dimensions en millimètres (mm).
+            $weight = (int) round(($article->weight_kg ?? 1) * 1000);
 
-            $adjustedDimensionsAndWeight = [
-                'length' => (int) round(($article->length_cm ?? 30) * 10), // cm -> mm
-                'width' => (int) round(($article->width_cm ?? 20) * 10),   // cm -> mm
-                'height' => (int) round(($article->height_cm ?? 10) * 10), // cm -> mm
-            ];
-            $adjustedWeight = (int) round(($article->weight_kg ?? 1) * 1000); // kg -> g
-
-            Log::debug('Mondial Relay input data adjusted:', [
-                'weight' => $adjustedWeight, 
-                'dimensions' => $adjustedDimensionsAndWeight
+            Log::debug('Mondial Relay input data adjusted.', [
+                'weight' => $weight,
+                'dimensions' => $dimensions,
+                'delivery_mode' => $validated['delivery_mode'],
+                'relay_point_id' => $validated['relay_point_id'],
             ]);
 
             $mrQuotes = $this->mondialRelayService->getQuote(
                 $expeditorData,
                 $recipientData,
-                ['weight' => $weight, 'dimensions' => $dimensions],
+                [
+                    'weight' => $weight,
+                    'dimensions' => $dimensions,
+                ],
                 $validated['relay_point_id'],
                 $validated['delivery_mode']
             );
 
-            if ($mrQuotes && !empty($mrQuotes)) {
-                $shippingPrice = (float) $mrQuotes[0]['price_tax_inclusive'];
-            } else {
-                return response()->json(['success' => false, 'error' => 'Devis indisponible.'], 400);
+            if (!$mrQuotes || empty($mrQuotes)) {
+                return response()->json([
+                    'success' => false,
+                    'error' => 'Devis indisponible.'
+                ], 400);
             }
+
+            $shippingPrice = (float) $mrQuotes[0]['price_tax_inclusive'];
         }
 
-        // 3. CALCUL DU MONTANT TOTAL
         $totalAmount = $basePrice + $serviceFee + $shippingPrice;
 
         session([
@@ -263,7 +362,14 @@ public function calculateShippingCost(Request $request)
             'calculated_service_fee' => $serviceFee,
             'calculated_total_amount' => $totalAmount,
             'calculated_delivery_mode' => $validated['delivery_mode'],
-            'used_offer_id' => $validated['offer_id'] ?? null,
+            'used_offer_id' => $offer?->id,
+            'used_article_id' => $article->id,
+            'used_buyer_id' => $buyer->id,
+            'used_shipping_address' => $validated['shipping_address'],
+            'used_shipping_postal_code' => $validated['shipping_postal_code'],
+            'used_shipping_city' => $validated['shipping_city'],
+            'used_shipping_country' => $validated['shipping_country'],
+            'used_relay_point_id' => $validated['relay_point_id'],
         ]);
 
         return response()->json([
@@ -275,8 +381,14 @@ public function calculateShippingCost(Request $request)
         ]);
 
     } catch (Exception $e) {
-        Log::error('Erreur calculateShippingCost: ' . $e->getMessage());
-        return response()->json(['success' => false, 'error' => 'Erreur serveur.'], 500);
+        Log::error('Erreur calculateShippingCost: ' . $e->getMessage(), [
+            'trace' => $e->getTraceAsString()
+        ]);
+
+        return response()->json([
+            'success' => false,
+            'error' => 'Erreur serveur.'
+        ], 500);
     }
 }
     /**
@@ -358,20 +470,19 @@ public function calculateShippingCost(Request $request)
 
 public function processPayment(Request $request): \Illuminate\Http\JsonResponse
 {
-   Log::info('Données reçues pour processPayment (DEBUG):', [
-        'all_data' => $request->all()
+    Log::info('Données reçues pour processPayment', [
+        'all_data' => $request->all(),
+        'user_id' => Auth::id(),
     ]);
 
-    $offer = null; // Initialisation de $offer pour le bloc catch
+    $offer = null;
 
     try {
-        // 0. Initialisation Stripe
         Stripe::setApiKey(config('services.stripe.secret'));
 
-        // 1. Validation des données entrantes du frontend
         $validated = $request->validate([
-            'amount' => 'required|integer|min:1', // Montant total en centimes depuis le frontend
-            'article_id' => 'required|exists:articles,id',
+            'amount' => 'required|integer|min:1',
+            'article_id' => 'required|integer|exists:articles,id',
             'payment_method_id' => 'required|string',
             'shipping_address' => 'required|string|max:255',
             'shipping_postal_code' => 'required|string|max:20',
@@ -380,191 +491,176 @@ public function processPayment(Request $request): \Illuminate\Http\JsonResponse
                 'required',
                 'string',
                 'size:2',
-                'regex:/^[A-Z]{2}$/i'
+                'regex:/^[A-Z]{2}$/i',
             ],
-          'shipping_method' => 'nullable|string|in:mondial_relay,main_propre',
-            'offer_id' => 'nullable|exists:offers,id', 
-            'relay_point_id' => 'nullable|string', 
-            'delivery_mode' => 'required|string|in:24R,HOM,24X,main_propre', 
+            'shipping_method' => 'nullable|string|in:mondial_relay,main_propre',
+            'offer_id' => 'nullable|integer|exists:offers,id',
+            'relay_point_id' => 'nullable|string',
+            'delivery_mode' => 'required|string|in:24R,HOM,24X,main_propre',
         ]);
 
+        $buyer = Auth::user();
         $validated['shipping_country'] = strtoupper($validated['shipping_country']);
 
-        // Validation conditionnelle pour relay_point_id
-        if (in_array($validated['delivery_mode'], ['24R', '24X']) && empty($validated['relay_point_id'])) {
+        if (in_array($validated['delivery_mode'], ['24R', '24X'], true) && empty($validated['relay_point_id'])) {
             return response()->json([
                 'success' => false,
-                'error' => 'Veuillez sélectionner un point relais pour ce mode de livraison Mondial Relay.'
+                'error' => 'Veuillez sélectionner un point relais pour ce mode de livraison.',
             ], 400);
         }
-        if (!in_array($validated['delivery_mode'], ['24R', '24X'])) {
+
+        if (!in_array($validated['delivery_mode'], ['24R', '24X'], true)) {
             $validated['relay_point_id'] = null;
         }
 
-        // Récupérer offer_id de manière sûre
-        $offerId = $validated['offer_id'] ?? null; 
-if ($validated['delivery_mode'] === 'main_propre') {
-            $validated['shipping_method'] = 'main_propre';
-        } else {
-            // Mondial Relay est utilisé pour tous les autres modes de livraison (24R, HOM, 24X)
-            $validated['shipping_method'] = 'mondial_relay';
-        }
-        // 2. Récupération des entités principales et de l'offre
-        $article = Article::findOrFail($validated['article_id']);
-        $buyer = Auth::user();
+        $validated['shipping_method'] = $validated['delivery_mode'] === 'main_propre'
+            ? 'main_propre'
+            : 'mondial_relay';
+
+        DB::beginTransaction();
+
+        // 1) Verrouiller l'article
+        $article = Article::with('user')
+            ->lockForUpdate()
+            ->findOrFail($validated['article_id']);
+
         $seller = $article->user;
 
-    if ($offerId) { 
-    $offer = Offer::find($offerId);
-    
-    if (!$offer || 
-        !$offer->is_accepted || 
-        $offer->is_paid || 
-        $offer->user_id !== $buyer->id ||
-        ($offer->expires_at && $offer->expires_at->isPast())) 
-    {
-        throw new Exception('Offre invalide, expirée ou déjà payée.');
-    }
-}
-        
-        // 3. Re-calcul sécurisé des montants côté serveur
-        // Utiliser le prix de l'offre si elle existe, sinon le prix de l'article
-        $basePriceEuros = $offer ? $offer->amount : $article->price;
+        $isSold = $article->status === ArticleStatus::SOLD || $article->status === ArticleStatus::SOLD->value;
+        if ($isSold) {
+            throw new Exception('Cet article n’est plus disponible.');
+        }
+
+        if ((int) $article->user_id === (int) $buyer->id) {
+            throw new Exception('Vous ne pouvez pas acheter votre propre article.');
+        }
+
+        // 2) Verrouiller l'offre si présente
+        $offerId = $validated['offer_id'] ?? null;
+
+        if ($offerId) {
+            $offer = Offer::with(['order', 'article'])
+                ->lockForUpdate()
+                ->findOrFail($offerId);
+
+            $articleMatches = (int) $offer->article_id === (int) $article->id;
+            $isOwner = (int) $offer->user_id === (int) $buyer->id;
+            $isAccepted = (bool) $offer->is_accepted === true;
+            $isNotExpired = $offer->expires_at && $offer->expires_at->isFuture();
+            $hasNoOrder = !$offer->order;
+            $notPaid = !$offer->is_paid;
+
+            if (!($articleMatches && $isOwner && $isAccepted && $isNotExpired && $hasNoOrder && $notPaid)) {
+                throw new Exception('Offre invalide, expirée ou déjà payée.');
+            }
+        }
+
+        // 3) Recalcul 100% serveur
+        $basePriceEuros = $offer ? (float) $offer->amount : (float) $article->price;
         $serviceFeeEuros = $this->calculateServiceFeeByTier($basePriceEuros);
-        
-        $shippingPriceEuros = 0.0; // Initialisation
-        
-        // Tenter de récupérer les données de livraison de la session
-        $selectedShippingOffer = session('selected_shipping_offer');
+
+        // 4) Validation stricte de la session de livraison
         $sessionShippingPriceEuros = session('calculated_shipping_price');
         $sessionServiceFeeEuros = session('calculated_service_fee');
         $sessionTotalAmountEuros = session('calculated_total_amount');
         $sessionDeliveryMode = session('calculated_delivery_mode');
+        $sessionOfferId = session('used_offer_id');
+        $sessionArticleId = session('used_article_id');
+        $sessionBuyerId = session('used_buyer_id');
+        $sessionAddress = session('used_shipping_address');
+        $sessionPostalCode = session('used_shipping_postal_code');
+        $sessionCity = session('used_shipping_city');
+        $sessionCountry = session('used_shipping_country');
+        $sessionRelayPointId = session('used_relay_point_id');
 
-        Log::debug('Données de session pour frais de port/service:', [
-            'selectedShippingOffer' => $selectedShippingOffer,
-            'sessionShippingPriceEuros' => $sessionShippingPriceEuros,
-            'sessionServiceFeeEuros' => $sessionServiceFeeEuros,
-            'sessionTotalAmountEuros' => $sessionTotalAmountEuros,
-            'sessionDeliveryMode' => $sessionDeliveryMode,
-            'calculated_basePriceEuros' => $basePriceEuros,
-            'calculated_serviceFeeEuros' => $serviceFeeEuros,
-            'expected_total_if_session_valid' => $basePriceEuros + $serviceFeeEuros + ($sessionShippingPriceEuros ?? 0),
-        ]);
+        $sessionInvalid =
+            is_null($sessionShippingPriceEuros) ||
+            is_null($sessionServiceFeeEuros) ||
+            is_null($sessionTotalAmountEuros) ||
+            is_null($sessionDeliveryMode) ||
+            (int) $sessionArticleId !== (int) $article->id ||
+            (int) $sessionBuyerId !== (int) $buyer->id ||
+            (string) ($sessionOfferId ?? '') !== (string) ($offer?->id ?? '') ||
+            (string) $sessionAddress !== (string) $validated['shipping_address'] ||
+            (string) $sessionPostalCode !== (string) $validated['shipping_postal_code'] ||
+            (string) $sessionCity !== (string) $validated['shipping_city'] ||
+            (string) $sessionCountry !== (string) $validated['shipping_country'] ||
+            (string) $sessionDeliveryMode !== (string) $validated['delivery_mode'] ||
+            (string) ($sessionRelayPointId ?? '') !== (string) ($validated['relay_point_id'] ?? '') ||
+            bccomp((string) $sessionServiceFeeEuros, (string) $serviceFeeEuros, 2) !== 0;
 
-
-        // Vérifier l'intégrité de la session ou recalculer si nécessaire
-        $sessionInvalid = false;
-        
-        // 1. Invalidation de base (prix/frais manquant ou incohérent avec le prix de base)
-        if (is_null($sessionShippingPriceEuros) || is_null($sessionServiceFeeEuros) || is_null($sessionTotalAmountEuros)) {
-            $sessionInvalid = true;
-        } elseif (bccomp($sessionServiceFeeEuros, $serviceFeeEuros, 2) !== 0) {
-            $sessionInvalid = true; // Les frais de service ont changé (prix de base a changé)
-        } elseif ($sessionDeliveryMode !== $validated['delivery_mode']) {
-            $sessionInvalid = true; // Le mode de livraison demandé ne correspond pas à la session
-        } elseif (bccomp($sessionTotalAmountEuros, ($basePriceEuros + $serviceFeeEuros + $sessionShippingPriceEuros), 2) !== 0) {
-             $sessionInvalid = true; // Le total ne correspond pas au calcul (sécurité)
-        }
-        
-        // 2. Invalidation spécifique pour "main_propre"
         if ($validated['delivery_mode'] === 'main_propre') {
-            $shippingPriceEuros = 0.0;
-            // Invalider si la session contient des frais de port pour 'main_propre'
-            if (bccomp($sessionShippingPriceEuros, 0.0, 2) !== 0) {
+            if (bccomp((string) ($sessionShippingPriceEuros ?? 0), '0', 2) !== 0) {
                 $sessionInvalid = true;
             }
-        } elseif (!$selectedShippingOffer && $validated['delivery_mode'] !== 'main_propre') {
-            // S'il n'y a pas d'offre MAIS que ce n'est pas "main propre" (frais de port requis)
-            $sessionInvalid = true;
         }
 
         if ($sessionInvalid) {
-            Log::warning('Session de frais de port ou de service manquante/invalide, recalcul en cours.', [
-                'session_offer' => $selectedShippingOffer,
-                'session_shipping_price' => $sessionShippingPriceEuros,
-                'recalculated_service_fee' => $serviceFeeEuros,
-                'session_delivery_mode' => $sessionDeliveryMode,
-                'requested_delivery_mode' => $validated['delivery_mode'],
-                'invalidation_reason' => $sessionInvalid ? 'Validation échouée' : 'Offre manquante'
+            Log::warning('Session de livraison invalide dans processPayment', [
+                'article_id' => $article->id,
+                'offer_id' => $offer?->id,
+                'buyer_id' => $buyer->id,
             ]);
 
-            // Préparer une requête pour recalculer les frais de port
-            $quoteParams = new Request(array_merge($validated, [
-                'offer_id' => $offerId, // AJOUTER L'OFFER ID pour que calculateShippingCost utilise le bon prix de base
-                'article_id' => $validated['article_id'],
-            ]));
+            DB::rollBack();
 
-            $recalculatedResponse = $this->calculateShippingCost($quoteParams);
-            $recalculatedData = json_decode($recalculatedResponse->getContent(), true);
-
-            if (!($recalculatedData['success'] ?? false)) { 
-                throw new Exception('Impossible de recalculer les frais de port pour la validation du paiement: ' . ($recalculatedData['error'] ?? 'Inconnu'));
-            }
-
-            // Mettre à jour les variables avec les données recalculées
-            $selectedShippingOffer = session('selected_shipping_offer'); // Récupéré de la session mise à jour
-            $shippingPriceEuros = (float) ($recalculatedData['shipping_price'] ?? 0.0);
-            $serviceFeeEuros = (float) ($recalculatedData['service_fee'] ?? 0.0);
-        } else {
-            // Si la session est valide, utiliser les valeurs de session
-            $shippingPriceEuros = (float) $sessionShippingPriceEuros;
-            // On utilise $serviceFeeEuros calculé précédemment (le plus sûr)
-        }
-        
-        // S'assurer de la valeur finale pour main_propre
-        if ($validated['delivery_mode'] === 'main_propre') {
-            $shippingPriceEuros = 0.0;
-            $selectedShippingOffer = null; // Pas d'offre Mondial Relay
+            return response()->json([
+                'success' => false,
+                'error' => 'Les frais de livraison ont expiré ou ne correspondent plus. Veuillez recalculer avant de payer.'
+            ], 409);
         }
 
-        // Calcul du montant total final pour Stripe et la base de données
+        $shippingPriceEuros = $validated['delivery_mode'] === 'main_propre'
+            ? 0.0
+            : (float) $sessionShippingPriceEuros;
+
         $calculatedTotalAmountEuros = $basePriceEuros + $serviceFeeEuros + $shippingPriceEuros;
         $calculatedTotalAmountCentimes = (int) round($calculatedTotalAmountEuros * 100);
 
-        // 4. Comparaison avec le montant envoyé par le frontend (sécurité)
-        $frontendAmountCentimes = (int)$validated['amount']; 
-        
-        Log::debug('Comparaison finale des montants:', [
-            'frontend_amount_centimes' => $frontendAmountCentimes,
-            'backend_amount_centimes' => $calculatedTotalAmountCentimes,
-        ]);
+        // 5) Le montant frontend n'est qu'un contrôle de cohérence
+        if ((int) $validated['amount'] !== $calculatedTotalAmountCentimes) {
+            DB::rollBack();
 
-        if ($frontendAmountCentimes !== $calculatedTotalAmountCentimes) {
-            Log::warning('Montant total du frontend ne correspond pas au calcul backend.', [
-                'frontend_amount' => $frontendAmountCentimes,
-                'backend_amount' => $calculatedTotalAmountCentimes,
-            ]);
-            throw new Exception('Erreur de validation des montants. Montant attendu: ' . number_format($calculatedTotalAmountEuros, 2) . ' €.');
+            return response()->json([
+                'success' => false,
+                'error' => 'Le montant affiché ne correspond plus. Veuillez recharger le calcul.'
+            ], 409);
         }
 
-        // 5. Tous les montants en centimes pour Stripe et DB
+        // 6) Empêcher doublons de transaction
+        $existingPending = Transaction::where('buyer_id', $buyer->id)
+            ->where('article_id', $article->id)
+            ->when($offer, fn ($q) => $q->where('offer_id', $offer->id))
+            ->whereIn('status', ['pending', 'paid'])
+            ->lockForUpdate()
+            ->first();
+
+        if ($existingPending) {
+            DB::rollBack();
+
+            return response()->json([
+                'success' => false,
+                'error' => 'Une transaction existe déjà pour cet achat.'
+            ], 409);
+        }
+
         $articlePriceCentimes = (int) round($basePriceEuros * 100);
         $serviceFeeCentimes = (int) round($serviceFeeEuros * 100);
         $shippingPriceCentimes = (int) round($shippingPriceEuros * 100);
-        $finalAmountForStripe = $calculatedTotalAmountCentimes;
-
-        // Calcul de la commission nette de la plateforme
-        $commissionNetEuros = $this->calculateNetCommission($serviceFeeEuros, $basePriceEuros); 
+        $commissionNetEuros = $this->calculateNetCommission($serviceFeeEuros, $basePriceEuros);
         $commissionNetCentimes = (int) round($commissionNetEuros * 100);
 
-        // 6. Gestion de l'offre (direct ou acceptée)
-        if ($offer) { 
-            // C'est une offre acceptée qui a passé la validation, on la marque 'processing'
-            $offer->status = 'processing'; 
-            $offer->save();
-        } else {
-            // Création d'une "fausse offre" pour l'achat direct, pour avoir une entité `offer`
+        // 7) Achat direct : création d'une offre système temporaire
+        if (!$offer) {
             $offer = Offer::create([
                 'article_id' => $article->id,
-                'user_id' => Auth::id(), 
+                'user_id' => $buyer->id,
                 'amount' => $basePriceEuros,
                 'message' => "Achat direct de l'article '{$article->name}'.",
                 'is_accepted' => true,
-                'status' => 'processing', 
+                'status' => 'processing',
             ]);
 
-            // ... (Logique de création de conversation et message identique) ...
             $conversation = Conversation::firstOrCreate(
                 [
                     'user_one_id' => min($buyer->id, $seller->id),
@@ -583,36 +679,39 @@ if ($validated['delivery_mode'] === 'main_propre') {
                 'article_id' => $article->id,
                 'content' => "Bonjour, j'ai effectué un achat direct de l'article '{$article->name}'. Le prix est de " . number_format($basePriceEuros, 2) . " €. J'attends votre confirmation pour la livraison.",
             ]);
-            
+
             if (is_null($offer->conversation_id)) {
                 $offer->conversation_id = $conversation->id;
                 $offer->save();
             }
+        } else {
+            $offer->status = 'processing';
+            $offer->save();
         }
 
-        // 7. Création du PaymentIntent Stripe
-        $paymentIntent = PaymentIntent::create([
-            'amount' => $finalAmountForStripe,
-            'currency' => 'eur',
-            'payment_method' => $validated['payment_method_id'],
-            'confirmation_method' => 'manual',
-            'confirm' => false, 
-            'metadata' => [
-                'article_id' => $article->id,
-                'buyer_id' => Auth::id(),
-                'offer_id' => $offer->id, 
-            ],
-        ]);
+        // 8) Idempotency key Stripe
+        $idempotencyKey = 'payment_' . $buyer->id . '_' . $article->id . '_' . $offer->id;
 
-        // 8. Création de la transaction en BDD (status 'pending')
+     $paymentIntent = PaymentIntent::create([
+    'amount' => $calculatedTotalAmountCentimes,
+    'currency' => 'eur',
+    'payment_method_types' => ['card'],
+    'metadata' => [
+        'article_id' => (string) $article->id,
+        'buyer_id' => (string) $buyer->id,
+        'offer_id' => (string) $offer->id,
+    ],
+], [
+    'idempotency_key' => $idempotencyKey,
+]);
         $transaction = new Transaction([
-            'buyer_id' => Auth::id(),
+            'buyer_id' => $buyer->id,
             'article_id' => $article->id,
             'seller_id' => $article->user_id,
             'offer_id' => $offer->id,
-            'amount' => $finalAmountForStripe, 
+            'amount' => $calculatedTotalAmountCentimes,
             'payment_intent_id' => $paymentIntent->id,
-            'status' => 'pending', 
+            'status' => 'pending',
             'article_price' => $articlePriceCentimes,
             'service_fee' => $serviceFeeCentimes,
             'net_commission' => $commissionNetCentimes,
@@ -623,12 +722,11 @@ if ($validated['delivery_mode'] === 'main_propre') {
             'shipping_postal_code' => $validated['shipping_postal_code'],
             'shipping_city' => $validated['shipping_city'],
             'shipping_country' => $validated['shipping_country'],
-            'relay_point_id' => $validated['relay_point_id'], 
+            'relay_point_id' => $validated['relay_point_id'],
             'validation_code' => strtoupper(Str::random(10)),
         ]);
         $transaction->save();
 
-        // 9. Création de l'entrée de commission pour la plateforme
         Commission::create([
             'transaction_id' => $transaction->id,
             'amount' => $commissionNetCentimes,
@@ -636,197 +734,278 @@ if ($validated['delivery_mode'] === 'main_propre') {
             'note' => 'Commission perçue sur la transaction #' . $transaction->id,
         ]);
 
-        // 10. Enregistrement en session pour la page de confirmation
+        // On garde encore cette session uniquement si paymentConfirm dépend toujours d’elle.
+        // Elle devra être supprimée quand on corrigera paymentConfirm.
         session([
             'payment_success' => [
                 'validation_code' => $transaction->validation_code,
                 'article_id' => $article->id,
-                'amount' => $finalAmountForStripe / 100,
+                'amount' => $calculatedTotalAmountCentimes / 100,
                 'offer_id' => $offer->id,
                 'payment_intent_id' => $paymentIntent->id,
                 'transaction_id' => $transaction->id,
             ]
         ]);
 
-        // 11. Nettoyer les sessions de calcul après utilisation
         session()->forget([
             'selected_shipping_offer',
             'calculated_shipping_price',
             'calculated_service_fee',
             'calculated_total_amount',
-            'calculated_delivery_mode', // <-- CONSERVÉ pour le nettoyage
-            'used_offer_id', // <-- AJOUTÉ pour nettoyer
+            'calculated_delivery_mode',
+            'used_offer_id',
+            'used_article_id',
+            'used_buyer_id',
+            'used_shipping_address',
+            'used_shipping_postal_code',
+            'used_shipping_city',
+            'used_shipping_country',
+            'used_relay_point_id',
         ]);
 
-        // 12. Réponse JSON au frontend
+        DB::commit();
+
         return response()->json([
             'success' => true,
-            'client_secret' => $paymentIntent->client_secret, 
-            'redirect_url' => route('payment.confirm'), 
+            'client_secret' => $paymentIntent->client_secret,
+            'redirect_url' => route('payment.confirm'),
         ]);
 
-    } catch (\Stripe\Exception\CardException $e) {
-        Log::error('Stripe CardException in processPayment: ' . $e->getMessage(), ['stripe_error_code' => $e->getStripeCode()]);
-        // Annuler l'offre si elle a été marquée comme 'processing'
-        if ($offer && $offer->status->value === 'processing') { // Utilisation de ->value
-            $offer->status = 'pending_payment'; // Retourner au statut correct
+    } catch (\Stripe\Exception\ApiErrorException $e) {
+        DB::rollBack();
+
+        if ($offer && (string) $offer->status === 'processing') {
+            $offer->status = 'pending_payment';
             $offer->save();
         }
-        return response()->json(['success' => false, 'error' => $e->getMessage()], 422);
+
+        Log::error('Stripe ApiErrorException in processPayment: ' . $e->getMessage());
+
+        return response()->json([
+            'success' => false,
+            'error' => 'Erreur Stripe : ' . $e->getMessage(),
+        ], 422);
+
     } catch (Exception $e) {
-        Log::error('Erreur inattendue dans processPayment: ' . $e->getMessage(), ['trace' => $e->getTraceAsString()]);
-        // Annuler l'offre si elle a été marquée comme 'processing'
-        if ($offer && $offer->status->value === 'processing') { // Utilisation de ->value
-            $offer->status = 'pending_payment'; // Retourner au statut correct
+        DB::rollBack();
+
+        if ($offer && (string) $offer->status === 'processing') {
+            $offer->status = 'pending_payment';
             $offer->save();
         }
-        return response()->json(['success' => false, 'error' => 'Le paiement a échoué : ' . $e->getMessage()], 500);
+
+        Log::error('Erreur inattendue dans processPayment: ' . $e->getMessage(), [
+            'trace' => $e->getTraceAsString()
+        ]);
+
+        return response()->json([
+            'success' => false,
+            'error' => 'Le paiement a échoué : ' . $e->getMessage(),
+        ], 500);
     }
 }
 
    public function paymentConfirm(Request $request)
-    {
-        Log::info('Début de paymentConfirm. URL complète: ' . $request->fullUrl());
-        $paymentIntentId = $request->query('payment_intent');
-        $clientSecret = $request->query('payment_intent_client_secret');
-        $redirectStatus = $request->query('redirect_status');
+{
+    Log::info('Début de paymentConfirm.', [
+        'full_url' => $request->fullUrl(),
+        'user_id' => Auth::id(),
+    ]);
 
-        Log::info('Paramètres Stripe reçus: payment_intent=' . ($paymentIntentId ?? 'N/A') . ', client_secret=' . ($clientSecret ?? 'N/A') . ', redirect_status=' . ($redirectStatus ?? 'N/A'));
+    $paymentIntentId = $request->query('payment_intent');
+    $clientSecret = $request->query('payment_intent_client_secret');
+    $redirectStatus = $request->query('redirect_status');
 
-        $transaction = null;
-        $fromDegradedMode = false;
-        $paymentStatus = null; // Va contenir le statut Stripe ou 'succeeded' pour le mode dégradé
-        $paymentIntent = null; // Initialisation pour éviter l'erreur si non défini par Stripe
+    Log::info('Paramètres Stripe reçus.', [
+        'payment_intent' => $paymentIntentId,
+        'client_secret_present' => !empty($clientSecret),
+        'redirect_status' => $redirectStatus,
+    ]);
 
-        DB::beginTransaction(); // Déplacer la transaction de base de données plus tôt pour couvrir tout le processus
+    $transaction = null;
+    $paymentIntent = null;
+$tracking = null;
+    DB::beginTransaction();
 
-        try {
-            // --- Mode dégradé (session) ---
-            if (!$paymentIntentId || !$clientSecret) {
-                Log::warning('Paramètres Stripe manquants dans l\'URL. Tentative de récupération depuis la session.');
-                if ($request->session()->has('payment_success')) {
-                    $data = $request->session()->get('payment_success');
-                    $request->session()->forget('payment_success'); // Nettoyer la session après récupération
+    try {
+        Stripe::setApiKey(config('services.stripe.secret'));
 
-                    Log::info('Données de paiement récupérées depuis la session (mode dégradé).', $data);
+        // 1. Déterminer le payment_intent_id
+        if (empty($paymentIntentId)) {
+            Log::warning('payment_intent absent de l’URL, tentative via session.');
 
-                    // Tente de trouver la transaction par offer_id ou payment_intent_id
-                    if (isset($data['payment_intent_id'])) {
-                        $transaction = Transaction::where('payment_intent_id', $data['payment_intent_id'])
-                                                ->where('buyer_id', Auth::id())
-                                                ->where('status', 'pending')
-                                                ->first();
-                    }
-                    if (!$transaction && isset($data['offer_id'])) { // Fallback si payment_intent_id n'est pas trouvé ou manquant
-                        $transaction = Transaction::where('offer_id', $data['offer_id'])
-                                                ->where('buyer_id', Auth::id())
-                                                ->where('status', 'pending')
-                                                ->latest()
-                                                ->first();
-                    }
+            $sessionPayment = $request->session()->get('payment_success');
 
-                    if ($transaction) {
-                        $fromDegradedMode = true;
-                        $paymentStatus = 'succeeded'; // On simule un succès pour le traitement
-                        Log::info('Transaction ' . $transaction->id . ' trouvée pour le mode dégradé. Simulation de statut: ' . $paymentStatus);
-                    } else {
-                        throw new Exception('Transaction introuvable ou déjà traitée via session.');
-                    }
-                } else {
-                    DB::rollBack();
-                    return redirect()->route('articles.index')->with('error', 'Paiement non trouvé ou confirmation invalide.');
-                }
-            } else {
-                // --- Logique principale (Stripe Redirect) ---
-                Stripe::setApiKey(config('services.stripe.secret'));
-                $paymentIntent = PaymentIntent::retrieve($paymentIntentId);
-                Log::info('PaymentIntent récupéré de Stripe. ID: ' . $paymentIntent->id . ', Statut: ' . $paymentIntent->status);
-
-                if ($paymentIntent->client_secret !== $clientSecret) {
-                    Log::error('Mismatch client_secret pour PaymentIntent ID: ' . $paymentIntentId);
-                    throw new Exception('Erreur de sécurité: Client secret invalide.');
-                }
-
-                $transaction = Transaction::where('payment_intent_id', $paymentIntent->id)->first();
-
-                if (!$transaction) {
-                    Log::error('Transaction associée introuvable pour PaymentIntent ID: ' . $paymentIntentId);
-                    throw new Exception('Transaction associée introuvable. Veuillez contacter le support.');
-                }
-                $paymentStatus = $paymentIntent->status;
-                Log::info('Transaction ' . $transaction->id . ' trouvée dans la DB. Statut actuel: ' . $transaction->status . '. Statut Stripe: ' . $paymentStatus);
+            if (!$sessionPayment || empty($sessionPayment['payment_intent_id'])) {
+                DB::rollBack();
+                return redirect()->route('articles.index')
+                    ->with('error', 'Paiement non trouvé ou confirmation invalide.');
             }
 
-            // Nous avons maintenant la transaction et le statut de paiement, qu'ils viennent de Stripe ou de la session.
-            if (!$transaction) {
-                throw new Exception('La transaction n\'a pas pu être identifiée après l\'initialisation.');
-            }
-
-            if ($paymentStatus === 'succeeded') {
-                if ($transaction->status !== 'paid') {
-                    $transaction->status = 'paid';
-                    $transaction->save();
-                    Log::info('Transaction mise à jour à "paid". ID: ' . $transaction->id . ($fromDegradedMode ? ' (via mode dégradé)' : ''));
-
-                    // Traitement commun pour un paiement réussi
-                    $this->handleSuccessfulPayment($transaction, $fromDegradedMode);
-                } else {
-                    Log::info('Transaction ' . $transaction->id . ' était déjà "paid".');
-                }
-
-                DB::commit();
-
-                // Préparation des données pour la vue de confirmation
-                $article = $transaction->article;
-                return view('payment.confirm', [
-                    'article' => $article,
-                    'amount' => $transaction->amount, // Déjà en EUR dans la DB si createTransaction est adapté
-                    'validation_code' => $transaction->validation_code,
-                    'transaction_status' => $transaction->status,
-                    'shipping_method' => $transaction->shipping_method,
-                    'shipping_price' => $transaction->shipping_price, // Déjà en EUR dans la DB si createTransaction est adapté
-                    'shipping_address' => $transaction->shipping_address,
-                    'shipping_city' => $transaction->shipping_city,
-                    'shipping_postal_code' => $transaction->shipping_postal_code,
-                    'shipping_country' => $transaction->shipping_country,
-                    'transaction' => $transaction,
-                ])->with('success', 'Votre paiement a été confirmé avec succès' . ($fromDegradedMode ? ' (mode dégradé)' : '') . ' !');
-
-            } elseif (in_array($paymentStatus, ['requires_action', 'requires_payment_method'])) {
-                DB::commit(); // On commit si la transaction est dans un état intermédiaire mais valide.
-                Log::info('Paiement nécessite action supplémentaire ou nouvelle méthode pour PaymentIntent ID: ' . ($paymentIntentId ?? 'N/A'));
-                return redirect()->route('articles.index')->with('info', 'Votre paiement est en attente d\'authentification ou nécessite une action.');
-
-            } elseif (in_array($paymentStatus, ['canceled', 'failed'])) {
-                if ($transaction->status !== 'failed') {
-                    $transaction->status = 'failed';
-                    $transaction->save();
-                    Log::info('Transaction mise à jour à "failed". ID: ' . $transaction->id);
-                }
-                // Si une offre est associée, la rejeter
-                if ($transaction->offer && $transaction->offer->status !== OrderStatus::REJECTED->value) {
-                    $transaction->offer->status = OrderStatus::REJECTED->value; // <-- Correction ici
-                    $transaction->offer->save();
-                    Log::info('Offre ' . $transaction->offer->id . ' mise à jour à "rejected".');
-                }
-                DB::commit(); // Committer les changements de statut
-                Log::warning('Paiement échoué ou annulé pour PaymentIntent ID: ' . ($paymentIntentId ?? 'N/A'));
-                $errorMessage = 'Le paiement a échoué ou a été annulé. ';
-                if (!$fromDegradedMode && isset($paymentIntent) && $paymentIntent->last_payment_error) {
-                    $errorMessage .= 'Erreur Stripe: ' . $paymentIntent->last_payment_error->message;
-                }
-                return redirect()->route('articles.index')->with('error', $errorMessage);
-            } else {
-                DB::commit(); // Ou rollback si aucun changement n'est désiré pour ce statut inconnu
-                Log::warning('Statut PaymentIntent inattendu: ' . ($paymentStatus ?? 'N/A') . ' pour transaction ' . ($transaction->id ?? 'N/A'));
-                return redirect()->route('articles.index')->with('error', 'Statut de paiement inconnu. Veuillez réessayer.');
-            }
-        } catch (Exception $e) {
-            DB::rollBack();
-            Log::error('Exception dans paymentConfirm : ' . $e->getMessage(), ['trace' => $e->getTraceAsString()]);
-            return redirect()->route('articles.index')->with('error', 'Erreur lors de la confirmation du paiement. Veuillez réessayer.');
+            $paymentIntentId = $sessionPayment['payment_intent_id'];
         }
+
+        // 2. Récupérer le PaymentIntent depuis Stripe
+        $paymentIntent = PaymentIntent::retrieve($paymentIntentId);
+
+        if (!$paymentIntent) {
+            throw new Exception('PaymentIntent introuvable chez Stripe.');
+        }
+
+        Log::info('PaymentIntent récupéré de Stripe.', [
+            'payment_intent_id' => $paymentIntent->id,
+            'status' => $paymentIntent->status,
+        ]);
+
+        // 3. Vérification optionnelle du client_secret si présent
+        if (!empty($clientSecret) && $paymentIntent->client_secret !== $clientSecret) {
+            Log::error('Mismatch client_secret pour PaymentIntent.', [
+                'payment_intent_id' => $paymentIntent->id,
+            ]);
+            throw new Exception('Erreur de sécurité : client secret invalide.');
+        }
+
+        // 4. Récupérer la transaction et la verrouiller
+        $transaction = Transaction::with(['offer', 'article', 'buyer', 'seller'])
+            ->where('payment_intent_id', $paymentIntent->id)
+            ->lockForUpdate()
+            ->first();
+
+        if (!$transaction) {
+            throw new Exception('Transaction associée introuvable.');
+        }
+
+        // 5. Vérifier que la transaction appartient bien à l’utilisateur connecté
+        if ((int) $transaction->buyer_id !== (int) Auth::id()) {
+            throw new Exception('Accès non autorisé à cette transaction.');
+        }
+
+        // 6. Vérifier les metadata Stripe
+        $metadataArticleId = $paymentIntent->metadata['article_id'] ?? null;
+        $metadataBuyerId = $paymentIntent->metadata['buyer_id'] ?? null;
+        $metadataOfferId = $paymentIntent->metadata['offer_id'] ?? null;
+
+        if (
+            (string) $metadataArticleId !== (string) $transaction->article_id ||
+            (string) $metadataBuyerId !== (string) $transaction->buyer_id ||
+            (string) $metadataOfferId !== (string) ($transaction->offer_id ?? '')
+        ) {
+            Log::error('Metadata Stripe incohérentes avec la transaction.', [
+                'payment_intent_id' => $paymentIntent->id,
+                'transaction_id' => $transaction->id,
+                'metadata_article_id' => $metadataArticleId,
+                'metadata_buyer_id' => $metadataBuyerId,
+                'metadata_offer_id' => $metadataOfferId,
+            ]);
+
+            throw new Exception('Incohérence entre le paiement Stripe et la transaction.');
+        }
+
+        // 7. Vérifier le montant Stripe
+        if ((int) $paymentIntent->amount !== (int) $transaction->amount) {
+            Log::error('Montant Stripe incohérent avec la transaction.', [
+                'payment_intent_id' => $paymentIntent->id,
+                'stripe_amount' => $paymentIntent->amount,
+                'transaction_amount' => $transaction->amount,
+            ]);
+
+            throw new Exception('Montant Stripe invalide.');
+        }
+
+        $paymentStatus = $paymentIntent->status;
+
+        Log::info('Transaction trouvée et PaymentIntent validé.', [
+            'transaction_id' => $transaction->id,
+            'transaction_status' => $transaction->status,
+            'payment_status' => $paymentStatus,
+        ]);
+
+        // 8. Traitement selon le vrai statut Stripe
+        if ($paymentStatus === 'succeeded') {
+            if ($transaction->status !== 'paid') {
+                $transaction->status = 'paid';
+                $transaction->save();
+
+                Log::info('Transaction mise à jour à paid.', [
+                    'transaction_id' => $transaction->id,
+                ]);
+
+                $this->handleSuccessfulPayment($transaction, false);
+            }
+
+            DB::commit();
+
+            // session de secours nettoyée maintenant
+            $request->session()->forget('payment_success');
+
+            $article = $transaction->article;
+
+            return view('payment.confirm', [
+                'article' => $article,
+                'amount' => $transaction->amount,
+                'validation_code' => $transaction->validation_code,
+                'transaction_status' => $transaction->status,
+                'shipping_method' => $transaction->shipping_method,
+                'shipping_price' => $transaction->shipping_price,
+                'shipping_address' => $transaction->shipping_address,
+                'shipping_city' => $transaction->shipping_city,
+                'shipping_postal_code' => $transaction->shipping_postal_code,
+                'shipping_country' => $transaction->shipping_country,
+                'transaction' => $transaction,
+            ])->with('success', 'Votre paiement a été confirmé avec succès !');
+        }
+
+        if (in_array($paymentStatus, ['requires_action', 'requires_payment_method'], true)) {
+            DB::commit();
+
+            return redirect()->route('articles.index')
+                ->with('info', 'Votre paiement nécessite une action supplémentaire ou une nouvelle méthode de paiement.');
+        }
+
+        if (in_array($paymentStatus, ['canceled', 'failed'], true)) {
+            if ($transaction->status !== 'failed') {
+                $transaction->status = 'failed';
+                $transaction->save();
+            }
+
+            if ($transaction->offer && (string) $transaction->offer->status !== OrderStatus::REJECTED->value) {
+                $transaction->offer->status = OrderStatus::REJECTED->value;
+                $transaction->offer->save();
+            }
+
+            DB::commit();
+
+            $errorMessage = 'Le paiement a échoué ou a été annulé.';
+            if ($paymentIntent->last_payment_error?->message) {
+                $errorMessage .= ' Erreur Stripe : ' . $paymentIntent->last_payment_error->message;
+            }
+
+            return redirect()->route('articles.index')->with('error', $errorMessage);
+        }
+
+        DB::commit();
+
+        Log::warning('Statut PaymentIntent inattendu.', [
+            'payment_intent_id' => $paymentIntent->id,
+            'status' => $paymentStatus,
+            'transaction_id' => $transaction->id,
+        ]);
+
+        return redirect()->route('articles.index')
+            ->with('error', 'Statut de paiement inconnu. Veuillez réessayer.');
+
+    } catch (Exception $e) {
+        DB::rollBack();
+
+        Log::error('Exception dans paymentConfirm : ' . $e->getMessage(), [
+            'trace' => $e->getTraceAsString(),
+            'payment_intent_id' => $paymentIntentId,
+        ]);
+
+        return redirect()->route('articles.index')
+            ->with('error', 'Erreur lors de la confirmation du paiement. Veuillez réessayer.');
     }
+}
 
     /**
      * Gère la logique commune pour un paiement réussi (mise à jour offre, article, création commande, messages, notifications).
@@ -835,85 +1014,133 @@ if ($validated['delivery_mode'] === 'main_propre') {
      * @param bool $fromDegradedMode Indique si le traitement vient du mode dégradé.
      * @return void
      */
-    private function handleSuccessfulPayment(Transaction $transaction, bool $fromDegradedMode = false): void
-    {
-        $offer = $transaction->offer;
-        $article = $transaction->article;
-        $buyer = $transaction->buyer; // L'acheteur est lié à la transaction
-        $seller = $transaction->seller; // Le vendeur est lié à la transaction
+    private function handleSuccessfulPayment(Transaction $transaction): void
+{
+    $offer = $transaction->offer;
+    $article = $transaction->article;
+    $buyer = $transaction->buyer;
+    $seller = $transaction->seller;
 
-        if ($offer) {
-            $offer->status = OrderStatus::PAID->value;
+    if (!$buyer || !$seller || !$article) {
+        Log::warning('Infos acheteur/vendeur/article manquantes dans handleSuccessfulPayment.', [
+            'transaction_id' => $transaction->id,
+        ]);
+        return;
+    }
+
+    // 1. Marquer l'offre comme payée si elle existe
+  if ($offer) {
+    if ($offer->status !== OrderStatus::PAID) {
+        $offer->status = OrderStatus::PAID;
+        $offer->save();
+
+        Log::info('Offre mise à jour à paid.', [
+            'offer_id' => $offer->id,
+            'transaction_id' => $transaction->id,
+        ]);
+    }
+}
+
+    // 2. Marquer l'article comme vendu
+    $isSold = $article->status === ArticleStatus::SOLD || $article->status === ArticleStatus::SOLD->value;
+
+    if (!$isSold) {
+        $article->status = ArticleStatus::SOLD;
+        $article->is_sold = true;
+        $article->save();
+
+        Log::info('Article mis à jour à sold.', [
+            'article_id' => $article->id,
+            'transaction_id' => $transaction->id,
+        ]);
+    }
+
+    // 3. Créer la commande seulement si elle n'existe pas déjà
+    if ($offer && is_null($offer->order_id)) {
+        $order = Order::create([
+            'user_id' => $buyer->id,
+            'seller_id' => $seller->id,
+            'article_id' => $article->id,
+            'offer_id' => $offer->id,
+            'total_amount' => $transaction->amount, // en centimes si ta DB stocke en centimes
+            'status' => 'paid',
+            'transaction_id' => $transaction->id,
+        ]);
+
+        $order->items()->create([
+            'article_id' => $article->id,
+            'quantity' => 1,
+            'price' => $transaction->article_price, // centimes si ta DB stocke en centimes
+            'status' => 'paid',
+        ]);
+
+        $offer->order_id = $order->id;
+        $offer->save();
+
+        Log::info('Commande créée.', [
+            'order_id' => $order->id,
+            'transaction_id' => $transaction->id,
+        ]);
+    }
+
+    // 4. Conversation
+    $conversation = $this->getOrCreateConversation($buyer, $seller, $article, $offer);
+
+    if ($conversation) {
+        if ($offer && !$offer->conversation_id) {
+            $offer->conversation_id = $conversation->id;
             $offer->save();
-            Log::info('Offre mise à jour à "paid". ID: ' . $offer->id . ($fromDegradedMode ? ' (via mode dégradé)' : ''));
         }
 
-        if ($article && $article->status !== ArticleStatus::SOLD->value) {
-            $article->status = ArticleStatus::SOLD;
-            $article->is_sold = true;
-            $article->save();
-            Log::info('Article mis à jour à "sold". ID: ' . $article->id . ($fromDegradedMode ? ' (via mode dégradé)' : ''));
-        }
+        // Éviter message doublon
+        $existingPaymentMessage = Message::where('conversation_id', $conversation->id)
+            ->where('sender_id', $buyer->id)
+            ->where('recipient_id', $seller->id)
+            ->where('article_id', $article->id)
+            ->where('content', 'like', '%effectué avec succès%')
+            ->latest()
+            ->first();
 
-        // Création de commande si ce n'est pas déjà fait
-        if ($offer && is_null($offer->order_id)) {
-            $order = Order::create([
-                'user_id' => $buyer->id,
-                'seller_id' => $seller->id,
+        if (!$existingPaymentMessage) {
+            $amountEuros = number_format($transaction->amount / 100, 2, ',', ' ');
+
+            $messageContent = $offer
+                ? 'Le paiement pour l\'offre #' . $offer->id . ' (montant : ' . $amountEuros . ' €) pour l\'article "' . $article->name . '" a été effectué avec succès.'
+                : 'L\'achat direct de l\'article "' . $article->name . '" (montant : ' . $amountEuros . ' €) a été effectué avec succès.';
+
+            Message::create([
+                'conversation_id' => $conversation->id,
+                'sender_id' => $buyer->id,
+                'recipient_id' => $seller->id,
                 'article_id' => $article->id,
-                'offer_id' => $offer->id,
-                'total_amount' => $transaction->amount, // Déjà en EUR
-                'status' => 'paid',
+                'content' => $messageContent,
+                'read' => false,
+            ]);
+
+            Log::info('Message de succès paiement envoyé.', [
+                'conversation_id' => $conversation->id,
                 'transaction_id' => $transaction->id,
             ]);
-            $order->items()->create([
-                'article_id' => $article->id,
-                'quantity' => 1,
-                'price' => $article->price, // Prix de l'article en EUR
-                'status' => 'paid',
-            ]);
-            $offer->order_id = $order->id;
-            $offer->save();
-            Log::info('Commande ' . $order->id . ' créée' . ($fromDegradedMode ? ' (via mode dégradé)' : '') . '.');
         }
-
-        // --- Logique de conversation et notification ---
-        if ($buyer && $seller && $article) {
-            $conversation = $this->getOrCreateConversation($buyer, $seller, $article, $offer);
-            if ($conversation) {
-                if ($offer && !$offer->conversation_id) {
-                    $offer->conversation_id = $conversation->id;
-                    $offer->save();
-                }
-
-                // Initialisation de $messageSource ici, avant son utilisation
-                $messageSource = $fromDegradedMode ? ' (via mode dégradé)' : ''; // <-- Correction ici
-                $messageContent = $offer
-                    ? 'Le paiement pour l\'offre **#' . $offer->id . '** (montant: ' . number_format($offer->amount, 2, ',', ' ') . ' €) pour l\'article "' . $article->name . '" a été **effectué avec succès**' . $messageSource . ' ! '
-                    : 'L\'achat direct de l\'article **"' . $article->name . '"** (montant: ' . number_format($transaction->amount, 2, ',', ' ') . ' €) a été **effectué avec succès**' . $messageSource . ' ! ';
-
-                Message::create([
-                    'conversation_id' => $conversation->id,
-                    'sender_id' => $buyer->id,
-                    'recipient_id' => $seller->id,
-                    'article_id' => $article->id,
-                    'content' => $messageContent,
-                    'read' => false,
-                ]);
-                Log::info('Message de succès de paiement envoyé pour l\'article ' . $article->id . ' dans la conversation ' . $conversation->id . $messageSource);
-            } else {
-                Log::warning('Impossible de trouver ou créer une conversation pour la transaction ' . $transaction->id . ($fromDegradedMode ? ' (via mode dégradé)' : ''));
-            }
-            try {
-                $seller->notify(new PaymentConfirmed($article, $transaction->amount, $buyer));
-                Log::info('Notification PaymentConfirmed envoyée au vendeur' . ($fromDegradedMode ? ' (via mode dégradé)' : '') . '.');
-            } catch (Exception $e) {
-                Log::error('Erreur lors de la notification (handleSuccessfulPayment)' . ($fromDegradedMode ? ' (via mode dégradé)' : '') . ': ' . $e->getMessage());
-            }
-        } else {
-            Log::warning('Infos acheteur/vendeur/article manquantes pour message/notification dans handleSuccessfulPayment pour transaction ' . $transaction->id);
-        }
+    } else {
+        Log::warning('Impossible de trouver ou créer une conversation.', [
+            'transaction_id' => $transaction->id,
+        ]);
     }
+
+    // 5. Notification vendeur
+    try {
+        $seller->notify(new PaymentConfirmed($article, $transaction->amount, $buyer));
+        Log::info('Notification PaymentConfirmed envoyée.', [
+            'transaction_id' => $transaction->id,
+            'seller_id' => $seller->id,
+        ]);
+    } catch (Exception $e) {
+        Log::error('Erreur notification PaymentConfirmed: ' . $e->getMessage(), [
+            'transaction_id' => $transaction->id,
+        ]);
+    }
+}
 
     /**
      * Récupère ou crée une conversation entre deux utilisateurs pour un article/offre spécifique.
@@ -971,91 +1198,131 @@ if ($validated['delivery_mode'] === 'main_propre') {
 }
 
     // --- Vos autres fonctions protégées restent inchangées ---
-    protected function validatePaymentRequest(Request $request)
-    {
-        $request->validate([
-            'amount' => 'required|numeric|min:0.01',
-            'article_id' => 'required|exists:articles,id',
-            'offer_id' => 'nullable|exists:offers,id',
-            'payment_method_id' => 'required|string',
-        ]);
+   protected function validatePaymentRequest(Request $request): array
+{
+    $validated = $request->validate([
+        'article_id' => 'required|integer|exists:articles,id',
+        'offer_id' => 'nullable|integer|exists:offers,id',
+        'payment_method_id' => 'required|string',
+    ]);
 
-        $article = Article::findOrFail($request->article_id);
-        $offer = null;
+    $userId = Auth::id();
 
-        // Validation spécifique pour les offres
-        if ($request->offer_id) {
-            $offer = Offer::findOrFail($request->offer_id);
+    $article = Article::with('user')->findOrFail($validated['article_id']);
+    $offer = null;
 
-            if ($offer->article_id !== $article->id) {
-                abort(403, 'Cette offre ne concerne pas cet article.');
-            }
+    $isSold = $article->status === ArticleStatus::SOLD || $article->status === ArticleStatus::SOLD->value;
 
-            if ($offer->user_id !== Auth::id()) {
-                abort(403, 'Cette offre ne vous appartient pas.');
-            }
+    if (!empty($validated['offer_id'])) {
+        $offer = Offer::with(['order', 'article'])->findOrFail($validated['offer_id']);
 
-            if (!$offer->is_accepted) {
-                abort(403, 'Cette offre n\'a pas été acceptée.');
-            }
-
-            if ($offer->status === 'paid') {
-                abort(403, 'Cette offre a déjà été payée.');
-            }
-        } else {
-            // Validation pour achat direct
-            if (Auth::id() === $article->user_id) {
-                abort(403, 'Vous ne pouvez pas acheter votre propre article.');
-            }
-
-            if ($article->status === 'sold') {
-                abort(403, 'Cet article a déjà été vendu.');
-            }
+        if ((int) $offer->article_id !== (int) $article->id) {
+            abort(403, 'Cette offre ne concerne pas cet article.');
         }
 
-        return [
-            'amount' => $request->amount,
-            'article' => $article,
-            'offer' => $offer,
-            'payment_method_id' => $request->payment_method_id,
-        ];
+        if ((int) $offer->user_id !== (int) $userId) {
+            abort(403, 'Cette offre ne vous appartient pas.');
+        }
+
+        if (!(bool) $offer->is_accepted) {
+            abort(403, 'Cette offre n’a pas été acceptée.');
+        }
+
+        if ($offer->expires_at && $offer->expires_at->isPast()) {
+            abort(403, 'Cette offre a expiré.');
+        }
+
+        if ($offer->order) {
+            abort(403, 'Cette offre possède déjà une commande.');
+        }
+
+        if ((string) $offer->status === 'paid') {
+            abort(403, 'Cette offre a déjà été payée.');
+        }
+
+        if ($isSold) {
+            abort(403, 'Cet article a déjà été vendu.');
+        }
+
+        $amount = (float) $offer->amount;
+    } else {
+        if ((int) $userId === (int) $article->user_id) {
+            abort(403, 'Vous ne pouvez pas acheter votre propre article.');
+        }
+
+        if ($isSold) {
+            abort(403, 'Cet article a déjà été vendu.');
+        }
+
+        $amount = (float) $article->price;
     }
 
-    protected function createStripePayment(int $amount, Article $article, ?Offer $offer) // <-- Ajout de type-hints
-    {
-        Stripe::setApiKey(config('services.stripe.secret'));
-        $description = $offer ? "Paiement pour l'offre #{$offer->id} de l'article '{$article->name}'" : "Achat direct de l'article '{$article->name}'";
+    return [
+        'article' => $article,
+        'offer' => $offer,
+        'payment_method_id' => $validated['payment_method_id'],
+        'amount' => $amount, // montant recalculé côté serveur
+    ];
+}
 
-        $paymentIntent = PaymentIntent::create([
-            'amount' => $amount, // Montant en centimes
-            'currency' => 'eur',
-            'payment_method_types' => ['card'],
-            'description' => $description,
-            'metadata' => [
-                'article_id' => $article->id,
-                'user_id' => Auth::id(),
-                'offer_id' => $offer ? $offer->id : null,
-            ],
-        ]);
-        return $paymentIntent;
+  protected function createStripePayment(
+    int $amount,
+    Article $article,
+    ?Offer $offer,
+    int $buyerId,
+    string $paymentMethodId
+): PaymentIntent {
+    if ($amount <= 0) {
+        throw new \InvalidArgumentException('Le montant Stripe doit être supérieur à 0.');
     }
 
-    protected function createTransaction(PaymentIntent $paymentIntent, float $amount, Article $article, ?Offer $offer) // <-- Ajout de type-hints
-    {
-        $validationCode = strtoupper(bin2hex(random_bytes(4)));
+    Stripe::setApiKey(config('services.stripe.secret'));
 
-        $transaction = Transaction::create([
-            'user_id' => Auth::id(), // L'utilisateur connecté est l'acheteur
-            'article_id' => $article->id,
-            'offer_id' => $offer ? $offer->id : null,
-            'payment_intent_id' => $paymentIntent->id,
-            'amount' => $amount, // Montant déjà en EUR
-            'currency' => 'EUR',
-            'status' => 'pending',
-            'validation_code' => $validationCode,
-            'buyer_id' => Auth::id(),
-            'seller_id' => $article->user_id,
-        ]);
-        return $transaction;
+    $description = $offer
+        ? "Paiement pour l'offre #{$offer->id} de l'article '{$article->name}'"
+        : "Achat direct de l'article '{$article->name}'";
+
+    $idempotencyKey = 'payment_' . $buyerId . '_' . $article->id . '_' . ($offer?->id ?? 'direct') . '_' . $amount;
+
+    return PaymentIntent::create([
+    'amount' => $amount,
+    'currency' => 'eur',
+    'payment_method_types' => ['card'],
+    'description' => $description,
+    'metadata' => [
+        'article_id' => (string) $article->id,
+        'buyer_id' => (string) $buyerId,
+        'offer_id' => (string) ($offer?->id ?? ''),
+    ],
+], [
+    'idempotency_key' => $idempotencyKey,
+]);
+}
+
+ protected function createTransaction(
+    PaymentIntent $paymentIntent,
+    int $amountCentimes,
+    Article $article,
+    ?Offer $offer,
+    int $buyerId
+): Transaction {
+    if ($amountCentimes <= 0) {
+        throw new \InvalidArgumentException('Le montant de la transaction doit être supérieur à 0.');
     }
+
+    $validationCode = strtoupper(Str::random(10));
+
+    return Transaction::create([
+        'user_id' => $buyerId,
+        'buyer_id' => $buyerId,
+        'seller_id' => $article->user_id,
+        'article_id' => $article->id,
+        'offer_id' => $offer?->id,
+        'payment_intent_id' => $paymentIntent->id,
+        'amount' => $amountCentimes,
+        'currency' => 'EUR',
+        'status' => 'pending',
+        'validation_code' => $validationCode,
+    ]);
+}
 }

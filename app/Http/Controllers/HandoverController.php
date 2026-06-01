@@ -4,7 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Models\HandoverAppointment;
+use App\Models\Order;
 use App\Models\Shipping;
+use App\Models\Transaction;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -199,15 +201,43 @@ public function confirmDelivery(Shipping $shipping, Request $request)
         ], back()->with('error', $error));
     }
 
-    DB::beginTransaction();
+  DB::beginTransaction();
     try {
-        // Tout est bon → on valide la livraison
+        // On définit la variable article tout de suite pour éviter l'erreur "unassigned variable"
+        $article = $order->article;
+
+        // 1. Mise à jour des statuts
         $shipping->update(['status' => 'delivered']);
         $order->update(['status' => 'delivered']);
-        $order->article->update([
+        
+        $article->update([
             'status' => \App\Enums\ArticleStatus::DELIVERED,
             'is_sold' => true
         ]);
+
+        // 2. RÉCUPÉRATION DU MONTANT RÉEL (article_price de la table transaction)
+        // On utilise l'ID de l'article qu'on vient de récupérer
+        $transaction = Transaction::where('article_id', $article->id)
+            ->where('status', 'paid')
+            ->first();
+
+        // On vérifie que la transaction existe ET que le vendeur a un portefeuille
+        if ($transaction && $article->user && $article->user->wallet) {
+            
+            // article_price = le prix net vendeur (ex: 1800 centimes)
+            $amountToRelease = (int) $transaction->article_price; 
+
+            $article->user->wallet->deposit(
+                $amountToRelease, 
+                "Vente en main propre : Article #{$article->id} (Code validé)"
+            );
+
+            // On clôture financièrement la commande
+            $order->update(['status' => 'completed']);
+        } else {
+            // Optionnel : Loguer si la transaction est introuvable pour comprendre pourquoi l'argent n'est pas versé
+            Log::warning("Libération de fonds impossible pour l'article #{$article->id} : Transaction 'paid' introuvable.");
+        }
 
         DB::commit();
 
@@ -284,5 +314,62 @@ public function validateByQr(Shipping $shipping, $code)
         Log::error("Erreur confirmation livraison via QR #{$shipping->id}: " . $e->getMessage());
         return redirect()->route('user.purchases')->with('error', 'Erreur lors de la validation.');
     }
+} 
+ public function tracking($orderId)
+{
+    $order = Order::with([
+        'article.photos',
+        'transaction',
+        'shipping.handoverAppointments',
+    ])->findOrFail($orderId);
+
+    $currentUserId = (int) Auth::id();
+    $buyerId = (int) $order->user_id;
+    $sellerId = (int) $order->seller_id;
+
+    if (!in_array($currentUserId, [$buyerId, $sellerId], true)) {
+        abort(403, 'Vous n\'êtes pas autorisé à voir le suivi de cette commande.');
+    }
+
+    $shipping = $order->shipping;
+    $appointments = $shipping?->handoverAppointments ?? collect();
+
+    $acceptedAppointment = $appointments->firstWhere('status', 'accepted');
+    $latestProposedAppointment = $appointments
+        ->where('status', 'proposed')
+        ->sortByDesc('appointment_at')
+        ->first();
+
+    $currentStep = $this->resolveCurrentStep($order, $shipping, $acceptedAppointment, $latestProposedAppointment);
+
+    return view('orders.tracking', compact(
+        'order',
+        'shipping',
+        'appointments',
+        'acceptedAppointment',
+        'latestProposedAppointment',
+        'currentStep'
+    ));
 }
+
+    private function resolveCurrentStep($order, $shipping, $acceptedAppointment, $latestProposedAppointment): int
+    {
+        if (in_array((string) $order->status?->value, ['delivered', 'completed'], true)) {
+            return 5;
+        }
+
+        if ($acceptedAppointment) {
+            return 4;
+        }
+
+        if ($latestProposedAppointment) {
+            return 3;
+        }
+
+        if ($shipping && in_array((string) $shipping->status, ['scheduled_proposed', 'pending_scheduling', 'scheduled'], true)) {
+            return 2;
+        }
+
+        return 1;
+    }
 }

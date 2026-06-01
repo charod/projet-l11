@@ -160,11 +160,19 @@
                     <label for="delivery_mode">Mode de remise</label>
                     <select name="delivery_mode" id="delivery_mode" class="form-control" required>
                         <option value="">-- Choisissez un mode --</option>
+                       {{--  
                         <option value="24R" {{ old('delivery_mode', '24R') == '24R' ? 'selected' : '' }}>Livraison en Point Relais</option>
                         <option value="HOM" {{ old('delivery_mode') == 'HOM' ? 'selected' : '' }}>Livraison à Domicile</option>
                         <option value="24X" {{ old('delivery_mode') == '24X' ? 'selected' : '' }}>Livraison en Locker (Mondial Relay)</option>
+                       --}}
                         <option value="main_propre" {{ old('delivery_mode') == 'main_propre' ? 'selected' : '' }}>Remise en main propre</option>
+                       <option value="24R">📦 Point Relais (bientôt)</option>
+                       <option value="24X">📦 Locker Mondial Relay (bientôt)</option> 
+                        <option value="HOM">📦 Livraison à Domicile (bientôt)</option>
                     </select>
+                    <small class="text-muted">
+    🚧 Les livraisons seront disponibles prochainement.
+</small>
                     <div class="invalid-feedback">Veuillez sélectionner un mode de remise.</div>
                     <a href="#" class="handover-info-link ms-2 d-none" id="handover-info-link" data-bs-toggle="modal" data-bs-target="#handoverInfoModal" onclick="event.preventDefault();">
                         <i class="bi bi-info-circle"></i> Comment ça marche ?
@@ -208,6 +216,22 @@
     </div>
 </div>
 </div>
+<script>
+document.getElementById('delivery_mode').addEventListener('change', function () {
+    const value = this.value;
+    const infoLink = document.getElementById('handover-info-link');
+
+    if (value === '24R' || value === '24X') {
+        this.value = "";
+
+        // afficher message stylé
+        showToast("🚧 Mondial Relay sera disponible très bientôt !", "warning");
+
+        // afficher le lien "comment ça marche"
+        if (infoLink) infoLink.classList.remove('d-none');
+    }
+});
+</script>
 {{-- NOUVEAU MODAL POUR L'INFO REMISE EN MAIN PROPRE --}}
 <div class="modal fade" id="handoverInfoModal" tabindex="-1" aria-labelledby="handoverInfoModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
@@ -250,7 +274,7 @@
     const submitButton = document.getElementById('submit-button');
     const cardErrors = document.getElementById('card-errors');
     const acceptTermsCheckbox = document.getElementById('accept-terms');
-    const handoverInfoLink = document.getElementById('handover-info-link'); // Initialisation du lien
+    const handoverInfoLink = document.getElementById('handover-info-link');
 
     const shippingAddressInput = document.querySelector('input[name="shipping_address"]');
     const shippingPostalCodeInput = document.querySelector('input[name="shipping_postal_code"]');
@@ -265,7 +289,6 @@
     let debounceTimer;
     let allRelayPointsDetails = {};
 
-    // Fonction pour afficher un message d'erreur et marquer le champ
     function displayValidationError(inputElement, message) {
         inputElement.classList.add('is-invalid');
         const feedbackDiv = inputElement.nextElementSibling;
@@ -275,22 +298,22 @@
         }
     }
 
-    // Fonction pour masquer l'erreur et démarquer le champ
     function hideValidationError(inputElement) {
         inputElement.classList.remove('is-invalid');
         const feedbackDiv = inputElement.nextElementSibling;
         if (feedbackDiv && feedbackDiv.classList.contains('invalid-feedback')) {
             feedbackDiv.style.display = 'none';
-            feedbackDiv.textContent = ''; // Vider le texte pour être sûr
+            feedbackDiv.textContent = '';
         }
     }
 
-    // Fonction pour activer/désactiver le bouton de paiement
     function toggleSubmitButton() {
-        const isAddressComplete = shippingAddressInput.value.trim() !== '' &&
-                                 shippingPostalCodeInput.value.trim() !== '' &&
-                                 shippingCityInput.value.trim() !== '' &&
-                                 shippingCountrySelect.value.trim() !== '';
+        const isAddressComplete =
+            shippingAddressInput.value.trim() !== '' &&
+            shippingPostalCodeInput.value.trim() !== '' &&
+            shippingCityInput.value.trim() !== '' &&
+            shippingCountrySelect.value.trim() !== '';
+
         const selectedMode = deliveryModeSelect.value;
         const isDeliveryModeSelected = selectedMode !== '';
         const isTermsAccepted = acceptTermsCheckbox.checked;
@@ -298,22 +321,20 @@
         let isDeliveryOptionMet = false;
 
         if (selectedMode === 'main_propre' || selectedMode === 'HOM') {
-            isDeliveryOptionMet = true; // Pas besoin de point relais
+            isDeliveryOptionMet = true;
         } else if (['24R', '24X'].includes(selectedMode)) {
-            isDeliveryOptionMet = relayPointSelect.value.trim() !== ''; // Point relais requis
+            isDeliveryOptionMet = relayPointSelect.value.trim() !== '';
         }
-        
+
         submitButton.disabled = !(isAddressComplete && isDeliveryModeSelected && isTermsAccepted && isDeliveryOptionMet);
     }
 
-    // Fonction pour réinitialiser l'affichage des frais de port et total
     function resetShippingDisplay() {
         document.getElementById('shipping-fee').textContent = '—';
         document.getElementById('total-amount').textContent = '—';
-        submitButton.textContent = `Payer {{ number_format($initialPaymentButtonAmount, 2, ',', ' ') }} €`; // Revenir au montant initial
+        submitButton.textContent = `Payer {{ number_format($initialPaymentButtonAmount, 2, ',', ' ') }} €`;
         document.querySelector('input[name="amount"]').value = {{ round($initialPaymentButtonAmount * 100) }};
-        
-        // Cacher et vider les points relais s'ils ne sont pas requis par le mode
+
         const selectedMode = deliveryModeSelect.value;
         if (!['24R', '24X'].includes(selectedMode)) {
             relayPointSelect.innerHTML = '<option value="">Chargement des points relais...</option>';
@@ -323,200 +344,176 @@
         }
     }
 
-    // Fonction principale pour récupérer les frais et les points relais
-   // ... (variables de portée globale existantes) ...
+    async function fetchShippingCostsAndRelayPoints() {
+        const articleId = document.querySelector('input[name="article_id"]').value;
+        const offerIdElement = document.querySelector('input[name="offer_id"]');
+        const offerId = offerIdElement ? offerIdElement.value : null;
 
-async function fetchShippingCostsAndRelayPoints() {
-    const articleId = document.querySelector('input[name="article_id"]').value;
-    const offerIdElement = document.querySelector('input[name="offer_id"]');
-    // Récupération des montants précalculés
-    const baseAmountOverride = document.querySelector('input[name="base_amount_override"]')?.value;
-    const serviceFeeOverride = document.querySelector('input[name="service_fee_override"]')?.value;
-    
-    // Si l'offre est présente, on prend son ID, sinon null
-    const offerId = offerIdElement ? offerIdElement.value : null;
+        const shippingAddress = shippingAddressInput.value.trim();
+        const shippingPostalCode = shippingPostalCodeInput.value.trim();
+        const shippingCity = shippingCityInput.value.trim();
+        const shippingCountry = shippingCountrySelect.value;
+        const deliveryMode = deliveryModeSelect.value;
+        const currentRelayPointId = relayPointSelect.value;
 
-    const shippingAddress = shippingAddressInput.value.trim();
-    const shippingPostalCode = shippingPostalCodeInput.value.trim();
-    const shippingCity = shippingCityInput.value.trim();
-    const shippingCountry = shippingCountrySelect.value;
-    const deliveryMode = deliveryModeSelect.value;
-    const currentRelayPointId = relayPointSelect.value;
+        if (!shippingAddress) displayValidationError(shippingAddressInput, 'Veuillez entrer une adresse.'); else hideValidationError(shippingAddressInput);
+        if (!shippingPostalCode) displayValidationError(shippingPostalCodeInput, 'Veuillez entrer un code postal.'); else hideValidationError(shippingPostalCodeInput);
+        if (!shippingCity) displayValidationError(shippingCityInput, 'Veuillez entrer une ville.'); else hideValidationError(shippingCityInput);
+        if (!shippingCountry) displayValidationError(shippingCountrySelect, 'Veuillez sélectionner un pays.'); else hideValidationError(shippingCountrySelect);
+        if (!deliveryMode) displayValidationError(deliveryModeSelect, 'Veuillez sélectionner un mode de remise.'); else hideValidationError(deliveryModeSelect);
 
-    // ... (Reste de la validation d'adresse et de pays - inchangé) ...
+        if (!shippingAddress || !shippingPostalCode || !shippingCity || !shippingCountry || !deliveryMode) {
+            resetShippingDisplay();
+            toggleSubmitButton();
+            return;
+        }
 
-    if (!shippingAddress) displayValidationError(shippingAddressInput, 'Veuillez entrer une adresse.'); else hideValidationError(shippingAddressInput);
-    if (!shippingPostalCode) displayValidationError(shippingPostalCodeInput, 'Veuillez entrer un code postal.'); else hideValidationError(shippingPostalCodeInput);
-    if (!shippingCity) displayValidationError(shippingCityInput, 'Veuillez entrer une ville.'); else hideValidationError(shippingCityInput);
-    if (!shippingCountry) displayValidationError(shippingCountrySelect, 'Veuillez sélectionner un pays.'); else hideValidationError(shippingCountrySelect);
-    if (!deliveryMode) displayValidationError(deliveryModeSelect, 'Veuillez sélectionner un mode de remise.'); else hideValidationError(deliveryModeSelect);
+        if (shippingCountry !== 'FR') {
+            resetShippingDisplay();
+            relayPointSelect.innerHTML = '<option value="">Non disponible pour ce pays</option>';
+            relayPointSelectionDiv.style.display = 'none';
+            relayPointDetailsDiv.style.display = 'none';
+            toggleSubmitButton();
+            return;
+        }
 
-    if (!shippingAddress || !shippingPostalCode || !shippingCity || !shippingCountry || !deliveryMode) {
-        console.log("Adresse ou mode de remise incomplet.");
-        resetShippingDisplay();
-        toggleSubmitButton();
-        return;
-    }
+        if (deliveryMode === 'main_propre') {
+            relayPointSelectionDiv.style.display = 'none';
+            relayPointSelect.required = false;
+            relayPointSelect.value = '';
+            hideValidationError(relayPointSelect);
+            handoverInfoLink.classList.remove('d-none');
+        } else if (['24R', '24X'].includes(deliveryMode)) {
+            handoverInfoLink.classList.add('d-none');
+            relayPointSelectionDiv.style.display = 'block';
+            relayPointSelect.required = true;
 
-    if (shippingCountry !== 'FR') {
-        console.log("Livraison uniquement en France.");
-        resetShippingDisplay();
-        relayPointSelect.innerHTML = '<option value="">Non disponible pour ce pays</option>';
-        relayPointSelectionDiv.style.display = 'none';
-        relayPointDetailsDiv.style.display = 'none';
-        toggleSubmitButton();
-        return;
-    }
+            try {
+                const relayPointsResponse = await fetch('{{ route('shipping.relay-points') }}', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
+                    },
+                    body: JSON.stringify({
+                        shipping_postal_code: shippingPostalCode,
+                        shipping_country: shippingCountry,
+                        article_id: articleId,
+                        delivery_mode: deliveryMode
+                    })
+                });
 
-    // --- GESTION DE LA REMISE EN MAIN PROPRE (Inchangé) ---
-    if (deliveryMode === 'main_propre') {
-        relayPointSelectionDiv.style.display = 'none';
-        relayPointSelect.required = false;
-        relayPointSelect.value = '';
-        hideValidationError(relayPointSelect);
-        handoverInfoLink.classList.remove('d-none');
-    }
-    // --- GESTION MONDIAL RELAY (Point Relais / Locker) ---
-    else if (['24R', '24X'].includes(deliveryMode)) {
-        handoverInfoLink.classList.add('d-none');
-        relayPointSelectionDiv.style.display = 'block';
-        relayPointSelect.required = true;
-        
+                const relayPointsData = await relayPointsResponse.json();
+
+                if (relayPointsData.success) {
+                    allRelayPointsDetails = {};
+                    relayPointSelect.innerHTML = '<option value="">Sélectionner un point relais</option>';
+
+                    if (relayPointsData.relay_points.length > 0) {
+                        relayPointsData.relay_points.forEach(point => {
+                            allRelayPointsDetails[point.number] = point;
+
+                            const option = document.createElement('option');
+                            option.value = point.number;
+                            option.textContent = `${point.name} - ${point.address}, ${point.postalCode} ${point.city} (${(point.distance / 1000).toFixed(1)} km)`;
+
+                            if (point.number === currentRelayPointId) {
+                                option.selected = true;
+                            }
+
+                            relayPointSelect.appendChild(option);
+                        });
+
+                        if (relayPointSelect.value) {
+                            displayRelayPointDetails(relayPointSelect.value);
+                            hideValidationError(relayPointSelect);
+                        } else {
+                            relayPointDetailsDiv.style.display = 'none';
+                            openingHoursContent.innerHTML = '';
+                            displayValidationError(relayPointSelect, 'Veuillez sélectionner un point relais.');
+                        }
+                    } else {
+                        relayPointSelect.innerHTML = '<option value="">Aucun point relais trouvé.</option>';
+                        relayPointDetailsDiv.style.display = 'none';
+                        openingHoursContent.innerHTML = '';
+                        displayValidationError(relayPointSelect, 'Aucun point relais disponible pour cette adresse.');
+                    }
+                } else {
+                    relayPointSelect.innerHTML = '<option value="">Erreur de chargement des points relais</option>';
+                    relayPointDetailsDiv.style.display = 'none';
+                    openingHoursContent.innerHTML = '';
+                    displayValidationError(relayPointSelect, relayPointsData.error || 'Erreur de chargement des points relais.');
+                    toggleSubmitButton();
+                    return;
+                }
+            } catch (error) {
+                relayPointSelect.innerHTML = '<option value="">Erreur de chargement</option>';
+                relayPointDetailsDiv.style.display = 'none';
+                openingHoursContent.innerHTML = '';
+                displayValidationError(relayPointSelect, 'Erreur technique lors du chargement des points relais.');
+                toggleSubmitButton();
+                return;
+            }
+        } else if (deliveryMode === 'HOM') {
+            handoverInfoLink.classList.add('d-none');
+            relayPointSelectionDiv.style.display = 'none';
+            relayPointSelect.required = false;
+            relayPointSelect.value = '';
+            hideValidationError(relayPointSelect);
+        }
+
+        if (['24R', '24X'].includes(deliveryMode) && !relayPointSelect.value) {
+            document.getElementById('shipping-fee').textContent = 'Sélectionnez un point';
+            document.getElementById('total-amount').textContent = '—';
+            toggleSubmitButton();
+            return;
+        }
+
         try {
-            // ... (Logique de récupération des points relais - Inchangée) ...
-            const relayPointsResponse = await fetch('{{ route('shipping.relay-points') }}', {
+            const requestBody = {
+                article_id: articleId,
+                offer_id: offerId,
+                shipping_address: shippingAddress,
+                shipping_postal_code: shippingPostalCode,
+                shipping_city: shippingCity,
+                shipping_country: shippingCountry,
+                shipping_method: deliveryMode === 'main_propre' ? 'main_propre' : 'mondial_relay',
+                delivery_mode: deliveryMode,
+                relay_point_id: relayPointSelect.value
+            };
+
+            const response = await fetch('{{ route('shipping.calculate-cost') }}', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
                     'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
                 },
-                body: JSON.stringify({
-                    shipping_postal_code: shippingPostalCode,
-                    shipping_country: shippingCountry,
-                    article_id: articleId,
-                    delivery_mode: deliveryMode
-                })
+                body: JSON.stringify(requestBody)
             });
-            const relayPointsData = await relayPointsResponse.json();
 
-            if (relayPointsData.success) {
-                // ... (Logique de remplissage du sélecteur de points relais - Inchangée) ...
-                allRelayPointsDetails = {};
-                relayPointSelect.innerHTML = '<option value="">Sélectionner un point relais</option>';
-                if (relayPointsData.relay_points.length > 0) {
-                    relayPointsData.relay_points.forEach(point => {
-                        allRelayPointsDetails[point.number] = point;
-                        const option = document.createElement('option');
-                        option.value = point.number;
-                        option.textContent = `${point.name} - ${point.address}, ${point.postalCode} ${point.city} (${(point.distance / 1000).toFixed(1)} km)`;
-                        if (point.number === currentRelayPointId) {
-                            option.selected = true;
-                        }
-                        relayPointSelect.appendChild(option);
-                    });
-                    if (relayPointSelect.value) {
-                        displayRelayPointDetails(relayPointSelect.value);
-                        hideValidationError(relayPointSelect);
-                    } else {
-                        relayPointDetailsDiv.style.display = 'none';
-                        openingHoursContent.innerHTML = '';
-                        displayValidationError(relayPointSelect, 'Veuillez sélectionner un point relais.');
-                    }
-                } else {
-                    relayPointSelect.innerHTML = '<option value="">Aucun point relais trouvé.</option>';
-                    relayPointDetailsDiv.style.display = 'none';
-                    openingHoursContent.innerHTML = '';
-                    displayValidationError(relayPointSelect, 'Aucun point relais disponible pour cette adresse.');
-                }
+            const data = await response.json();
+
+            if (data.success) {
+                document.getElementById('service-fee').textContent = `${data.service_fee.toFixed(2).replace('.', ',')} €`;
+                document.getElementById('shipping-fee').textContent = `${data.shipping_price.toFixed(2).replace('.', ',')} €`;
+                document.getElementById('total-amount').textContent = `${data.total_amount.toFixed(2).replace('.', ',')} €`;
+                submitButton.textContent = `Payer ${data.total_amount.toFixed(2).replace('.', ',')} €`;
+                document.querySelector('input[name="amount"]').value = Math.round(data.total_amount * 100);
             } else {
-                relayPointSelect.innerHTML = '<option value="">Erreur de chargement des points relais</option>';
-                relayPointDetailsDiv.style.display = 'none';
-                openingHoursContent.innerHTML = '';
-                console.error("Erreur lors de la récupération des points relais:", relayPointsData.error);
-                displayValidationError(relayPointSelect, relayPointsData.error || 'Erreur de chargement des points relais.');
-                toggleSubmitButton();
-                return;
+                alert('Erreur lors du calcul des frais de port: ' + (data.error || 'Veuillez vérifier votre adresse.'));
+                resetShippingDisplay();
             }
         } catch (error) {
-            console.error('Erreur inattendue lors du fetch des points relais:', error);
-            relayPointSelect.innerHTML = '<option value="">Erreur de chargement</option>';
-            relayPointDetailsDiv.style.display = 'none';
-            openingHoursContent.innerHTML = '';
-            displayValidationError(relayPointSelect, 'Erreur technique lors du chargement des points relais.');
-            toggleSubmitButton();
-            return;
-        }
-    } 
-    // --- GESTION DOMICILE (HOM) (Inchangé) ---
-    else if (deliveryMode === 'HOM') {
-        handoverInfoLink.classList.add('d-none');
-        relayPointSelectionDiv.style.display = 'none';
-        relayPointSelect.required = false;
-        relayPointSelect.value = '';
-        hideValidationError(relayPointSelect);
-    }
-
-    // --- Calcul des frais de port ---
-    if (['24R', '24X'].includes(deliveryMode) && !relayPointSelect.value) {
-        document.getElementById('shipping-fee').textContent = 'Sélectionnez un point';
-        document.getElementById('total-amount').textContent = '—';
-        toggleSubmitButton();
-        return;
-    }
-
-    try {
-        const requestBody = {
-            article_id: articleId,
-            offer_id: offerId, // Si un offer_id est présent (même s'il est null)
-            
-            // AJOUTS CLÉS : Les montants précalculés sont envoyés au backend
-            base_amount_override: baseAmountOverride,
-            service_fee_override: serviceFeeOverride,
-            
-            shipping_address: shippingAddress,
-            shipping_postal_code: shippingPostalCode,
-            shipping_city: shippingCity,
-            shipping_country: shippingCountry,
-            shipping_method: 'mondial_relay',
-            delivery_mode: deliveryMode,
-            relay_point_id: relayPointSelect.value
-        };
-
-        const response = await fetch('{{ route('shipping.calculate-cost') }}', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
-            },
-            body: JSON.stringify(requestBody) // Utilisation du nouveau corps de requête
-        });
-        const data = await response.json();
-
-        if (data.success) {
-            // Le backend renvoie maintenant des montants cohérents
-            document.getElementById('service-fee').textContent = `${data.service_fee.toFixed(2).replace('.', ',')} €`;
-            document.getElementById('shipping-fee').textContent = `${data.shipping_price.toFixed(2).replace('.', ',')} €`;
-            document.getElementById('total-amount').textContent = `${data.total_amount.toFixed(2).replace('.', ',')} €`;
-            submitButton.textContent = `Payer ${data.total_amount.toFixed(2).replace('.', ',')} €`;
-            document.querySelector('input[name="amount"]').value = Math.round(data.total_amount * 100);
-        } else {
-            console.error("Erreur de calcul des frais de port:", data.error);
-            alert('Erreur lors du calcul des frais de port: ' + (data.error || 'Veuillez vérifier votre adresse.')); 
+            alert('Erreur technique lors du calcul des frais de port. Veuillez réessayer.');
             resetShippingDisplay();
+        } finally {
+            toggleSubmitButton();
         }
-    } catch (error) {
-        console.error('Erreur inattendue lors du fetch des frais de port:', error);
-        alert('Erreur technique lors du calcul des frais de port. Veuillez réessayer.');
-        resetShippingDisplay();
-    } finally {
-        toggleSubmitButton();
     }
-}
 
-    // Fonction pour afficher les détails du point relais (reste inchangée)
     function displayRelayPointDetails(relayPointId) {
         const point = allRelayPointsDetails[relayPointId];
-        
+
         if (!point || !point.openingHours) {
             relayPointDetailsDiv.style.display = 'none';
             openingHoursContent.innerHTML = '';
@@ -531,11 +528,10 @@ async function fetchShippingCostsAndRelayPoints() {
             const hours = point.openingHours[day];
             const dayName = daysFr[index];
 
-            // Gérer les cas où hours est un tableau d'objets ou un objet unique
             if (Array.isArray(hours) && hours.length > 0) {
-                let hoursString = hours.map(h => `${h.open} - ${h.close}`).join(' et ');
+                const hoursString = hours.map(h => `${h.open} - ${h.close}`).join(' et ');
                 html += `<p class="mb-0"><strong>${dayName} :</strong> ${hoursString}</p>`;
-            } else if (hours && hours.open && hours.close) { // Supposons toujours une seule plage open/close ici
+            } else if (hours && hours.open && hours.close) {
                 html += `<p class="mb-0"><strong>${dayName} :</strong> ${hours.open} - ${hours.close}</p>`;
             } else {
                 html += `<p class="mb-0"><strong>${dayName} :</strong> Fermé</p>`;
@@ -546,21 +542,15 @@ async function fetchShippingCostsAndRelayPoints() {
         relayPointDetailsDiv.style.display = 'block';
     }
 
-
-    // Événements pour les champs d'adresse et de pays
     [shippingAddressInput, shippingPostalCodeInput, shippingCityInput, shippingCountrySelect].forEach(input => {
         input.addEventListener('input', () => {
-            hideValidationError(input); // Masquer l'erreur dès la saisie
+            hideValidationError(input);
             clearTimeout(debounceTimer);
-            if (input === shippingCountrySelect && input.value === 'FR') {
-                // Si la France est sélectionnée, on force un mode par défaut si rien n'est sélectionné
-                if (!deliveryModeSelect.value || ['HOM', 'main_propre'].includes(deliveryModeSelect.value)) { // Éviter de changer si déjà HOM ou main_propre
-                    // On ne change pas automatiquement pour 24R, l'utilisateur doit choisir.
-                    // Si on veut un comportement par défaut : deliveryModeSelect.value = '24R';
-                }
-            } else if (input === shippingCountrySelect && input.value !== 'FR') {
-                deliveryModeSelect.value = ''; // Réinitialiser le mode si le pays n'est pas la France
+
+            if (input === shippingCountrySelect && input.value !== 'FR') {
+                deliveryModeSelect.value = '';
             }
+
             debounceTimer = setTimeout(fetchShippingCostsAndRelayPoints, 1000);
             resetShippingDisplay();
             toggleSubmitButton();
@@ -572,33 +562,30 @@ async function fetchShippingCostsAndRelayPoints() {
         const selectedMode = deliveryModeSelect.value;
         const requiresRelayPoint = ['24R', '24X'].includes(selectedMode);
 
-        // Gérer l'affichage du lien d'info
         if (selectedMode === 'main_propre') {
             handoverInfoLink.classList.remove('d-none');
         } else {
             handoverInfoLink.classList.add('d-none');
         }
 
-        // Gérer l'affichage de la sélection du point relais
         if (requiresRelayPoint) {
             relayPointSelectionDiv.style.display = 'block';
             relayPointSelect.required = true;
-            // On revalide le point relais ici car la visibilité a changé
             if (!relayPointSelect.value) {
                 displayValidationError(relayPointSelect, 'Veuillez sélectionner un point relais.');
             }
         } else {
             relayPointSelectionDiv.style.display = 'none';
             relayPointSelect.required = false;
-            relayPointSelect.value = ''; // Réinitialiser au cas où
+            relayPointSelect.value = '';
             hideValidationError(relayPointSelect);
             relayPointDetailsDiv.style.display = 'none';
             openingHoursContent.innerHTML = '';
         }
 
         clearTimeout(debounceTimer);
-        debounceTimer = setTimeout(fetchShippingCostsAndRelayPoints, 500); // Délai plus court
-        resetShippingDisplay(); // Réinitialiser pour recalculer
+        debounceTimer = setTimeout(fetchShippingCostsAndRelayPoints, 500);
+        resetShippingDisplay();
         toggleSubmitButton();
     });
 
@@ -617,7 +604,6 @@ async function fetchShippingCostsAndRelayPoints() {
         toggleSubmitButton();
     });
 
-    // Initialisation
     toggleSubmitButton();
     fetchShippingCostsAndRelayPoints();
 
@@ -626,7 +612,6 @@ async function fetchShippingCostsAndRelayPoints() {
         submitButton.disabled = true;
         cardErrors.textContent = '';
 
-        // Validation frontend avant d'appeler Stripe
         let formIsValid = true;
 
         if (!shippingAddressInput.value.trim()) { displayValidationError(shippingAddressInput, 'Veuillez entrer une adresse.'); formIsValid = false; } else { hideValidationError(shippingAddressInput); }
@@ -634,15 +619,14 @@ async function fetchShippingCostsAndRelayPoints() {
         if (!shippingCityInput.value.trim()) { displayValidationError(shippingCityInput, 'Veuillez entrer une ville.'); formIsValid = false; } else { hideValidationError(shippingCityInput); }
         if (!shippingCountrySelect.value.trim()) { displayValidationError(shippingCountrySelect, 'Veuillez sélectionner un pays.'); formIsValid = false; } else { hideValidationError(shippingCountrySelect); }
         if (!deliveryModeSelect.value.trim()) { displayValidationError(deliveryModeSelect, 'Veuillez sélectionner un mode de remise.'); formIsValid = false; } else { hideValidationError(deliveryModeSelect); }
-        
+
         const selectedMode = deliveryModeSelect.value;
         if (['24R', '24X'].includes(selectedMode) && !relayPointSelect.value.trim()) {
             displayValidationError(relayPointSelect, 'Veuillez sélectionner un point relais.');
             formIsValid = false;
         } else if (!['24R', '24X'].includes(selectedMode)) {
-            hideValidationError(relayPointSelect); // S'assurer que l'erreur est masquée si non applicable
+            hideValidationError(relayPointSelect);
         }
-
 
         if (!acceptTermsCheckbox.checked) {
             document.getElementById('terms-error').style.display = 'block';
@@ -653,7 +637,6 @@ async function fetchShippingCostsAndRelayPoints() {
 
         if (!formIsValid) {
             submitButton.disabled = false;
-            // Optionnel : faire défiler la page vers la première erreur
             const firstInvalid = document.querySelector('.is-invalid');
             if (firstInvalid) {
                 firstInvalid.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -662,57 +645,74 @@ async function fetchShippingCostsAndRelayPoints() {
         }
 
         const { paymentMethod, error } = await stripe.createPaymentMethod({
-            type: 'card',
-            card: card,
-            billing_details: {
-                // Vous pouvez ajouter des détails de facturation ici si vous le souhaitez
-            },
-        });
+    type: 'card',
+    card: card,
+    billing_details: {}
+});
 
-        if (error) {
-            cardErrors.textContent = error.message;
-            submitButton.disabled = false;
-        } else {
-            const formData = new FormData(form);
-            formData.append('payment_method_id', paymentMethod.id);
-            // formData contient déjà 'delivery_mode' et 'relay_point_id' si présents
+if (error) {
+    cardErrors.textContent = error.message;
+    submitButton.disabled = false;
+    return;
+}
 
-            // Convertir FormData en objet JSON pour le fetch
-            const jsonData = {};
-            formData.forEach((value, key) => {
-                jsonData[key] = value;
-            });
+const formData = new FormData(form);
+formData.append('payment_method_id', paymentMethod.id);
 
-            try {
-                const response = await fetch('{{ route('payment.process') }}', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json', // IMPORTANT : Changer le Content-Type
-                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
-                    },
-                    body: JSON.stringify(jsonData) // Envoyer les données JSON
-                });
-                const data = await response.json();
-                
-                if (data.success) {
-                    window.location.href = data.redirect_url; // Redirection vers la page de confirmation ou de succès
-                } else {
-                    cardErrors.textContent = data.error || 'Erreur lors du traitement du paiement.';
-                    submitButton.disabled = false;
-                }
-            } catch (error) {
-                console.error('Erreur inattendue lors du paiement:', error);
-                cardErrors.textContent = 'Erreur serveur. Veuillez réessayer.';
-                submitButton.disabled = false;
-            }
-        }
+const jsonData = {};
+formData.forEach((value, key) => {
+    jsonData[key] = value;
+});
+
+try {
+    const response = await fetch('{{ route('payment.process') }}', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
+        },
+        body: JSON.stringify(jsonData)
     });
 
-    // Empêcher l'envoi du formulaire par défaut si la touche Entrée est pressée dans les champs Stripe
+    const data = await response.json();
+
+    if (!data.success) {
+        cardErrors.textContent = data.error || 'Erreur lors du traitement du paiement.';
+        submitButton.disabled = false;
+        return;
+    }
+
+    const result = await stripe.confirmCardPayment(data.client_secret, {
+        payment_method: paymentMethod.id
+    });
+
+    if (result.error) {
+        cardErrors.textContent = result.error.message;
+        submitButton.disabled = false;
+        return;
+    }
+
+    if (result.paymentIntent) {
+        window.location.href =
+            data.redirect_url
+            + '?payment_intent=' + encodeURIComponent(result.paymentIntent.id)
+            + '&payment_intent_client_secret=' + encodeURIComponent(result.paymentIntent.client_secret)
+            + '&redirect_status=' + encodeURIComponent(result.paymentIntent.status);
+        return;
+    }
+
+    cardErrors.textContent = 'Confirmation Stripe inattendue.';
+    submitButton.disabled = false;
+
+} catch (error) {
+    console.error('Erreur inattendue lors du paiement:', error);
+    cardErrors.textContent = 'Erreur serveur. Veuillez réessayer.';
+    submitButton.disabled = false;
+}
+    });
+
     card.on('change', function(event) {
-        if (event.complete) {
-            // Le champ de carte est complet
-        } else if (event.error) {
+        if (event.error) {
             cardErrors.textContent = event.error.message;
         } else {
             cardErrors.textContent = '';
@@ -720,16 +720,13 @@ async function fetchShippingCostsAndRelayPoints() {
         toggleSubmitButton();
     });
 
-    // Recharger la liste des points relais quand la page est chargée et que l'adresse est complète (au cas où elle soit pré-remplie)
-    // Et initialiser le mode de livraison si déjà pré-rempli
     if (shippingAddressInput.value && shippingPostalCodeInput.value && shippingCityInput.value && shippingCountrySelect.value) {
         fetchShippingCostsAndRelayPoints();
     }
-    // Assurer que le lien d'info de remise en main propre est visible si le mode est sélectionné au chargement
+
     if (deliveryModeSelect.value === 'main_propre') {
         handoverInfoLink.classList.remove('d-none');
     }
-
 </script>
 @endpush
 @endsection

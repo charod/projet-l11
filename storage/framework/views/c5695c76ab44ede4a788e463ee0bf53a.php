@@ -117,14 +117,15 @@
     }
 </style>
 
-<div class="page-wrapper">
+<div class="page-wrapper py-4" style="background-color: #f8f9fa; min-height: 100vh;">
     <div class="container">
-        <div class="header-section fade-up">
+        
+        <div class="header-section d-flex justify-content-between align-items-center mb-5 fade-up">
             <div>
-                <h1 class="page-title">Mes Ventes</h1>
+                <h1 class="fw-800 text-dark mb-1" style="font-size: 2rem;">Mes Ventes</h1>
                 <p class="text-muted">Suivez l'état de vos transactions en temps réel.</p>
             </div>
-            <a href="<?php echo e(route('user.disputes')); ?>" class="btn-litige shadow-sm">
+            <a href="<?php echo e(route('disputes.index')); ?>" class="btn btn-outline-danger rounded-pill px-4 py-2 fw-bold shadow-sm bg-white">
                 <i class="fas fa-shield-alt me-2"></i>Mes Litiges
             </a>
         </div>
@@ -132,7 +133,7 @@
         <?php if($articles->isEmpty()): ?>
             <div class="text-center py-5 my-5 fade-up">
                 <div class="empty-state mx-auto" style="max-width: 500px;">
-                    <div class="mb-5">
+                    <div class="mb-4">
                         <i class="bi bi-inbox display-1 text-primary opacity-25"></i>
                     </div>
                     <h3 class="fw-bold text-dark mb-3">Rien pour le moment</h3>
@@ -145,65 +146,197 @@
         <?php else: ?>
             <div class="row g-4">
                 <?php $__currentLoopData = $articles; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $index => $article): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?>
-                    <?php
-                        $currentOrderItem = $article->orderItems->firstWhere(fn($item) => $item->order && !in_array($item->order->status, [\App\Enums\OrderStatus::CANCELLED, \App\Enums\OrderStatus::COMPLETED]));
-                        $soldOrderItem = $article->orderItems->firstWhere(fn($item) => $item->order && $item->order->status === \App\Enums\OrderStatus::COMPLETED);
-                        $hasDispute = $article->orderItems->contains(fn($item) => $item->order && $item->order->dispute);
-                    ?>
+             <?php
+    $currentOrder = $article->orderItems->first()?->order;
+    $hasDispute = $currentOrder?->dispute;
 
+    $deliveryMode = $currentOrder?->transaction?->delivery_mode;
+
+    $orderStatus = $currentOrder?->status?->value;
+
+    $shippingStatus = $currentOrder?->shipping?->status;
+
+    $articleStatus = is_object($article->status) && isset($article->status->value)
+        ? $article->status->value
+        : $article->status;
+
+    $status = null;
+    $progress = 0;
+    $statusLabel = 'Aucune transaction';
+
+    // MAIN PROPRE : on suit la commande
+    if ($currentOrder && $deliveryMode === 'main_propre') {
+        $status = $orderStatus;
+
+        switch ($orderStatus) {
+            case 'paid':
+            case 'processing':
+                $progress = 20;
+                $statusLabel = 'Paiement validé';
+                break;
+
+            case 'pending_scheduling':
+                $progress = 45;
+                $statusLabel = 'Planification du rendez-vous';
+                break;
+
+            case 'scheduled':
+                $progress = 75;
+                $statusLabel = 'Rendez-vous confirmé';
+                break;
+
+            case 'delivered':
+                $progress = 90;
+                $statusLabel = 'Remise effectuée';
+                break;
+
+            case 'completed':
+                $progress = 100;
+                $statusLabel = 'Transaction terminée';
+                break;
+
+            case 'cancelled':
+                $progress = 0;
+                $statusLabel = 'Commande annulée';
+                break;
+
+            default:
+                $progress = 10;
+                $statusLabel = ucfirst(str_replace('_', ' ', $orderStatus ?? 'en attente'));
+                break;
+        }
+    }
+
+    // LIVRAISON / MONDIAL RELAY : priorité au shipping, sinon fallback sur article
+    elseif ($currentOrder) {
+        $status = $shippingStatus ?: $articleStatus;
+
+        if ($shippingStatus) {
+            switch ($shippingStatus) {
+                case 'pending':
+                    $progress = 25;
+                    $statusLabel = 'Préparation';
+                    break;
+
+                case 'shipped':
+                    $progress = 66;
+                    $statusLabel = 'Colis expédié';
+                    break;
+
+                case 'delivered':
+                    $progress = 100;
+                    $statusLabel = 'Colis livré';
+                    break;
+
+                case 'cancelled':
+                    $progress = 0;
+                    $statusLabel = 'Commande annulée';
+                    break;
+
+                default:
+                    $progress = 15;
+                    $statusLabel = ucfirst(str_replace('_', ' ', $shippingStatus));
+                    break;
+            }
+        } else {
+            switch ($articleStatus) {
+                case 'reserved':
+                case 'paid':
+                case 'processing':
+                    $progress = 25;
+                    $statusLabel = 'Commande validée';
+                    break;
+
+                case 'shipped':
+                    $progress = 66;
+                    $statusLabel = 'Article expédié';
+                    break;
+
+                case 'delivered':
+                    $progress = 90;
+                    $statusLabel = 'Article livré';
+                    break;
+
+                case 'completed':
+                case 'sold':
+                    $progress = 100;
+                    $statusLabel = 'Transaction terminée';
+                    break;
+
+                case 'cancelled':
+                    $progress = 0;
+                    $statusLabel = 'Commande annulée';
+                    break;
+
+                default:
+                    $progress = 15;
+                    $statusLabel = ucfirst(str_replace('_', ' ', $articleStatus ?? 'en attente'));
+                    break;
+            }
+        }
+    }
+?>
                     <div class="col-lg-4 col-md-6 fade-up" style="animation-delay: <?php echo e($index * 0.1); ?>s">
-                        <div class="modern-card">
-                            <div class="image-container">
-                                <?php if($hasDispute): ?>
-                                    <div class="status-overlay">
-                                        <span class="badge-modern bg-vendu"><i class="fas fa-exclamation-triangle me-1"></i> Litige</span>
-                                    </div>
-                                <?php endif; ?>
-                                <img src="<?php echo e($article->photos->count() > 0 ? $article->photos->first()->url : 'https://via.placeholder.com/400x300'); ?>" alt="<?php echo e($article->name); ?>">
-                            </div>
+                        <div class="card border-0 bg-transparent h-100 position-relative favorite-card-vinted">
+                            
+                            <a href="<?php echo e(route('articles.show', $article)); ?>" class="stretched-link"></a>
 
-                            <div class="card-body-modern">
-                                <h3 class="article-name text-truncate h5 fw-bold"><?php echo e($article->name); ?></h3>
-                                <div class="price-tag"><?php echo e(number_format($article->price, 2)); ?> €</div>
+                            
+                            <div class="position-relative rounded-4 overflow-hidden mb-2 shadow-sm" style="height: 200px;">
+                                <img src="<?php echo e($article->photos->first()?->url ?? 'https://via.placeholder.com/400x300'); ?>" 
+                                     class="w-100 h-100 object-fit-cover <?php echo e(in_array($status, ['completed', 'cancelled']) ? 'opacity-75 grayscale' : ''); ?>" 
+                                     alt="<?php echo e($article->name); ?>">
+
                                 
-                                <div class="mt-auto">
-                                    <?php if($currentOrderItem): ?>
-                                        <span class="badge-modern bg-cours w-100 d-block text-center">
-                                            En cours : <?php echo e($currentOrderItem->order->status->value); ?>
+                                <div class="position-absolute top-0 start-0 m-2 d-flex flex-column gap-1" style="z-index: 5;">
+                                    <?php if($hasDispute): ?>
+                                        <span class="badge bg-danger rounded-pill px-2 py-1 shadow-sm" style="font-size: 0.65rem;">
+                                            <i class="fas fa-exclamation-triangle me-1"></i> LITIGE
+                                        </span>
+                                    <?php endif; ?>
+                                    <?php if($status): ?>
+                                        <span class="badge bg-dark rounded-pill px-2 py-1 shadow-sm text-uppercase" style="font-size: 0.65rem; opacity: 0.9;">
+                                            <?php echo e($status); ?>
 
                                         </span>
-                                    <?php elseif($soldOrderItem): ?>
-                                        <span class="badge-modern bg-vendu w-100 d-block text-center">Vendu</span>
                                     <?php endif; ?>
                                 </div>
+
+                                
+                                <?php if($currentOrder && $status != 'cancelled'): ?>
+                                    <div class="position-absolute bottom-0 w-100 px-3 pb-3" style="z-index: 3;">
+                                        <div class="progress rounded-pill shadow-sm" style="height: 6px; background: rgba(255,255,255,0.4); backdrop-filter: blur(4px);">
+                                            <div class="progress-bar <?php echo e($status == 'completed' ? 'bg-success' : 'bg-primary'); ?> progress-bar-striped progress-bar-animated" 
+                                                 role="progressbar" 
+                                                 style="width: <?php echo e($progress); ?>%">
+                                            </div>
+                                        </div>
+                                    </div>
+                                <?php endif; ?>
                             </div>
 
-                            <div class="card-actions">
-                                <a href="<?php echo e(route('articles.show', $article)); ?>" class="btn-manage text-decoration-none fw-bold">
-                                    Gérer <i class="fas fa-arrow-right ms-1"></i>
-                                </a>
+                            
+                            <div class="px-1">
+                                <h6 class="fw-600 text-dark mb-1 text-truncate" style="font-size: 1rem;"><?php echo e($article->name); ?></h6>
+                                <div class="fw-800 text-primary mb-2" style="font-size: 1.2rem;">
+                                    <?php echo e(number_format($article->price, 0, ',', ' ')); ?> €
+                                </div>
+
                                 
-                                <div class="dropdown">
-                                    <button class="btn btn-sm btn-light rounded-circle" data-bs-toggle="dropdown">
-                                        <i class="fas fa-ellipsis-h"></i>
-                                    </button>
-                                    <ul class="dropdown-menu dropdown-menu-end shadow border-0">
-                                        <?php $__currentLoopData = $article->orderItems; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $orderItem): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?>
-                                            <?php if($orderItem->order): ?>
-                                                <li><a class="dropdown-item" href="<?php echo e(route('user.order.show', $orderItem->order)); ?>">Commande #<?php echo e($orderItem->order->id); ?></a></li>
-                                                <?php if(!$orderItem->order->dispute): ?>
-                                                    <li>
-                                                        <button class="dropdown-item text-danger" 
-                                                                data-bs-toggle="modal" 
-                                                                data-bs-target="#disputeModal" 
-                                                                data-order-id="<?php echo e($orderItem->order->id); ?>">
-                                                            Signaler un problème
-                                                        </button>
-                                                    </li>
-                                                <?php endif; ?>
+                                <div class="d-flex align-items-center text-muted" style="font-size: 0.8rem;">
+                                    <?php if($currentOrder): ?>
+                                        <i class="bi bi- megaphone me-2 text-primary"></i>
+                                        <span class="fw-500">
+                                            <?php if($progress == 0): ?> Annulée / En attente
+                                            <?php elseif($progress <= 33): ?> Prêt à être envoyé
+                                            <?php elseif($progress <= 66): ?> Colis en cours de livraison
+                                            <?php elseif($progress <= 75): ?> Remise programmée
+                                            <?php else: ?> Transaction terminée
                                             <?php endif; ?>
-                                        <?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?>
-                                    </ul>
+                                        </span>
+                                    <?php else: ?>
+                                        <span class="opacity-50 italic">Aucune transaction</span>
+                                    <?php endif; ?>
                                 </div>
                             </div>
                         </div>
@@ -211,6 +344,7 @@
                 <?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?>
             </div>
 
+            
             <div class="mt-5 d-flex justify-content-center">
                 <?php echo e($articles->links()); ?>
 
@@ -218,6 +352,44 @@
         <?php endif; ?>
     </div>
 </div>
+
+<style>
+    .fw-800 { font-weight: 800; }
+    .fw-600 { font-weight: 600; }
+    .fw-500 { font-weight: 500; }
+
+    .favorite-card-vinted {
+        transition: transform 0.25s ease;
+    }
+    
+    .favorite-card-vinted:hover {
+        transform: translateY(-5px);
+    }
+
+    .grayscale {
+        filter: grayscale(100%);
+    }
+
+    .object-fit-cover {
+        object-fit: cover;
+    }
+
+    /* Animation Fade Up */
+    .fade-up {
+        animation: fadeInUp 0.5s ease forwards;
+        opacity: 0;
+    }
+
+    @keyframes fadeInUp {
+        from { opacity: 0; transform: translateY(20px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+
+    .btn-litige:hover {
+        background-color: #dc3545;
+        color: white !important;
+    }
+</style>
 
 <div class="modal fade" id="disputeModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">

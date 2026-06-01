@@ -1,228 +1,435 @@
 <?php
-    // Logique de récupération des offres
-    $acceptedOffers = $article->offers()
-        ->where('is_accepted', true)
-        ->where(function ($query) {
-            $query->whereDoesntHave('transaction')
-                  ->orWhereHas('transaction', fn($q) => $q->where('status', '!=', 'paid'));
-        })
-        ->with('user')
-        ->latest('accepted_at')
-        ->get();
-        
-    $pendingOffers = $article->offers()
-        ->where('is_accepted', false)
-        ->where('is_rejected', false)
-        ->whereNull('expired_at')
-        ->with('user')
-        ->get();
+    $latestOffer = $article->offers()
+        ->latest()
+        ->first();
+
+    $offerState = null;
+    $acceptedAt = null;
+    $reservedUntil = null;
+    $expiresAt = null;
+    $isPriorityActive = false;
+    $isAcceptedExpired = false;
+
+    if ($latestOffer) {
+        if ($latestOffer->is_rejected || $latestOffer->status === 'rejected' || $latestOffer->status === 'canceled') {
+            $offerState = 'rejected';
+        } elseif ($latestOffer->is_accepted) {
+            $acceptedAt = \Carbon\Carbon::parse($latestOffer->accepted_at ?? $latestOffer->updated_at);
+            $reservedUntil = $latestOffer->reserved_until
+                ? \Carbon\Carbon::parse($latestOffer->reserved_until)
+                : $acceptedAt->copy()->addHour();
+
+            $expiresAt = $latestOffer->expires_at
+                ? \Carbon\Carbon::parse($latestOffer->expires_at)
+                : $acceptedAt->copy()->addHours(48);
+
+            $isPriorityActive = now()->lessThan($reservedUntil);
+            $isAcceptedExpired = now()->greaterThan($expiresAt);
+
+            $offerState = $isAcceptedExpired ? 'expired' : 'accepted';
+        } else {
+            $pendingExpiresAt = $latestOffer->expired_at
+                ? \Carbon\Carbon::parse($latestOffer->expired_at)
+                : null;
+
+            $offerState = ($pendingExpiresAt && now()->greaterThan($pendingExpiresAt))
+                ? 'expired'
+                : 'pending';
+        }
+    }
 ?>
 
-<div class="container-fluid px-0">
-    
-    <?php if($pendingOffers->isNotEmpty()): ?>
-        <div class="border rounded-4 p-4 bg-info bg-opacity-10 mb-4 shadow-sm">
-            <h5 class="text-info mb-4 fw-bold d-flex align-items-center gap-2">
-                <i class="bi bi-hourglass-split fs-4"></i>
-                Offres reçues – Réponse attendue (<?php echo e($pendingOffers->count()); ?>)
-            </h5>
-            <div class="row g-3">
-                <?php $__currentLoopData = $pendingOffers; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $offer): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?>
-                    <?php
-                        $expiredAt = \Carbon\Carbon::parse($offer->expired_at);
-                        $isExpired = now()->greaterThan($expiredAt);
-                        $remaining = $isExpired ? 'Expirée' : now()->diffForHumans($expiredAt, \Carbon\CarbonInterface::DIFF_ABSOLUTE);
-                    ?>
-                    <div class="col-12">
-                        <div class="bg-white rounded-4 shadow-sm p-3 border-start border-info border-4">
-                            <div class="d-flex justify-content-between align-items-center">
-                                <div class="d-flex align-items-center gap-3">
-                                    <img src="<?php echo e($offer->user->avatar ?? asset('images/default-avatar.png')); ?>" class="rounded-circle" style="width:45px;height:45px;object-fit:cover;">
-                                    <div>
-                                        <span class="fw-bold"><?php echo e($offer->user->name); ?></span> propose 
-                                        <span class="text-success fw-bold"><?php echo e(number_format($offer->amount, 0, ',', ' ')); ?> €</span>
-                                    </div>
-                                </div>
-                                <div class="text-end">
-                                    <span class="badge <?php echo e($isExpired ? 'bg-danger' : 'bg-info'); ?> px-3 py-2">
-                                        <i class="bi bi-clock me-1"></i> 
-                                        <?php echo e($isExpired ? 'Délai dépassé' : 'Expire dans ' . $remaining); ?>
+<?php if($latestOffer): ?>
+<div class="chat-system-stack">
+    <div class="chat-system-block">
+        <div class="chat-system-head">
+            <span class="chat-system-title <?php echo e(in_array($offerState, ['accepted','expired']) ? 'warning' : ''); ?>">
+                <?php if($offerState === 'pending'): ?>
+                    <i class="bi bi-hourglass-split me-2"></i>Dernière offre reçue
+                <?php elseif($offerState === 'accepted'): ?>
+                    <i class="bi bi-clock-history me-2"></i>Offre acceptée
+                <?php elseif($offerState === 'rejected'): ?>
+                    <i class="bi bi-x-circle me-2"></i>Offre refusée
+                <?php else: ?>
+                    <i class="bi bi-exclamation-circle me-2"></i>Offre expirée
+                <?php endif; ?>
+            </span>
 
-                                    </span>
-                                </div>
-                            </div>
-                        </div>
+            <span class="chat-system-counter <?php echo e(in_array($offerState, ['accepted','expired']) ? 'warning' : ''); ?>">1</span>
+        </div>
+
+        <div class="chat-system-list">
+            <div class="chat-system-item <?php echo e($offerState); ?>" id="offer-item-<?php echo e($latestOffer->id); ?>">
+                <div class="chat-system-item-main">
+                    <div class="chat-system-item-title"><?php echo e($article->name); ?></div>
+
+                    <div class="chat-system-item-sub">
+                        <?php if($offerState === 'pending'): ?>
+                            En attente de votre réponse
+                        <?php elseif($offerState === 'accepted'): ?>
+                            Acceptée le <?php echo e($acceptedAt->format('d/m à H:i')); ?>
+
+                        <?php elseif($offerState === 'rejected'): ?>
+                            Cette offre a été refusée
+                        <?php else: ?>
+                            Cette offre n’est plus active
+                        <?php endif; ?>
                     </div>
-                <?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?>
+
+                    <?php if($offerState === 'pending'): ?>
+                        <div class="chat-system-actions">
+                            <form method="POST" action="<?php echo e(route('offers.accept', $latestOffer->id)); ?>" class="d-inline">
+                                <?php echo csrf_field(); ?>
+                                <?php echo method_field('PATCH'); ?>
+                                <button type="submit" class="chat-system-btn success">
+                                    <i class="bi bi-check-lg me-1"></i>Accepter
+                                </button>
+                            </form>
+
+                            <form method="POST" action="<?php echo e(route('offers.reject', $latestOffer->id)); ?>" class="d-inline">
+                                <?php echo csrf_field(); ?>
+                                <?php echo method_field('PATCH'); ?>
+                                <button type="submit" class="chat-system-btn danger">
+                                    <i class="bi bi-x-lg me-1"></i>Refuser
+                                </button>
+                            </form>
+                        </div>
+                    <?php endif; ?>
+
+                    <?php if($offerState === 'accepted'): ?>
+                        <div class="chat-system-meta-row">
+                            <span id="offer-badge-<?php echo e($latestOffer->id); ?>">
+                                <?php if($isPriorityActive): ?>
+                                    <span class="chat-system-chip primary">Réservée</span>
+                                <?php else: ?>
+                                    <span class="chat-system-chip dark">Vente libre</span>
+                                <?php endif; ?>
+                            </span>
+
+                            <span class="chat-system-timer"
+                                  id="offer-timer-<?php echo e($latestOffer->id); ?>"
+                                  data-reserved="<?php echo e($reservedUntil->toIso8601String()); ?>"
+                                  data-expires="<?php echo e($expiresAt->toIso8601String()); ?>">
+                            </span>
+                        </div>
+
+                        <div class="chat-system-note" id="offer-msg-<?php echo e($latestOffer->id); ?>">
+                            <?php echo e($isPriorityActive ? 'Priorité exclusive en cours' : 'Visible par tous'); ?>
+
+                        </div>
+                    <?php endif; ?>
+                </div>
+
+                <div class="chat-system-item-side">
+                    <div class="chat-system-price">
+                        <?php echo e(number_format($latestOffer->amount, 0, ',', ' ')); ?> €
+                    </div>
+                </div>
             </div>
         </div>
-    <?php endif; ?>
-
-    
-    <?php if($acceptedOffers->isNotEmpty()): ?>
-        <div class="border rounded-4 p-4 bg-warning bg-opacity-10 mt-4 shadow-sm">
-            <h5 class="text-warning mb-4 fw-bold d-flex align-items-center gap-2">
-                <i class="bi bi-clock-history fs-4"></i>
-                Offres acceptées – En attente de paiement (<?php echo e($acceptedOffers->count()); ?>)
-            </h5>
-
-            <div class="row g-3">
-                <?php $__currentLoopData = $acceptedOffers; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $offer): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?>
-                    <?php
-                        $acceptedAt = \Carbon\Carbon::parse($offer->accepted_at);
-                        // On définit les échéances
-                        $reservedUntil = $acceptedAt->copy()->addHour(); 
-                        $expiresAt = $acceptedAt->copy()->addHours(48);
-
-                        $isPriorityActive = now()->lessThan($reservedUntil);
-                        $isExpired = now()->greaterThan($expiresAt);
-                        $canRelance = now()->greaterThan($acceptedAt->copy()->addHours(24)) && !$isExpired;
-                    ?>
-
-                    <div class="col-12">
-                        <div class="bg-white rounded-4 shadow-sm p-4 transition-all <?php echo e($isPriorityActive ? 'border-start border-primary border-4' : ''); ?>" id="card-<?php echo e($offer->id); ?>">
-                            <div class="d-flex flex-column flex-md-row align-items-start align-items-md-center justify-content-between gap-4">
-
-                                
-                                <div class="d-flex align-items-center gap-3 flex-grow-1">
-                                    <img src="<?php echo e($offer->user->avatar ?? asset('images/default-avatar.png')); ?>"
-                                         class="rounded-circle object-fit-cover shadow-sm"
-                                         style="width:60px;height:60px;">
-                                    <div>
-                                        <strong class="fs-5"><?php echo e($offer->user->name); ?></strong>
-                                        <div class="fs-3 fw-bold text-success mt-1">
-                                            <?php echo e(number_format($offer->amount, 0, ',', ' ')); ?> €
-                                        </div>
-                                        <small class="text-muted">Acceptée le <?php echo e($acceptedAt->format('d/m/Y à H:i')); ?></small>
-                                    </div>
-                                </div>
-
-                                
-                                <div class="text-md-end" style="min-width: 280px;">
-                                    <div id="status-badge-<?php echo e($offer->id); ?>">
-                                        <?php if($isPriorityActive): ?>
-                                            <span class="badge bg-primary fs-6 px-3 py-2 mb-2 animate__animated animate__pulse animate__infinite">
-                                                <i class="bi bi-shield-lock-fill me-1"></i> RÉSERVÉ EXCLUSIVEMENT
-                                            </span>
-                                        <?php elseif($isExpired): ?>
-                                            <span class="badge bg-danger fs-6 px-3 py-2 mb-2">OFFRE EXPIRÉE</span>
-                                        <?php else: ?>
-                                            <span class="badge bg-dark fs-6 px-3 py-2 mb-2">
-                                                <i class="bi bi-unlock-fill me-1"></i> VENTE LIBRE
-                                            </span>
-                                        <?php endif; ?>
-                                    </div>
-
-                                    <div class="fw-bold fs-4 mb-1" id="timer-<?php echo e($offer->id); ?>" 
-                                         data-reserved="<?php echo e($reservedUntil->toIso8601String()); ?>" 
-                                         data-expires="<?php echo e($expiresAt->toIso8601String()); ?>">
-                                        
-                                    </div>
-
-                                    <div class="small fw-medium mb-3" id="msg-<?php echo e($offer->id); ?>">
-                                        <?php if($isPriorityActive): ?>
-                                            <span class="text-primary">Priorité exclusive en cours</span>
-                                        <?php elseif(!$isExpired): ?>
-                                            <span class="text-muted">L'article est de nouveau visible par tous</span>
-                                        <?php endif; ?>
-                                    </div>
-
-                                    <?php if($canRelance): ?>
-                                        <form method="POST" action="<?php echo e(route('offers.relance', $offer->id)); ?>" onsubmit="event.preventDefault(); relancerOffre(this, <?php echo e($offer->id); ?>)">
-                                            <?php echo csrf_field(); ?>
-                                            <button type="submit" class="btn btn-outline-primary btn-sm px-4 rounded-pill">
-                                                <i class="bi bi-bell me-1"></i> Relancer l'acheteur
-                                            </button>
-                                        </form>
-                                    <?php endif; ?>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                <?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?>
-            </div>
-        </div>
-    <?php endif; ?>
+    </div>
 </div>
+<?php endif; ?>
+
+<style>
+    .chat-system-item.pending{
+    background:#f8fafc;
+}
+
+.chat-system-item.accepted{
+    background:#fffdfa;
+}
+
+.chat-system-item.rejected{
+    background:#fef2f2;
+}
+
+.chat-system-item.expired{
+    background:#f8fafc;
+    opacity:.75;
+}
+
+.chat-system-btn.success{
+    background:#ecfdf5;
+    color:#047857;
+}
+
+.chat-system-btn.danger{
+    background:#fef2f2;
+    color:#b91c1c;
+}
+.chat-system-stack{
+    display:flex;
+    flex-direction:column;
+    gap:10px;
+    width:100%;
+}
+
+.chat-system-flash{
+    display:flex;
+    align-items:center;
+    padding:10px 12px;
+    border-radius:14px;
+    font-size:.8rem;
+    font-weight:800;
+    line-height:1.2;
+}
+
+.chat-system-flash.danger{
+    background:#fef2f2;
+    color:#b91c1c;
+    border:1px solid #fecaca;
+}
+
+.chat-system-block{
+    background:#ffffff;
+    border:1px solid #e5e7eb;
+    border-radius:16px;
+    padding:10px;
+}
+
+.chat-system-head{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:8px;
+    margin-bottom:8px;
+}
+
+.chat-system-title{
+    font-size:.83rem;
+    font-weight:900;
+    color:#0f172a;
+}
+
+.chat-system-title.warning{
+    color:#b45309;
+}
+
+.chat-system-counter{
+    min-width:24px;
+    height:24px;
+    padding:0 8px;
+    border-radius:999px;
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    background:#eff6ff;
+    color:#2563eb;
+    font-size:.72rem;
+    font-weight:900;
+}
+
+.chat-system-counter.warning{
+    background:#fff7ed;
+    color:#b45309;
+}
+
+.chat-system-list{
+    display:flex;
+    flex-direction:column;
+    gap:8px;
+}
+
+.chat-system-item{
+    display:flex;
+    align-items:flex-start;
+    justify-content:space-between;
+    gap:10px;
+    background:#f8fafc;
+    border:1px solid #e5e7eb;
+    border-radius:14px;
+    padding:10px;
+}
+
+.chat-system-item.accepted{
+    background:#fffdfa;
+}
+
+.chat-system-item-main{
+    flex:1;
+    min-width:0;
+}
+
+.chat-system-item-side{
+    flex-shrink:0;
+}
+
+.chat-system-item-title{
+    font-size:.84rem;
+    font-weight:800;
+    color:#111827;
+    line-height:1.25;
+}
+
+.chat-system-item-sub{
+    font-size:.73rem;
+    color:#6b7280;
+    margin-top:2px;
+    line-height:1.2;
+}
+
+.chat-system-price{
+    font-size:.9rem;
+    font-weight:900;
+    color:#16a34a;
+    white-space:nowrap;
+}
+
+.chat-system-meta-row{
+    display:flex;
+    align-items:center;
+    gap:8px;
+    flex-wrap:wrap;
+    margin-top:8px;
+}
+
+.chat-system-chip{
+    display:inline-flex;
+    align-items:center;
+    padding:5px 9px;
+    border-radius:999px;
+    font-size:.68rem;
+    font-weight:800;
+    line-height:1;
+}
+
+.chat-system-chip.primary{
+    background:#dbeafe;
+    color:#1d4ed8;
+}
+
+.chat-system-chip.dark{
+    background:#e5e7eb;
+    color:#111827;
+}
+
+.chat-system-timer{
+    font-size:.72rem;
+    font-weight:800;
+    color:#111827;
+}
+
+.chat-system-note{
+    font-size:.72rem;
+    color:#64748b;
+    margin-top:6px;
+    line-height:1.2;
+}
+
+.chat-system-actions{
+    margin-top:8px;
+}
+
+.chat-system-btn{
+    border:none;
+    background:#eff6ff;
+    color:#2563eb;
+    font-size:.74rem;
+    font-weight:800;
+    border-radius:999px;
+    padding:7px 10px;
+}
+
+.chat-system-btn:hover{
+    background:#dbeafe;
+}
+
+@media (max-width: 768px){
+    .chat-system-item{
+        gap:8px;
+    }
+
+    .chat-system-price{
+        font-size:.84rem;
+    }
+
+    .chat-system-timer{
+        font-size:.7rem;
+    }
+}
+</style>
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
-    const timerElements = document.querySelectorAll('[id^="timer-"]');
+    const timerElements = document.querySelectorAll('[id^="offer-timer-"]');
 
-    function updateCounters() {
+    function formatSeconds(s) {
+        const h = String(Math.floor(s / 3600)).padStart(2, '0');
+        const m = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
+        const sec = String(Math.floor(s % 60)).padStart(2, '0');
+        return `${h}h ${m}m ${sec}s`;
+    }
+
+    function updateOfferTimers() {
         const now = new Date().getTime();
 
         timerElements.forEach(el => {
-            const id = el.id.split('-')[1];
+            const id = el.id.replace('offer-timer-', '');
             const reservedDate = new Date(el.dataset.reserved).getTime();
             const expiresDate = new Date(el.dataset.expires).getTime();
-            
-            const badgeBox = document.getElementById(`status-badge-${id}`);
-            const msgBox = document.getElementById(`msg-${id}`);
-            const cardBox = document.getElementById(`card-${id}`);
 
-            let diffReserved = Math.floor((reservedDate - now) / 1000);
-            let diffTotal = Math.floor((expiresDate - now) / 1000);
+            const badgeBox = document.getElementById(`offer-badge-${id}`);
+            const msgBox = document.getElementById(`offer-msg-${id}`);
+            const itemBox = document.getElementById(`offer-item-${id}`);
+
+            const diffReserved = Math.floor((reservedDate - now) / 1000);
+            const diffTotal = Math.floor((expiresDate - now) / 1000);
 
             if (diffReserved > 0) {
-                // PHASE PRIORITÉ : on affiche le temps avant la fin de l'exclusivité
-                el.innerHTML = format(diffReserved);
-                el.className = "fw-bold fs-4 mb-1 text-primary";
-            } else if (diffTotal > 0) {
-                // PHASE VENTE LIBRE : on affiche le temps avant l'expiration totale
-                el.innerHTML = format(diffTotal);
-                el.className = "fw-bold fs-4 mb-1 text-dark";
-                
-                // Mise à jour visuelle si on vient de basculer
-                if (badgeBox.querySelector('.bg-primary')) {
-                    badgeBox.innerHTML = '<span class="badge bg-dark fs-6 px-3 py-2 mb-2 animate__animated animate__fadeIn"><i class="bi bi-unlock-fill me-1"></i> VENTE LIBRE</span>';
-                    msgBox.innerHTML = '<span class="text-muted animate__animated animate__fadeIn">L\'article est de nouveau visible par tous</span>';
-                    cardBox.classList.remove('border-start', 'border-primary', 'border-4');
-                }
-            } else {
-                // EXPIRÉ
-                el.innerHTML = "00h 00m 00s";
-                el.className = "fw-bold fs-4 mb-1 text-danger";
-                badgeBox.innerHTML = '<span class="badge bg-danger fs-6 px-3 py-2 mb-2">OFFRE EXPIRÉE</span>';
-                msgBox.innerHTML = '<span class="text-danger">Délai de paiement dépassé</span>';
+                el.textContent = formatSeconds(diffReserved);
+                badgeBox.innerHTML = `<span class="chat-system-chip primary">Réservée</span>`;
+                msgBox.textContent = 'Priorité exclusive en cours';
+                return;
+            }
+
+            if (diffTotal > 0) {
+                el.textContent = formatSeconds(diffTotal);
+                badgeBox.innerHTML = `<span class="chat-system-chip dark">Vente libre</span>`;
+                msgBox.textContent = 'Achetable par tous';
+                return;
+            }
+
+            if (itemBox) {
+                itemBox.remove();
             }
         });
     }
 
-    function format(s) {
-        const h = String(Math.floor(s / 3600)).padStart(2, '0');
-        const m = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
-        const s_ = String(Math.floor(s % 60)).padStart(2, '0');
-        return h + "h " + m + "m " + s_ + "s";
-    }
-
-    // Lancement immédiat puis toutes les secondes
-    updateCounters();
-    setInterval(updateCounters, 1000);
+    updateOfferTimers();
+    setInterval(updateOfferTimers, 1000);
 });
 
-function relancerOffre(form, id) {
+function relancerOffreSystem(form) {
     const btn = form.querySelector('button');
+    const oldHtml = btn.innerHTML;
+
     btn.disabled = true;
-    btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Envoi';
 
     fetch(form.action, {
         method: 'POST',
         headers: {
             'X-CSRF-TOKEN': '<?php echo e(csrf_token()); ?>',
-            'Accept': 'application/json'
+            'Accept': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest'
         }
     })
     .then(res => res.json())
     .then(data => {
-        if(data.success) {
-            btn.className = "btn btn-success btn-sm px-4 rounded-pill disabled";
-            btn.innerHTML = '<i class="bi bi-check-circle"></i> Relancé';
+        if (data.success) {
+            btn.innerHTML = '<i class="bi bi-check-circle me-1"></i>Relancé';
+            btn.style.background = '#ecfdf5';
+            btn.style.color = '#047857';
+            return;
         }
+
+        btn.disabled = false;
+        btn.innerHTML = oldHtml;
     })
     .catch(() => {
         btn.disabled = false;
-        btn.innerHTML = 'Erreur';
+        btn.innerHTML = oldHtml;
     });
 }
 </script><?php /**PATH C:\xampp\projet-l11\resources\views/partials/seller_accepted_offer_pending_payment.blade.php ENDPATH**/ ?>

@@ -6,7 +6,6 @@
 ])
 
 @php
-    // On force le dernier RDV si pas passé
     $latestAppointment = $latestAppointment ?? $shipping->handoverAppointments()
         ->whereIn('status', ['proposed', 'accepted'])
         ->latest('appointment_at')
@@ -25,9 +24,8 @@
 
     $isDelivered = $shipping->status === 'delivered';
 
-    // PARTENAIRE À NOTER – ON PREND DANS L'ORDER OU DANS L'ARTICLE
     $partner = $isSeller
-        ? ($order?->user ?? $article->buyer ?? $article->user)
+        ? ($order?->user ?? null)
         : ($article->user ?? $order?->seller ?? null);
 
     $transactionId = $shipping->order->transaction->id ?? null;
@@ -35,368 +33,543 @@
     $hasLeftReview = \App\Models\Avis::where('author_id', Auth::id())
         ->where('article_id', $article->id)
         ->exists();
+
+    $validationCode = strtoupper($shipping->validation_code ?? '------');
+    $qrUrl = route('handover.validate-by-qr', [
+        'shipping' => $shipping->id,
+        'code' => $validationCode
+    ]);
 @endphp
 
-<div class="border rounded-3 p-4 bg-light">
-    <div class="d-flex align-items-center gap-3 mb-4">
-        <i class="bi bi-person-walking fs-2 text-primary"></i>
-        <h5 class="mb-0 fw-bold">Remise en main propre</h5>
+<div class="handover-chat-card">
+    <div class="handover-chat-top">
+        <div class="handover-chat-icon">
+            <i class="bi bi-person-walking"></i>
+        </div>
+
+        <div class="handover-chat-main">
+            <div class="handover-chat-title">Remise en main propre</div>
+
+            @if($isDelivered)
+                <div class="handover-chat-sub success">
+                    Article remis avec succès
+                </div>
+            @elseif($latestAppointment?->status === 'accepted')
+                <div class="handover-chat-sub success">
+                    RDV confirmé • {{ $date->format('d/m') }} à {{ $date->format('H\hi') }}
+                </div>
+            @elseif($latestAppointment)
+                <div class="handover-chat-sub info">
+                    Proposition en attente • {{ $date->format('d/m') }} à {{ $date->format('H\hi') }}
+                </div>
+            @else
+                <div class="handover-chat-sub muted">
+                    Aucun rendez-vous proposé
+                </div>
+            @endif
+        </div>
+
+        @if($latestAppointment?->status === 'accepted')
+            <div class="handover-chat-code-inline">
+                {{ $validationCode }}
+            </div>
+        @endif
     </div>
 
-    {{-- 1. COMMANDE CLÔTURÉE (priorité absolue) --}}
+    {{-- LIVRÉ --}}
     @if($isDelivered)
-        <div class="alert alert-success text-center p-5 rounded-3 shadow-sm">
-            <i class="bi bi-check-circle-fill fs-1 text-success"></i>
-            <h4 class="mt-3 mb-2">Commande clôturée</h4>
-            <p class="mb-0 text-success fw-bold">
-                L'article a été remis en main propre avec succès
-            </p>
-            <div class="mt-4">
-                <i class="bi bi-trophy fs-1 text-warning"></i>
-            </div>
+        <div class="handover-chat-actions">
+            @if($partner && !$hasLeftReview)
+                <button type="button"
+                        class="btn btn-sm handover-btn-primary"
+                        data-bs-toggle="modal"
+                        data-bs-target="#reviewModal">
+                    <i class="bi bi-star-fill me-1"></i> Noter
+                </button>
+            @elseif($hasLeftReview)
+                <span class="handover-chip success">
+                    <i class="bi bi-check-circle me-1"></i> Avis envoyé
+                </span>
+            @endif
         </div>
 
-        {{-- NOUVEAU BLOC : LAISSER UN AVIS --}}
-        @if($partner && !$hasLeftReview)
-            <div class="text-center mt-4 pt-3 border-top">
-                <p class="fw-bold mb-3">
-                    Aidez la communauté : laissez un avis sur votre expérience avec {{ $partner->name }}
-                </p>
-                <button type="button" class="btn btn-primary btn-lg" data-bs-toggle="modal" data-bs-target="#reviewModal">
-                    <i class="bi bi-star-fill me-2"></i> Laisser un avis
-                </button>
-            </div>
-        @elseif($hasLeftReview)
-            <div class="text-center mt-4 pt-3 border-top">
-                <span class="badge bg-success p-3 fs-6">
-                    <i class="bi bi-check-lg me-2"></i> Votre avis a été enregistré !
-                </span>
-            </div>
-        @endif
-        {{-- FIN NOUVEAU BLOC --}}
-
-    {{-- 2. Rendez-vous accepté mais pas encore livré --}}
+    {{-- RDV ACCEPTÉ --}}
     @elseif($latestAppointment?->status === 'accepted')
-     <div class="container my-5">
-    <div class="card border-0 shadow-lg rounded-4">
-        <div class="card-body text-center py-5">
-
-            <h4 class="text-success mb-4">
-                <i class="bi bi-shield-check fs-1"></i><br>
-                Rendez-vous confirmé !
-            </h4>
-
-            <p class="lead text-muted mb-5">
-                {{ $date->format('d/m/Y') }} à {{ $date->format('H\\hi') }}
-            </p>
-
-            {{-- CODE SECRET --}}
-            <div class="bg-white p-4 rounded shadow-sm d-inline-block mb-4">
-                <h5 class="text-primary mb-3">Code de validation</h5>
-                <div class="fs-1 fw-bold text-primary letter-spacing-3">
-                    {{ strtoupper($shipping->validation_code ?? 'ABC123XY') }}
-                </div>
-                <small class="text-muted d-block mt-2">
-                    Montrez ce code au vendeur lors de la remise
-                </small>
-            </div>
-
-            {{-- QR CODE GRATUIT (aucune API, aucune clé) --}}
-@php
-    $codePourQr = $shipping->validation_code ?? 'ERREUR-CODE';
-@endphp
-
-<div class="text-center">
-    {{-- QR CODE --}}
-    <img src="https://api.qrserver.com/v1/create-qr-code/?size=250x250&data={{ 
-        route('handover.validate-by-qr', [
-            'shipping' => $shipping->id,
-            'code'     => $codePourQr 
-        ]) 
-    }}" 
-    alt="QR Code de validation" 
-    class="img-fluid rounded shadow mb-3">
-    
-    <p class="text-muted">Scannez avec votre téléphone pour valider</p>
-</div>
-
-        <form method="POST" action="{{ route('handover.confirm-delivery', $shipping->id) }}" class="text-center">
-            @csrf
-            <button type="submit" class="btn btn-success btn-lg px-5">
-                <i class="bi bi-hand-thumbs-up-fill me-2"></i>
-                J’ai bien reçu l’article
+        <div class="handover-chat-actions">
+            <button type="button"
+                    class="btn btn-sm handover-btn-outline"
+                    data-bs-toggle="modal"
+                    data-bs-target="#handoverQrModal{{ $shipping->id }}">
+                <i class="bi bi-qr-code me-1"></i> QR / Détails
             </button>
-        </form>
 
-        <small class="d-block text-center text-muted mt-3">
-            Cliquez une fois la remise effectuée pour clôturer la vente
-        </small>
+            <form method="POST"
+                  action="{{ route('handover.confirm-delivery', $shipping->id) }}"
+                  class="m-0">
+                @csrf
+                <button type="submit" class="btn btn-sm handover-btn-success">
+                    <i class="bi bi-check2-circle me-1"></i> Confirmer
+                </button>
+            </form>
+        </div>
 
-    {{-- 3. Une proposition est en cours --}}
+    {{-- PROPOSITION EXISTANTE --}}
     @elseif($latestAppointment)
         @if($iAmTheLastProposer)
-            <div class="alert alert-warning text-center p-4 rounded-3">
-                <i class="bi bi-clock fs-1"></i>
-                <h5 class="mt-2">Vous avez proposé :</h5>
-                <p class="fs-4 fw-bold">
-                    {{ $date->format('d/m/Y') }} à {{ $date->format('H\hi') }}
-                </p>
-                <p class="mb-0 text-muted">
-                    En attente de la réponse {{ $isSeller ? "de l’acheteur" : "du vendeur" }}…
-                </p>
+            <div class="handover-chat-note">
+                Vous attendez la réponse {{ $isSeller ? 'de l’acheteur' : 'du vendeur' }}.
             </div>
 
-            <div class="text-center mt-4">
-                <button type="button" class="btn btn-outline-primary btn-lg"
-                        onclick="document.getElementById('modify-my-proposal').classList.toggle('d-none')">
-                    Modifier ma proposition
+            <div class="handover-chat-actions">
+                <button type="button"
+                        class="btn btn-sm handover-btn-outline"
+                        data-bs-toggle="collapse"
+                        data-bs-target="#modifyProposal{{ $shipping->id }}">
+                    <i class="bi bi-pencil-square me-1"></i> Modifier
                 </button>
             </div>
 
-            <div id="modify-my-proposal" class="mt-4 p-4 border rounded bg-white d-none">
-                <form method="POST" action="{{ route('handover.decline.propose', $latestAppointment->id) }}">
-                    @csrf
-                    <div class="row g-3 mb-3">
-                        <div class="col-md-6">
-                            <label>Date</label>
-                            <input type="date" name="appointment_date" class="form-control" required
-                                   min="{{ now()->addDay()->format('Y-m-d') }}"
-                                   value="{{ $date->format('Y-m-d') }}">
+            <div class="collapse mt-2" id="modifyProposal{{ $shipping->id }}">
+                <div class="handover-chat-panel">
+                    <form method="POST" action="{{ route('handover.decline.propose', $latestAppointment->id) }}">
+                        @csrf
+
+                        <div class="row g-2">
+                            <div class="col-6">
+                                <input type="date"
+                                       name="appointment_date"
+                                       class="form-control form-control-sm"
+                                       required
+                                       min="{{ now()->addDay()->format('Y-m-d') }}"
+                                       value="{{ $date->format('Y-m-d') }}">
+                            </div>
+                            <div class="col-6">
+                                <input type="time"
+                                       name="appointment_time"
+                                       class="form-control form-control-sm"
+                                       required
+                                       value="{{ $date->format('H:i') }}">
+                            </div>
                         </div>
-                        <div class="col-md-6">
-                            <label>Heure</label>
-                            <input type="time" name="appointment_time" class="form-control" required
-                                   value="{{ $date->format('H:i') }}">
-                        </div>
-                    </div>
-                    <textarea name="rejection_reason" class="form-control" rows="2"
-                              placeholder="Motif du changement (facultatif)"></textarea>
-                    <div class="text-center mt-3">
-                        <button type="submit" class="btn btn-warning btn-lg">
+
+                        <textarea name="rejection_reason"
+                                  class="form-control form-control-sm mt-2"
+                                  rows="2"
+                                  placeholder="Motif facultatif"></textarea>
+
+                        <button type="submit" class="btn btn-sm handover-btn-warning w-100 mt-2">
                             Envoyer la nouvelle date
                         </button>
-                    </div>
-                </form>
+                    </form>
+                </div>
             </div>
-
         @else
-            <div class="alert alert-info text-center p-4 border-start border-primary border-5">
-                <i class="bi bi-calendar-plus fs-1"></i>
-                <h5 class="mt-3">
-                    {{ $isSeller ? 'L’acheteur' : 'Le vendeur' }} propose :
-                </h5>
-                <p class="fs-4 fw-bold text-primary">
-                    {{ $date->format('d/m/Y') }} à {{ $date->format('H\hi') }}
-                </p>
+            @if($latestAppointment->rejection_reason)
+                <div class="handover-chat-note">
+                    <strong>Motif :</strong> {{ $latestAppointment->rejection_reason }}
+                </div>
+            @endif
 
-                @if($latestAppointment->rejection_reason)
-                    <div class="alert alert-light small mt-3 p-2">
-                        <strong>Motif :</strong> {{ $latestAppointment->rejection_reason }}
-                    </div>
-                @endif
-            </div>
-
-            <div class="d-flex flex-column flex-md-row gap-3 mt-3">
-              <form method="POST" 
-      action="{{ route('handover.accept', $latestAppointment->id) }}" 
-      class="flex-fill" 
-      id="accept-handover-form">
-    @csrf
-                 <button type="submit" class="btn btn-success btn-lg w-100 position-relative">
-        <span class="btn-text">Accepter ce créneau</span>
-        <span class="spinner-border spinner-border-sm d-none" role="status"></span>
-    </button>
+            <div class="handover-chat-actions stacked-mobile">
+                <form method="POST"
+                      action="{{ route('handover.accept', $latestAppointment->id) }}"
+                      class="m-0 flex-fill"
+                      id="accept-handover-form-{{ $shipping->id }}">
+                    @csrf
+                    <button type="submit" class="btn btn-sm handover-btn-success w-100">
+                        <span class="accept-btn-text">
+                            <i class="bi bi-check2-circle me-1"></i> Accepter
+                        </span>
+                        <span class="spinner-border spinner-border-sm d-none accept-btn-spinner" role="status"></span>
+                    </button>
                 </form>
 
-                <button type="button" class="btn btn-warning btn-lg flex-fill"
-                        onclick="document.getElementById('counter-proposal').classList.toggle('d-none')">
-                    Proposer une autre date
+                <button type="button"
+                        class="btn btn-sm handover-btn-outline-warning flex-fill"
+                        data-bs-toggle="collapse"
+                        data-bs-target="#counterProposal{{ $shipping->id }}">
+                    <i class="bi bi-arrow-repeat me-1"></i> Autre date
                 </button>
             </div>
 
-            <div id="counter-proposal" class="mt-4 p-4 border rounded bg-white d-none">
-                <form method="POST" action="{{ route('handover.decline.propose', $latestAppointment->id) }}">
-                    @csrf
-                    <div class="row g-3 mb-3">
-                        <div class="col-md-6">
-                            <label>Nouvelle date</label>
-                            <input type="date" name="appointment_date" class="form-control" required
-                                   min="{{ now()->addDay()->format('Y-m-d') }}">
+            <div class="collapse mt-2" id="counterProposal{{ $shipping->id }}">
+                <div class="handover-chat-panel">
+                    <form method="POST" action="{{ route('handover.decline.propose', $latestAppointment->id) }}">
+                        @csrf
+
+                        <div class="row g-2">
+                            <div class="col-6">
+                                <input type="date"
+                                       name="appointment_date"
+                                       class="form-control form-control-sm"
+                                       required
+                                       min="{{ now()->addDay()->format('Y-m-d') }}">
+                            </div>
+                            <div class="col-6">
+                                <input type="time"
+                                       name="appointment_time"
+                                       class="form-control form-control-sm"
+                                       required>
+                            </div>
                         </div>
-                        <div class="col-md-6">
-                            <label>Heure</label>
-                            <input type="time" name="appointment_time" class="form-control" required>
-                        </div>
-                    </div>
-                    <textarea name="rejection_reason" class="form-control" rows="2"
-                              placeholder="Motif de la contre-proposition (facultatif)"></textarea>
-                    <div class="text-center mt-3">
-                        <button type="submit" class="btn btn-warning btn-lg">
-                            Envoyer ma contre-proposition
+
+                        <textarea name="rejection_reason"
+                                  class="form-control form-control-sm mt-2"
+                                  rows="2"
+                                  placeholder="Motif facultatif"></textarea>
+
+                        <button type="submit" class="btn btn-sm handover-btn-warning w-100 mt-2">
+                            Envoyer la contre-proposition
                         </button>
-                    </div>
-                </form>
+                    </form>
+                </div>
             </div>
         @endif
 
-    {{-- 4. Aucun rendez-vous --}}
+    {{-- AUCUN RDV --}}
     @else
-        <div class="text-center py-4 text-muted">
-            <i class="bi bi-calendar-x fs-1"></i>
-            <p class="mt-3 mb-4">Aucun créneau proposé pour le moment</p>
+        <div class="handover-chat-actions">
+            <a href="{{ route('shipping.schedule.form', $shipping->id) }}"
+               class="btn btn-sm handover-btn-success">
+                <i class="bi bi-calendar-plus me-1"></i> Proposer un RDV
+            </a>
         </div>
-
-        <a href="{{ route('shipping.schedule.form', $shipping->id) }}" class="btn btn-success btn-lg w-100">
-            Proposer un rendez-vous
-        </a>
     @endif
 </div>
-{{-- Modal de notation --}}
+
+{{-- MODALE QR --}}
+<div class="modal fade" id="handoverQrModal{{ $shipping->id }}" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+        <div class="modal-content border-0 rounded-4 shadow">
+            <div class="modal-header border-0 pb-0">
+                <h5 class="modal-title fw-bold">Validation remise</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+
+            <div class="modal-body text-center pt-2">
+                <div class="small text-muted mb-2">Code de validation</div>
+                <div class="handover-modal-code mb-3">{{ $validationCode }}</div>
+
+                <img src="https://api.qrserver.com/v1/create-qr-code/?size=180x180&data={{ $qrUrl }}"
+                     alt="QR Code"
+                     class="img-fluid rounded-4 shadow-sm mb-3"
+                     style="max-width: 180px;">
+
+                <p class="small text-muted mb-0">
+                    Présentez ce QR code ou le code manuel lors de la remise.
+                </p>
+            </div>
+        </div>
+    </div>
+</div>
+
+{{-- MODALE AVIS --}}
 <div class="modal fade" id="reviewModal" tabindex="-1" aria-labelledby="reviewModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content">
+        <div class="modal-content rounded-4 border-0 shadow">
             <form action="{{ route('avis.store') }}" method="POST">
                 @csrf
-                <div class="modal-header">
-                    <h5 class="modal-title" id="reviewModalLabel">
-                        Noter votre transaction avec {{ $partner->name ?? 'cet utilisateur' }}
-                    </h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                </div>
-                <div class="modal-body">
-                    <p>
-                        Comment évaluez-vous votre expérience d'échange/de vente avec {{ $partner->name ?? 'votre partenaire' }} ?
-                    </p>
-                    
-                    {{-- Champs cachés importants pour le contrôleur --}}
-                    <input type="hidden" name="article_id" value="{{ $article->id }}">
-                    
-                    <input type="hidden" name="user_id" value="{{ $partner->id ?? '' }}"> {{-- L'ID de l'utilisateur à noter --}}
-                    <input type="hidden" name="transaction_id" value="{{ $transactionId }}">
-                    <div class="mb-4 text-center">
 
-                        <label for="note" class="form-label d-block fw-bold">Note (1 à 5 étoiles)</label>
+                <div class="modal-header border-0">
+                    <h5 class="modal-title fw-bold" id="reviewModalLabel">
+                        Noter {{ $partner->name ?? 'cet utilisateur' }}
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+
+                <div class="modal-body">
+                    <input type="hidden" name="article_id" value="{{ $article->id }}">
+                    <input type="hidden" name="user_id" value="{{ $partner->id ?? '' }}">
+                    <input type="hidden" name="transaction_id" value="{{ $transactionId }}">
+
+                    <div class="mb-4 text-center">
+                        <label class="form-label d-block fw-semibold">Votre note</label>
                         <div id="note-stars" class="d-inline-flex gap-1 fs-3">
                             @for($i = 5; $i >= 1; $i--)
-                                <i class="bi bi-star-fill text-muted review-star" data-rating="{{ $i }}" style="cursor: pointer;"></i>
+                                <i class="bi bi-star-fill text-muted review-star"
+                                   data-rating="{{ $i }}"
+                                   style="cursor: pointer;"></i>
                             @endfor
                             <input type="hidden" name="note" id="review-note" required>
                         </div>
                     </div>
 
-                    <div class="mb-3">
-                        <label for="comment" class="form-label">Commentaire (facultatif)</label>
-                        <textarea class="form-control" id="comment" name="comment" rows="3" maxlength="1000"></textarea>
+                    <div>
+                        <label for="comment" class="form-label">Commentaire</label>
+                        <textarea class="form-control rounded-3"
+                                  id="comment"
+                                  name="comment"
+                                  rows="3"
+                                  maxlength="1000"></textarea>
                     </div>
                 </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
-                    <button type="submit" class="btn btn-primary" id="submitReviewBtn" disabled>
-                        Envoyer l'avis
+
+                <div class="modal-footer border-0">
+                    <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">
+                        Annuler
+                    </button>
+                    <button type="submit" class="btn btn-primary rounded-pill px-4" id="submitReviewBtn" disabled>
+                        Envoyer
                     </button>
                 </div>
             </form>
         </div>
     </div>
 </div>
+
 <style>
-.letter-spacing-3 {
-    letter-spacing: 8px;
-    font-family: 'Courier New', monospace;
+.handover-chat-card{
+    background:#ffffff;
+    border:1px solid #e5e7eb;
+    border-radius:18px;
+    padding:12px;
+    max-width:100%;
+    box-shadow:0 6px 20px rgba(15,23,42,.04);
+}
+
+.handover-chat-top{
+    display:flex;
+    align-items:center;
+    gap:10px;
+}
+
+.handover-chat-icon{
+    width:36px;
+    height:36px;
+    border-radius:12px;
+    background:#eef4ff;
+    color:#2563eb;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    font-size:1rem;
+    flex-shrink:0;
+}
+
+.handover-chat-main{
+    min-width:0;
+    flex:1;
+}
+
+.handover-chat-title{
+    font-size:.92rem;
+    font-weight:800;
+    color:#0f172a;
+    line-height:1.15;
+}
+
+.handover-chat-sub{
+    font-size:.78rem;
+    margin-top:2px;
+    line-height:1.3;
+    white-space:normal;
+}
+
+.handover-chat-sub.success{ color:#059669; }
+.handover-chat-sub.info{ color:#2563eb; }
+.handover-chat-sub.muted{ color:#64748b; }
+
+.handover-chat-code-inline{
+    font-family:monospace;
+    font-size:.8rem;
+    font-weight:900;
+    letter-spacing:.08em;
+    color:#2563eb;
+    background:#f8fafc;
+    border:1px dashed #cbd5e1;
+    padding:6px 8px;
+    border-radius:10px;
+    flex-shrink:0;
+}
+
+.handover-chat-note{
+    margin-top:10px;
+    padding:9px 10px;
+    border-radius:12px;
+    background:#f8fafc;
+    border:1px solid #e2e8f0;
+    color:#64748b;
+    font-size:.78rem;
+    line-height:1.35;
+}
+
+.handover-chat-actions{
+    display:flex;
+    flex-wrap:wrap;
+    gap:8px;
+    margin-top:10px;
+}
+
+.handover-chat-actions.stacked-mobile{
+    display:flex;
+    gap:8px;
+}
+
+.handover-chat-panel{
+    margin-top:2px;
+    background:#f8fafc;
+    border:1px solid #e2e8f0;
+    border-radius:14px;
+    padding:10px;
+}
+
+.handover-chip{
+    display:inline-flex;
+    align-items:center;
+    font-size:.76rem;
+    font-weight:700;
+    padding:7px 10px;
+    border-radius:999px;
+}
+
+.handover-chip.success{
+    background:#ecfdf5;
+    color:#047857;
+}
+
+.handover-btn-primary{
+    background:#2563eb;
+    border:none;
+    color:#fff;
+    border-radius:999px;
+    padding:.5rem .9rem;
+    font-weight:700;
+}
+
+.handover-btn-success{
+    background:#16a34a;
+    border:none;
+    color:#fff;
+    border-radius:999px;
+    padding:.5rem .9rem;
+    font-weight:700;
+}
+
+.handover-btn-warning{
+    background:#f59e0b;
+    border:none;
+    color:#fff;
+    border-radius:999px;
+    padding:.5rem .9rem;
+    font-weight:700;
+}
+
+.handover-btn-outline{
+    background:#fff;
+    border:1px solid #dbe3ef;
+    color:#0f172a;
+    border-radius:999px;
+    padding:.5rem .9rem;
+    font-weight:700;
+}
+
+.handover-btn-outline-warning{
+    background:#fff;
+    border:1px solid #fcd34d;
+    color:#b45309;
+    border-radius:999px;
+    padding:.5rem .9rem;
+    font-weight:700;
+}
+
+.handover-modal-code{
+    font-family:monospace;
+    font-size:1.15rem;
+    font-weight:900;
+    letter-spacing:.18em;
+    color:#2563eb;
+}
+
+@media (max-width: 768px){
+    .handover-chat-actions.stacked-mobile{
+        flex-direction:column;
+    }
+
+    .handover-chat-code-inline{
+        font-size:.72rem;
+        padding:5px 7px;
+    }
 }
 </style>
 
 <script>
-    document.addEventListener('DOMContentLoaded', function() {
-        const starsContainer = document.getElementById('note-stars');
-        const stars = starsContainer ? starsContainer.querySelectorAll('.review-star') : [];
-        const noteInput = document.getElementById('review-note');
-        const submitBtn = document.getElementById('submitReviewBtn');
+document.addEventListener('DOMContentLoaded', function () {
+    const starsContainer = document.getElementById('note-stars');
+    const stars = starsContainer ? starsContainer.querySelectorAll('.review-star') : [];
+    const noteInput = document.getElementById('review-note');
+    const submitBtn = document.getElementById('submitReviewBtn');
 
+    function updateStars(rating) {
         stars.forEach(star => {
-            star.addEventListener('click', function() {
-                const rating = parseInt(this.getAttribute('data-rating'));
-                noteInput.value = rating;
-                submitBtn.disabled = false; // Activer le bouton
-                updateStars(rating);
-            });
-            star.addEventListener('mouseover', function() {
-                const rating = parseInt(this.getAttribute('data-rating'));
-                updateStars(rating, true);
-            });
-            star.addEventListener('mouseout', function() {
-                const currentRating = noteInput.value ? parseInt(noteInput.value) : 0;
-                updateStars(currentRating);
-            });
+            const starRating = parseInt(star.dataset.rating, 10);
+            if (starRating <= rating) {
+                star.classList.remove('text-muted');
+                star.classList.add('text-warning');
+            } else {
+                star.classList.remove('text-warning');
+                star.classList.add('text-muted');
+            }
+        });
+    }
+
+    stars.forEach(star => {
+        star.addEventListener('click', function () {
+            const rating = parseInt(this.dataset.rating, 10);
+            noteInput.value = rating;
+            submitBtn.disabled = false;
+            updateStars(rating);
         });
 
-        function updateStars(rating, isHover = false) {
-            stars.forEach(star => {
-                const starRating = parseInt(star.getAttribute('data-rating'));
-                if (starRating <= rating) {
-                    star.classList.remove('text-muted', 'text-warning');
-                    star.classList.add('text-warning');
-                } else {
-                    star.classList.remove('text-warning');
-                    star.classList.add('text-muted');
+        star.addEventListener('mouseover', function () {
+            updateStars(parseInt(this.dataset.rating, 10));
+        });
+
+        star.addEventListener('mouseout', function () {
+            updateStars(noteInput.value ? parseInt(noteInput.value, 10) : 0);
+        });
+    });
+
+    const acceptForm = document.getElementById('accept-handover-form-{{ $shipping->id }}');
+    if (acceptForm) {
+        acceptForm.addEventListener('submit', function (e) {
+            e.preventDefault();
+
+            const button = this.querySelector('button[type="submit"]');
+            const text = button.querySelector('.accept-btn-text');
+            const spinner = button.querySelector('.accept-btn-spinner');
+
+            button.disabled = true;
+            text.classList.add('d-none');
+            spinner.classList.remove('d-none');
+
+            fetch(this.action, {
+                method: 'POST',
+                headers: {
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'Accept': 'application/json'
+                },
+                body: new FormData(this)
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.success) {
+                    window.location.href = data.redirect_url;
+                    return;
                 }
+
+                alert(data.message || 'Une erreur est survenue.');
+                button.disabled = false;
+                text.classList.remove('d-none');
+                spinner.classList.add('d-none');
+            })
+            .catch(() => {
+                alert('Erreur réseau. Réessayez.');
+                button.disabled = false;
+                text.classList.remove('d-none');
+                spinner.classList.add('d-none');
             });
-        }
-    });
-   
-document.getElementById('accept-handover-form')?.addEventListener('submit', function(e) {
-    e.preventDefault();
-
-    const form = this;
-    const button = form.querySelector('button[type="submit"]');
-    const btnText = button.querySelector('.btn-text');
-    const spinner = button.querySelector('.spinner-border');
-
-    // Désactiver + spinner
-    button.disabled = true;
-    btnText.classList.add('d-none');
-    spinner.classList.remove('d-none');
-
-    fetch(form.action, {
-        method: 'POST',
-        headers: {
-            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
-            'Accept': 'application/json',
-            'Content-Type': 'application/json'
-        },
-        body: new FormData(form)
-    })
-    .then(response => response.json())
-    .then(data => {
-        if (data.success) {
-            // Toast ou SweetAlert2 (tu peux choisir)
-            const toast = document.createElement('div');
-            toast.className = 'position-fixed top-0 end-0 p-3 z-index-9999';
-            toast.style.zIndex = '9999';
-            toast.innerHTML = `
-                <div class="alert alert-success alert-dismissible fade show shadow-lg border-0">
-                    <strong>Parfait !</strong> ${data.message}
-                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-                </div>`;
-            document.body.appendChild(toast);
-
-            // Redirection douce après 1.5s
-            setTimeout(() => {
-                window.location.href = data.redirect_url;
-            }, 1500);
-        } else {
-            alert(data.message || 'Une erreur est survenue');
-            button.disabled = false;
-            btnText.classList.remove('d-none');
-            spinner.classList.add('d-none');
-        }
-    })
-    .catch(() => {
-        alert('Erreur réseau. Réessayez.');
-        button.disabled = false;
-        btnText.classList.remove('d-none');
-        spinner.classList.add('d-none');
-    });
+        });
+    }
 });
-
 </script>

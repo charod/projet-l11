@@ -3,60 +3,61 @@
 namespace App\Console\Commands;
 
 use App\Models\UserPremium;
-use App\Models\Article; // Importez le modèle Article
+use App\Models\Article;
 use Carbon\Carbon;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Log;
 
 class ResetPremiumFeatures extends Command
 {
     protected $signature = 'premium:reset';
-    protected $description = 'Reset premium features for all users and their articles when the subscription expires.';
+    protected $description = 'Désactive les options premium expirées (User et Articles).';
 
     public function handle()
     {
-        $this->info('Starting deactivation of expired premium features...');
+        $now = Carbon::now();
+        $this->info("Vérification des expirations premium : $now");
 
-        // Étape 1 : Réinitialiser les fonctionnalités premium dans la table `user_premiums`
-        $expiredFeaturedUsers = UserPremium::where('is_featured', true)
-            ->where('featured_until', '<', Carbon::now())
-            ->get();
-
-        $expiredUrgentUsers = UserPremium::where('is_urgent', true)
-            ->where('urgent_until', '<', Carbon::now())
-            ->get();
-
-        // Récupérer les IDs des utilisateurs dont l'abonnement "featured" est expiré
-        $expiredFeaturedUserIds = $expiredFeaturedUsers->pluck('user_id');
-
-        // Récupérer les IDs des utilisateurs dont l'abonnement "urgent" est expiré
-        $expiredUrgentUserIds = $expiredUrgentUsers->pluck('user_id');
-
-        // Mettre à jour la table `user_premiums`
-        if ($expiredFeaturedUserIds->isNotEmpty()) {
-            UserPremium::whereIn('user_id', $expiredFeaturedUserIds)
-                ->update(['is_featured' => false, 'featured_until' => null]);
-            $this->info('Successfully reset `is_featured` for ' . count($expiredFeaturedUserIds) . ' users.');
-        }
-
-        if ($expiredUrgentUserIds->isNotEmpty()) {
-            UserPremium::whereIn('user_id', $expiredUrgentUserIds)
-                ->update(['is_urgent' => false, 'urgent_until' => null]);
-            $this->info('Successfully reset `is_urgent` for ' . count($expiredUrgentUserIds) . ' users.');
-        }
+        // --- ÉTAPE 1 : Gérer les expirations GLOBALES (UserPremium) ---
         
-        // Étape 2 : Réinitialiser les fonctionnalités sur les articles de ces utilisateurs
-        if ($expiredFeaturedUserIds->isNotEmpty()) {
-            Article::whereIn('user_id', $expiredFeaturedUserIds)
-                ->update(['is_featured' => false, 'featured_until' => null]);
-            $this->info('Successfully reset `is_featured` for articles of ' . count($expiredFeaturedUserIds) . ' users.');
+        // On récupère les IDs avant de les mettre à jour pour pouvoir nettoyer les articles après
+        $expiredUserIds = UserPremium::where('is_featured', true)
+            ->where('featured_until', '<', $now)
+            ->pluck('user_id');
+
+        if ($expiredUserIds->isNotEmpty()) {
+            // Désactivation sur la table UserPremium
+            UserPremium::whereIn('user_id', $expiredUserIds)->update([
+                'is_featured' => false,
+                'featured_until' => null
+                // 'is_urgent' => false, // Garde le si la colonne existe encore
+            ]);
+
+            // Désactivation sur TOUS les articles de ces utilisateurs (Pack global expiré)
+            Article::whereIn('user_id', $expiredUserIds)->update([
+                'is_featured' => false,
+                'featured_until' => null
+            ]);
+
+            $this->info("Pack Global expiré pour " . $expiredUserIds->count() . " utilisateurs.");
+            Log::info("Premium expiré pour les users : " . $expiredUserIds->implode(', '));
         }
 
-        if ($expiredUrgentUserIds->isNotEmpty()) {
-            Article::whereIn('user_id', $expiredUrgentUserIds)
-                ->update(['is_urgent' => false, 'urgent_until' => null]);
-            $this->info('Successfully reset `is_urgent` for articles of ' . count($expiredUrgentUserIds) . ' users.');
+        // --- ÉTAPE 2 : Gérer les expirations INDIVIDUELLES (Articles boostés seuls) ---
+        
+        // Ici, on traite les articles qui ont été boostés à 0.99€ individuellement
+        // et qui ne dépendent pas d'un pack global.
+        $individualArticlesCount = Article::where('is_featured', true)
+            ->where('featured_until', '<', $now)
+            ->update([
+                'is_featured' => false,
+                'featured_until' => null
+            ]);
+
+        if ($individualArticlesCount > 0) {
+            $this->info("Boost individuel expiré pour $individualArticlesCount articles.");
         }
 
-        $this->info('Premium features have been successfully reset.');
+        $this->info('Réinitialisation terminée avec succès.');
     }
 }

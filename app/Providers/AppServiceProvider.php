@@ -39,19 +39,27 @@ class AppServiceProvider extends ServiceProvider
          Reservation::observe(ReservationObserver::class);
         Article::observe(ArticleObserver::class);
 
-        View::composer('*', function ($view) {
-            if (Auth::check()) {
-                $user = Auth::user();
-                $notifications = $user->unreadNotifications->take(5);
-                $notificationCount = $user->unreadNotifications->count();
+       View::composer('*', function ($view) {
+    if (Auth::check()) {
+        $user = Auth::user();
 
-                $view->with('navbarNotifications', $notifications);
-                $view->with('notificationCount', $notificationCount);
-            } else {
-                $view->with('navbarNotifications', collect());
-                $view->with('notificationCount', 0);
-            }
-        });
+        $notifications = $user->notifications()
+            ->whereNull('read_at')
+            ->latest()
+            ->take(5)
+            ->get();
+
+        $notificationCount = $user->notifications()
+            ->whereNull('read_at')
+            ->count();
+
+        $view->with('navbarNotifications', $notifications);
+        $view->with('notificationCount', $notificationCount);
+    } else {
+        $view->with('navbarNotifications', collect());
+        $view->with('notificationCount', 0);
+    }
+});
          Paginator::defaultView('vendor.pagination.bootstrap-4');
     Paginator::defaultSimpleView('vendor.pagination.simple-bootstrap-4');
     }

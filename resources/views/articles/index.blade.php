@@ -1,621 +1,718 @@
 @extends('layouts.app2')
-
 @section('content')
-<div class="container py-4">
-    <h1 class="mb-4 text-center text-primary">Découvrez nos articles</h1>
+<div class="pt-2 pb-2">
+    @include('articles.partials.search-form')
 
-    {{-- Message de succès --}}
-    @if(session('success'))
-        <div class="alert alert-success alert-dismissible fade show" role="alert">
-            {{ session('success') }}
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-        </div>
-    @endif
+    {{-- SECTION PUB --}}
+    @if(!request()->filled('query'))
+    @if($ads && $ads->count() > 0)
+        {{-- On a enlevé la classe 'container' ici aussi --}}
+        <div class="mb-2 position-relative" id="adContainer">
+            <div class="pub-banner-container shadow-sm overflow-hidden"> {{-- Retiré rounded-4 si tu veux que ça touche vraiment les angles --}}
+                <button type="button" class="btn-close-ad" onclick="document.getElementById('adContainer').style.display='none'">
+                    <i class="bi bi-x"></i>
+                </button>
 
-    {{-- Formulaire de recherche et filtres --}}
-   <form action="{{ route('articles.index') }}" method="GET" class="mb-5 p-3 p-md-4 bg-light rounded-3 shadow-sm search-form">
-        <div class="row g-2 g-md-3 align-items-center">
-            <div class="col-12 col-lg-5">
-                <label for="searchQuery" class="form-label visually-hidden">Rechercher un article</label>
-                <div class="input-group input-group-lg border-0 shadow-sm rounded-pill overflow-hidden">
-                    <input type="text" name="query" id="searchQuery" class="form-control border-0 px-3 search-input" placeholder="Que recherchez-vous ?" value="{{ request('query') }}">
-                    @if(request('query'))
-                        <button type="button" class="btn btn-sm btn-clear-search" title="Effacer la recherche">
-                            <i class="bi bi-x-circle-fill"></i>
-                        </button>
-                    @endif
-                    <button type="submit" class="btn btn-primary search-btn flex-shrink-0 d-flex align-items-center justify-content-center">
-                        <i class="bi bi-search me-0 me-md-2"></i> <span class="d-none d-md-inline">Rechercher</span>
-                    </button>
-                </div>
-            </div>
-            <div class="col-12 col-lg-7">
-                <div class="row g-2 g-md-3">
-                    <div class="col-6 col-md-4">
-                        <label for="categorySelect" class="form-label visually-hidden">Catégorie</label>
-                        <select name="category_id" id="categorySelect" class="form-select form-select-lg rounded-pill px-3 py-2 border-0 shadow-sm category-select">
-                            <option value="">Toutes catégories</option>
-                            @foreach($categories as $category)
-                                <option value="{{ $category->id }}" {{ request('category_id') == $category->id ? 'selected' : '' }}>
-                                    {{ $category->name }}
-                                </option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <div class="col-6 col-md-4">
-                        <button type="button" class="btn btn-outline-secondary btn-lg w-100 rounded-pill py-2 shadow-sm proximity-btn" data-bs-toggle="modal" data-bs-target="#nearbyModal">
-                            <i class="bi bi-geo-alt-fill me-0 me-md-2"></i> <span class="d-none d-md-inline">Localisation</span>
-                        </button>
-                    </div>
-                    <div class="col-12 col-md-4">
-                        <div class="dropdown w-100">
-                            <button class="btn btn-outline-secondary btn-lg dropdown-toggle-no-caret w-100 rounded-pill py-2 shadow-sm filter-dropdown-btn" type="button" id="filterDropdown" data-bs-toggle="dropdown" aria-expanded="false">
-                                <i class="bi bi-sliders me-0 me-md-2"></i> <span class="d-none d-md-inline">Filtres</span>
-                            </button>
-                            <ul class="dropdown-menu dropdown-menu-end p-3 shadow border-0 animate__animated animate__fadeInUp animate__faster" aria-labelledby="filterDropdown">
-                                <li class="dropdown-header text-primary fw-bold mb-2">Filtrer par prix minimum</li>
-                                <div class="row row-cols-3 g-2 mb-3">
-                                    @foreach([0, 10, 20, 50, 100, 200, 500] as $priceMin)
-                                        <div class="col">
-                                            <li>
-                                                <a class="dropdown-item btn btn-sm btn-outline-secondary text-center rounded-pill px-2 py-1 {{ request('price_min') == $priceMin ? 'active-filter' : '' }}"
-                                                   href="{{ request()->fullUrlWithQuery(['price_min' => $priceMin]) }}">
-                                                    @if($priceMin == 0)
-                                                        Tous
-                                                    @else
-                                                        {{ $priceMin }} €+
-                                                    @endif
-                                                </a>
-                                            </li>
-                                        </div>
-                                    @endforeach
-                                </div>
-                                <li><hr class="dropdown-divider"></li>
-                                <li class="dropdown-header text-primary fw-bold mb-2">Filtrer par prix maximum</li>
-                                <div class="row row-cols-3 g-2 mb-3">
-                                    @foreach([50, 100, 200, 500, 1000, 2000] as $priceMax)
-                                        <div class="col">
-                                            <li>
-                                                <a class="dropdown-item btn btn-sm btn-outline-secondary text-center rounded-pill px-2 py-1 {{ request('price_max') == $priceMax ? 'active-filter' : '' }}"
-                                                   href="{{ request()->fullUrlWithQuery(['price_max' => $priceMax]) }}">
-                                                    {{ $priceMax }} €-
-                                                </a>
-                                            </li>
-                                        </div>
-                                    @endforeach
-                                </div>
-                                <li><hr class="dropdown-divider"></li>
-                                <li class="dropdown-header text-primary fw-bold mb-2">Note minimum</li>
-                                <div class="row row-cols-3 g-2 mb-3">
-                                    @foreach(range(1, 5) as $rating)
-                                        <div class="col">
-                                            <li>
-                                                <a class="dropdown-item btn btn-sm btn-outline-secondary text-center rounded-pill px-2 py-1 {{ request('min_rating') == $rating ? 'active-filter' : '' }}"
-                                                   href="{{ request()->fullUrlWithQuery(['min_rating' => $rating]) }}">
-                                                    {{ $rating }} <i class="bi bi-star-fill"></i>
-                                                </a>
-                                            </li>
-                                        </div>
-                                    @endforeach
-                                </div>
-                                <li><hr class="dropdown-divider"></li>
-                                <li class="dropdown-header text-primary fw-bold mb-2">Trier par</li>
-                                <div class="list-group list-group-flush">
-                                    <li>
-                                        <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center {{ request('sort_by') == '' ? 'active' : '' }}"
-                                           href="{{ request()->fullUrlWithQuery(['sort_by' => '']) }}">
-                                            Par défaut
-                                            @if(request('sort_by') == '') <i class="bi bi-check-lg"></i> @endif
-                                        </a>
-                                    </li>
-                                    <li>
-                                        <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center {{ request('sort_by') == 'price_asc' ? 'active' : '' }}"
-                                           href="{{ request()->fullUrlWithQuery(['sort_by' => 'price_asc']) }}">
-                                            Prix croissant
-                                            @if(request('sort_by') == 'price_asc') <i class="bi bi-check-lg"></i> @endif
-                                        </a>
-                                    </li>
-                                    <li>
-                                        <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center {{ request('sort_by') == 'price_desc' ? 'active' : '' }}"
-                                           href="{{ request()->fullUrlWithQuery(['sort_by' => 'price_desc']) }}">
-                                            Prix décroissant
-                                            @if(request('sort_by') == 'price_desc') <i class="bi bi-check-lg"></i> @endif
-                                        </a>
-                                    </li>
-                                    <li>
-                                        <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center {{ request('sort_by') == 'rating_desc' ? 'active' : '' }}"
-                                           href="{{ request()->fullUrlWithQuery(['sort_by' => 'rating_desc']) }}">
-                                            Meilleures notes
-                                            @if(request('sort_by') == 'rating_desc') <i class="bi bi-check-lg"></i> @endif
-                                        </a>
-                                    </li>
-                                    <li>
-                                        <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center {{ request('sort_by') == 'date_desc' ? 'active' : '' }}"
-                                           href="{{ request()->fullUrlWithQuery(['sort_by' => 'date_desc']) }}">
-                                            Plus récentes
-                                            @if(request('sort_by') == 'date_desc') <i class="bi bi-check-lg"></i> @endif
-                                        </a>
-                                    </li>
-                                </ul>
-                            </ul>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </form>
-    
-    {{-- Un seul carrousel pour les articles Urgents et Premium --}}
-    @if($urgentArticles->count() > 0 || $premiumArticles->count() > 0)
-     <div class="p-4 rounded-3" style="background-color: #e03618;"> {{-- Fond orange ajouté ici --}}
-        <div id="featuredCarousel" class="carousel slide" data-bs-ride="carousel" data-bs-interval="10000">
-            <div class="carousel-inner">
-                @php
-                  
-                    $featuredArticles = $urgentArticles->concat($premiumArticles);
-                    $chunks = $featuredArticles->chunk(4); // Changé à 4 articles par slide pour PC
-                @endphp
-
-                @foreach($chunks as $key => $chunk)
-                    <div class="carousel-item {{ $key === 0 ? 'active' : '' }}">
-                        <div class="row row-cols-2 row-cols-lg-4 g-4"> {{-- 2 colonnes sur mobile/tablette, 4 sur PC --}}
-                            @foreach($chunk as $article)
-                                <div class="col">
-                                    <div class="card h-100 shadow-sm clickable-card" data-href="{{ route('articles.show', $article->id) }}">
-                                        <div class="position-relative">
-                                            <img src="{{ $article->main_photo }}" class="card-img-top object-fit-cover" alt="{{ $article->name }}">
-
-                                            @if($article->is_urgent)
-                                                <span class="badge rounded-pill bg-danger text-light position-absolute top-0 start-0 m-2">🚨 Urgent</span>
-                                            @elseif($article->is_premium)
-                                                <span class="badge rounded-pill bg-warning text-dark position-absolute top-0 start-0 m-2">⭐ Premium</span>
-                                            @endif
-                                            <div class="position-absolute top-0 end-0 p-2" onclick="event.stopPropagation()">
-                                                @auth
-                                                    <form id="favorite-form-{{ $article->id }}" action="{{ route('articles.favorite', $article) }}" method="POST" class="d-inline">
-                                                        @csrf
-                                                        @if(auth()->user()->favoriteArticles->contains($article))
-                                                            @method('DELETE')
-                                                            <button type="submit" class="btn btn-sm btn-light rounded-circle p-1 shadow-sm btn-favorite">
-                                                                <i class="bi bi-heart-fill text-danger fs-5"></i>
-                                                            </button>
-                                                        @else
-                                                            <button type="submit" class="btn btn-sm btn-light rounded-circle p-1 shadow-sm btn-favorite">
-                                                                <i class="bi bi-heart text-muted fs-5"></i>
-                                                            </button>
-                                                        @endif
-                                                    </form>
-                                                @endauth
-                                            </div>
-                                        </div>
-
-                                        <div class="card-body d-flex flex-column">
-                                            <h5 class="card-title text-truncate">{{ $article->name }}</h5>
-                                            <p class="card-text text-muted mb-2">{{ Str::limit($article->description, 50) }}</p>
-                                            <div class="d-flex justify-content-between align-items-center mt-auto">
-                                                <strong class="text-primary">{{ number_format($article->price, 2) }} €</strong>
-                                                <small class="text-muted">
-                                                    <i class="bi bi-geo-alt"></i> {{ $article->city->name ?? 'Ville inconnue' }}
-                                                </small>
-                                            </div>
+                <div class="swiper pubSwiper">
+                    <div class="swiper-wrapper">
+                        @foreach($ads as $ad)
+                            <div class="swiper-slide">
+                                <a href="{{ $ad->link }}" target="_blank" class="pub-anchor">
+                                    @if($ad->image_path)
+                                        <img src="{{ asset('storage/' . $ad->image_path) }}" class="pub-full-img w-100" style="object-fit: cover;" alt="{{ $ad->title }}">
+                                    @endif
+                                    <div class="pub-overlay" style="background: linear-gradient(to right, {{ $ad->bg_color }}ee, transparent);">
+                                        <div class="ps-3 d-flex align-items-center h-100">
+                                            <span class="badge bg-white text-dark me-2 small">{{ $ad->type }}</span>
+                                            <p class="mb-0 text-white fw-bold text-truncate">{{ $ad->title }}</p>
                                         </div>
                                     </div>
-                                </div>
-                            @endforeach
-                        </div>
+                                </a>
+                            </div>
+                        @endforeach
                     </div>
-                @endforeach
+                </div>
             </div>
-
-            <button class="carousel-control-prev" type="button" data-bs-target="#featuredCarousel" data-bs-slide="prev">
-                <span class="carousel-control-prev-icon"></span>
-                <span class="visually-hidden">Précédent</span>
-            </button>
-            <button class="carousel-control-next" type="button" data-bs-target="#featuredCarousel" data-bs-slide="next">
-                <span class="carousel-control-next-icon"></span>
-                <span class="visually-hidden">Suivant</span>
-            </button>
         </div>
-</div>
-        <hr class="my-5 border-3 border-dark-subtle opacity-100">
+    @else
+        {{-- Placeholder sans container --}}
+        <div class="mb-2">
+            <div class="pub-banner-container shadow-sm border border-2 border-dashed text-center d-flex align-items-center justify-content-center bg-light">
+                <a href="{{ route('ads.create') }}" class="text-muted text-decoration-none small">
+                    <i class="bi bi-megaphone me-1"></i> Votre publicité ici ? <strong>En savoir plus</strong>
+                </a>
+            </div>
+        </div>
     @endif
+@endif
+@if($urgentArticles->count() > 0 || $premiumArticles->count() > 0)
+@php
+    $featuredArticles = $urgentArticles->concat($premiumArticles);
+    $avatarColors = ['#4f46e5', '#0ea5e9', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#6366f1'];
+@endphp
 
-    {{-- Titre de la section générale des articles --}}
-
-
-    {{-- Contenu du modal pour la recherche par localisation --}}
-    <div class="modal fade" id="nearbyModal" tabindex="-1" aria-labelledby="nearbyModalLabel" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered">
-            <div class="modal-content search-form">
-                <form id="nearbyForm" action="{{ route('articles.nearby') }}" method="GET">
-                    <div class="modal-header border-0">
-                        <h5 class="modal-title fw-semibold text-primary" id="nearbyModalLabel">Recherche par Localisation</h5>
-                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
-                    </div>
-                    <div class="modal-body">
-                        <div class="mb-3">
-                            <label for="nearbyCategorySelect" class="form-label">Catégorie</label>
-                            <select name="category_id" id="nearbyCategorySelect" class="form-select select2-category">
-                                <option value="">Toutes les catégories</option>
-                                @foreach($categories as $category)
-                                    <option value="{{ $category->id }}">{{ $category->name }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-                        <div class="mb-4">
-                            <label for="radiusSlider" class="form-label d-flex justify-content-between">
-                                <span>Rayon de recherche</span>
-                                <span><strong><span id="radiusValue">10</span> km</strong></span>
-                            </label>
-                            <input type="range" class="form-range distance-slider" name="radius" id="radiusSlider" min="1" max="100" value="10" step="1">
-                            <div class="d-flex justify-content-between text-muted small">
-                                <span>1 km</span>
-                                <span>100 km</span>
-                            </div>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label">Options de localisation</label>
-                            <div class="form-check form-switch">
-                                <input class="form-check-input" type="checkbox" id="useCurrentLocation">
-                                <label class="form-check-label" for="useCurrentLocation">Utiliser ma position actuelle</label>
-                            </div>
-                        </div>
-                        <input type="hidden" name="lat" id="lat">
-                        <input type="hidden" name="lng" id="lng">
-                    </div>
-                    <div class="modal-footer border-0 d-flex justify-content-between">
-                        <button type="button" class="btn btn-outline-secondary proximity-btn" data-bs-dismiss="modal">Annuler</button>
-                        <button type="submit" class="btn btn-primary search-btn">Rechercher</button>
-                    </div>
-                </form>
-            </div>
-        </div>
+<div class="mt-2 py-4 rounded-4 shadow-lg overflow-hidden animate__animated animate__fadeIn" 
+     style="background: linear-gradient(135deg, #4f46e5 0%, #3730a3 100%); position: relative;">
+    
+    <div class="px-4 px-md-5 d-flex align-items-center mb-4">
+        <i class="bi bi-fire text-white fs-2 me-3 animate__animated animate__pulse animate__infinite"></i>
+        <h2 class="text-white mb-0 fw-bold">À la une</h2>
     </div>
+    
+    {{-- Conteneur du défilement --}}
+    <div class="scrolling-wrapper">
+        <div class="scrolling-content">
+            {{-- On répète la liste deux fois pour un défilement infini sans coupure --}}
+            @foreach($featuredArticles->concat($featuredArticles) as $article)
+                @php
+                    $userName = $article->user->name ?? 'Vendeur';
+                    $userAvatar = ($article->user && $article->user->avatar) ? asset('storage/avatars/' . $article->user->avatar) : null;
+                    $userColor = $avatarColors[crc32($userName) % count($avatarColors)];
+                @endphp
+                
+                <div class="scrolling-item">
+                    {{-- SELLER INFO --}}
+                    <div class="d-flex align-items-center mb-2 px-1">
+                        <div class="rounded-circle me-2 d-flex align-items-center justify-content-center shadow-sm overflow-hidden bg-white" 
+                             style="width: 22px; height: 22px; border: 1px solid rgba(255,255,255,0.2);">
+                            @if($userAvatar)
+                                <img src="{{ $userAvatar }}" style="width: 100%; height: 100%; object-fit: cover;">
+                            @else
+                                <span class="fw-bold" style="font-size: 9px; color: {{ $userColor }};">
+                                    {{ strtoupper(substr($userName, 0, 1)) }}
+                                </span>
+                            @endif
+                        </div>
+                        <span class="fw-700 text-white small text-truncate" style="max-width: 80px;">{{ $userName }}</span>
+                    </div>
 
-    {{-- Grille des articles généraux --}}
-    <div class="row row-cols-2 row-cols-lg-4 g-4"> {{-- Changé les classes pour mobile et PC --}}
-        @forelse($articles as $article)
-            <div class="col">
-                <div class="card h-100 shadow-sm clickable-card" data-href="{{ route('articles.show', $article->id) }}">
-                    <div class="position-relative">
-                        <img src="{{ $article->main_photo }}" class="card-img-top object-fit-cover" style="height: 200px;" alt="{{ $article->name }}">
-                        <div class="position-absolute top-0 end-0 p-2" onclick="event.stopPropagation()">
-                            @auth
-                                <form id="favorite-form-{{ $article->id }}" action="{{ route('articles.favorite', $article) }}" method="POST" class="d-inline">
+                    {{-- CADRE IMAGE --}}
+                    <div class="position-relative rounded-4 overflow-hidden mb-2 bg-white shadow-sm card-img-container">
+                        <a href="{{ route('articles.show', $article->id) }}">
+                            <img src="{{ $article->main_photo }}" class="w-100 h-100 object-fit-cover" alt="{{ $article->name }}">
+                        </a>
+                        @if($article->is_urgent)
+                            <span class="badge rounded-pill bg-danger position-absolute top-0 start-0 m-2 shadow-sm" style="font-size: 0.6rem;">🚨 Urgent</span>
+                        @endif
+
+                        <div class="position-absolute top-0 end-0 p-2">
+                             @auth
+                                <form action="{{ route('articles.favorite', $article) }}" method="POST" class="favorite-form-article">
                                     @csrf
                                     @if(auth()->user()->favoriteArticles->contains($article))
                                         @method('DELETE')
-                                        <button type="submit" class="btn btn-sm btn-light rounded-circle p-1 shadow-sm btn-favorite">
-                                            <i class="bi bi-heart-fill text-danger fs-5"></i>
+                                        <button type="submit" class="btn btn-white btn-sm rounded-circle shadow-sm border-0 d-flex align-items-center justify-content-center" style="width:28px; height:28px;">
+                                            <i class="bi bi-heart-fill text-danger" style="font-size: 0.8rem;"></i>
                                         </button>
                                     @else
-                                        <button type="submit" class="btn btn-sm btn-light rounded-circle p-1 shadow-sm btn-favorite">
-                                            <i class="bi bi-heart text-muted fs-5"></i>
+                                        <button type="submit" class="btn btn-white btn-sm rounded-circle shadow-sm border-0 d-flex align-items-center justify-content-center" style="width:28px; height:28px;">
+                                            <i class="bi bi-heart text-muted" style="font-size: 0.8rem;"></i>
                                         </button>
                                     @endif
                                 </form>
                             @endauth
                         </div>
-                        @if($article->photos->count() > 1)
-                            <span class="position-absolute bottom-0 end-0 bg-white px-2 py-1 m-1 rounded-circle border">
-                                {{ $article->photos->count() }} <i class="bi bi-images"></i>
-                            </span>
-                        @endif
                     </div>
-                    <div class="card-body d-flex flex-column">
-                        <h5 class="card-title text-truncate">{{ $article->name }}</h5>
-                        <p class="card-text text-muted small mb-2 flex-grow-1">{{ Str::limit($article->description, 60) }}</p>
-                   @php
-    $statusValue = strtolower($article->status->value ?? $article->status);
-@endphp
 
-{{-- 1. CAS RÉSERVÉ : On affiche le badge même si is_sold est à 0 --}}
-@if($statusValue === 'reserved')
-    <span class="badge bg-info ms-auto mb-2 text-dark" style="font-size: 0.8rem;">
-        <i class="bi bi-bookmark-check-fill"></i> Article réservé
-    </span>
-
-{{-- 2. CAS VENDU : Si is_sold est à 1 ou si le statut est final --}}
-@elseif($article->is_sold || in_array($statusValue, ['shipped', 'delivered', 'completed']))
-    
-    @if($statusValue === 'delivered' || $statusValue === 'completed')
-        <span class="badge bg-success ms-auto mb-2" style="font-size: 0.8rem;">
-            <i class="bi bi-check-circle-fill"></i> Article vendu & livré
-        </span>
-    @elseif($statusValue === 'shipped')
-        <span class="badge bg-danger ms-auto mb-2" style="font-size: 0.8rem;">
-            <i class="bi bi-truck"></i> Article expédié
-        </span>
-    @else
-        <span class="badge bg-warning ms-auto mb-2" style="font-size: 0.8rem;">
-            <i class="bi bi-hourglass-split"></i> Vente en cours
-        </span>
-    @endif
-
-@endif
-                        <div class="d-flex justify-content-between align-items-center mt-auto">
-                            <strong class="text-primary">{{ number_format($article->price, 2) }} €</strong>
-                            <small class="text-muted">
-                                @if($article->city)
-                                    <i class="bi bi-geo-alt"></i> {{ $article->city->name }}
-                                    @if(isset($article->distance))
-                                        ({{ number_format($article->distance, 1) }} km)
-                                    @endif
-                                @else
-                                    <i class="bi bi-geo-alt"></i> Ville inconnue
-                                @endif
-                            </small>
+                    {{-- INFOS TEXTE --}}
+                    <div class="px-1 text-white">
+                        <h6 class="fw-600 mb-0 text-truncate" style="font-size: 0.85rem;">{{ $article->name }}</h6>
+                        <div class="fw-800 mb-1" style="font-size: 1rem;">
+                            {{ number_format($article->price, 0, ',', ' ') }} €
                         </div>
-                    </div>
-                    <div class="card-footer bg-white border-top-0">
-                        <div class="d-flex justify-content-between align-items-center">
-                            <small class="text-muted">
-                                <i class="bi bi-clock"></i> {{ $article->created_at->diffForHumans() }}
-                            </small>
-                            @auth
-                                <div>
-                                    <div class="dropdown">
-                                        <button class="btn btn-sm btn-outline-secondary dropdown-toggle-no-caret" type="button" id="dropdownMenuButton-{{ $article->id }}" data-bs-toggle="dropdown" aria-expanded="false" onclick="event.stopPropagation()">
-                                            <i class="bi bi-three-dots"></i>
-                                        </button>
-                                        <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="dropdownMenuButton-{{ $article->id }}">
-                                            <li><a class="dropdown-item" href="{{ route('articles.show', $article->id) }}">Voir le détail</a></li>
-                                            @can('update', $article)
-                                                <li><a class="dropdown-item" href="{{ route('articles.edit', $article->id) }}">Modifier</a></li>
-                                            @endcan
-                                            @can('delete', $article)
-                                                <li><hr class="dropdown-divider"></li>
-                                                <li>
-                                                    <a class="dropdown-item text-danger" href="#" onclick="event.preventDefault(); confirmDelete(event, {{ $article->id }})">Supprimer</a>
-                                                </li>
-                                            @endcan
-                                        </ul>
-                                    </div>
-                                    <form id="delete-form-{{ $article->id }}" action="{{ route('articles.destroy', $article->id) }}" method="POST" style="display: none;">
-                                        @csrf
-                                        @method('DELETE')
-                                    </form>
-                                </div>
-                            @endauth
+                        <div class="d-flex justify-content-between opacity-75" style="font-size: 10px;">
+                            <span>{{ $article->city->name ?? 'France' }}</span>
+                            <span>{{ $article->created_at->diffForHumans() }}</span>
                         </div>
                     </div>
                 </div>
-            </div>
-        @empty
-            <div class="col-12">
-                <div class="alert alert-info text-center p-4 rounded-3 shadow-sm">
-                    <h4 class="alert-heading">Aucun article trouvé !</h4>
-                    <p>Nous n'avons trouvé aucun article correspondant à vos critères de recherche.</p>
-                    <hr>
-                    <p class="mb-0">Essayez de modifier vos filtres ou votre mot-clé.</p>
-                </div>
-            </div>
-        @endforelse
-    </div>
-
-    <div class="mt-5 d-flex justify-content-center">
-        {{ $articles->appends(request()->query())->links() }}
+            @endforeach
+        </div>
     </div>
 </div>
+@endif
+<style>
+    /* Conteneur principal qui cache le débordement */
+    .scrolling-wrapper {
+        width: 100%;
+        overflow: hidden;
+        white-space: nowrap;
+        position: relative;
+    }
 
+    /* Le ruban qui contient les articles */
+    .scrolling-content {
+        display: inline-flex;
+        animation: scroll-left 40s linear infinite; /* Ajuste la vitesse ici (40s) */
+    }
+
+    /* Chaque carte d'article */
+    .scrolling-item {
+        width: 220px; /* Largeur fixe pour chaque carte */
+        margin: 0 15px;
+        flex-shrink: 0;
+        white-space: normal; /* Permet au texte de revenir à la ligne si besoin */
+    }
+
+    .card-img-container {
+        height: 160px;
+        transition: transform 0.3s ease;
+    }
+
+    /* Animation de défilement */
+    @keyframes scroll-left {
+        0% { transform: translateX(0); }
+        100% { transform: translateX(-50%); } /* On défile jusqu'à la moitié (vu qu'on a doublé la liste) */
+    }
+
+    /* On met l'animation en pause au survol */
+    .scrolling-wrapper:hover .scrolling-content {
+        animation-play-state: paused;
+    }
+
+    .fw-700 { font-weight: 700; }
+    .fw-800 { font-weight: 800; }
+    .fw-600 { font-weight: 600; }
+</style>
+    {{-- 2. AFFICHAGE CONDITIONNEL --}}
+    @if($isSearch)
+
+        <div class="row row-cols-2 row-cols-md-3 row-cols-lg-4 g-3 g-lg-4">
+            @forelse($articles as $article)
+                <div class="col">
+                    @include('articles.partials.article-card', ['article' => $article])
+                </div>
+            @empty
+                <div class="col-12 text-center py-5">
+                    <i class="bi bi-inbox display-1 text-muted opacity-50"></i>
+                    <h4 class="text-muted mt-3">Aucun article trouvé</h4>
+                </div>
+            @endforelse
+        </div>
+
+        <div class="mt-5 d-flex justify-content-center">
+            {{ $articles->appends(request()->query())->links() }}
+        </div>
+
+    @else
+       
+     {{-- NOUVELLE SECTION : Articles visités --}}
+   @if($recentlyViewed->count() > 0)
+    <div class="category-section recent-section mb-5 p-4 rounded-4">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h4 class="fw-bold mb-0">
+                <i class="bi bi-clock-history text-primary me-2"></i>
+                Basé sur vos dernières visites
+            </h4>
+
+            <span class="recent-badge">
+                Personnel
+            </span>
+        </div>
+
+        <div class="swiper categorySwiper">
+            <div class="swiper-wrapper">
+                @foreach($recentlyViewed as $article)
+                    <div class="swiper-slide">
+                        @include('articles.partials.article-card', ['article' => $article])
+                    </div>
+                @endforeach
+            </div>
+
+            <div class="swiper-pagination mt-3"></div>
+        </div>
+    </div>
+@endif
+    @php
+     $categoryIcons = [
+            'Mode & Accessoires' => 'bi bi-shirt',
+            'Électronique' => 'bi bi-phone',
+            'Informatique & High-Tech' => 'bi bi-laptop',
+            'Cuisine & Art de la table' => 'bi bi-cup-straw',
+            'Santé & Bien-être' => 'bi bi-heart-pulse',
+            'Beauté & Cosmétique' => 'bi bi-stars',
+            'Voyage & Loisirs' => 'bi bi-umbrella',
+            'Finance & Investissements' => 'bi bi-piggy-bank',
+            'Immobilier' => 'bi bi-building',
+            'Automobile & Motos' => 'bi bi-car-front',
+            'Divertissement' => 'bi bi-tv',
+            'Meubles' => 'bi bi-cup-straw',
+            'Éducation & Formations' => 'bi bi-book',
+            'Bricolage & Outillage' => 'bi bi-tools',
+            'Jeux vidéo & Gaming' => 'bi bi-controller',
+            'Jardinage & Paysagisme' => 'bi bi-tree',
+            'Musique & Instruments' => 'bi bi-music-note',
+            'Animaux & Animalerie' => 'bi bi-bug',
+            'Service & Prestation' => 'bi bi-briefcase',
+            'Sport & Fitness' => 'bi bi-basketball',
+            'Maison & Déco' => 'bi bi-house',
+            'Entreprise & B2B' => 'bi bi-building',
+            'Art & Design' => 'bi bi-palette',
+            'Enfants & Périculture' => 'bi bi-emoji-smile',
+            'Autres' => 'bi bi-grid-fill'
+         ];
+   
+         @endphp 
+    {{-- Boucle des Catégories --}}
+@if($categoriesWithArticles->isEmpty())
+    {{-- ON AFFICHE LES SKELETONS PENDANT LE CHARGEMENT --}}
+    @foreach(range(1, 2) as $categoryPlaceholder)
+        <div class="category-section mb-5">
+            <div class="d-flex justify-content-between align-items-end mb-3 px-1">
+                <div class="skeleton" style="width: 200px; height: 1.5rem; border-radius: 4px;"></div>
+                <div class="skeleton rounded-circle" style="width: 38px; height: 38px;"></div>
+            </div>
+
+            <div class="d-flex gap-3 overflow-hidden">
+                @foreach(range(1, 4) as $cardPlaceholder)
+                    <div style="min-width: 250px; flex: 0 0 auto;">
+                        @include('articles.partials.article-card-skeleton')
+                    </div>
+                @endforeach
+            </div>
+        </div>
+    @endforeach
+@else
+  {{-- Affichage par catégorie --}}
+@foreach($categoriesWithArticles as $category)
+    @php
+        $catName = $category->name;
+        $iconClass = $categoryIcons[$category->name] ?? 'bi bi-grid-fill';
+    @endphp
+
+    <div class="category-section mb-5">
+
+        {{-- Header catégorie --}}
+        <div class="category-header-modern mb-3">
+            <div class="category-header-left">
+                <div class="category-icon-bubble">
+                    <i class="{{ $iconClass }}"></i>
+                </div>
+
+                <div>
+                    <h5 class="category-title-modern mb-0">{{ $catName }}</h5>
+                    <small class="category-subtitle-modern">
+                        {{ $category->articles->count() }} annonce{{ $category->articles->count() > 1 ? 's' : '' }}
+                    </small>
+                </div>
+            </div>
+
+            <a href="{{ route('explorer.articles.category', ['categoryName' => $catName]) }}"
+               class="category-see-more-btn">
+                <span>Voir plus</span>
+            
+            </a>
+        </div>
+
+        {{-- Swiper --}}
+        <div class="swiper categorySwiper">
+            <div class="swiper-wrapper">
+                @foreach($category->articles as $article)
+                    <div class="swiper-slide">
+                        @include('articles.partials.article-card', ['article' => $article])
+                    </div>
+                @endforeach
+            </div>
+        </div>
+
+        @if(!$loop->last)
+            <hr class="category-divider">
+        @endif
+    </div>
+@endforeach
+@endif
+    @endif
+</div>
+
+{{-- Scripts Swiper --}}
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.css" />
+<script src="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.js"></script>
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        const swipers = document.querySelectorAll('.categorySwiper');
+        swipers.forEach(el => {
+            new Swiper(el, {
+                slidesPerView: 2.2,
+                spaceBetween: 12,
+                // L'objet navigation a été supprimé ici
+                breakpoints: {
+                    768: { slidesPerView: 3.5, spaceBetween: 15 },
+                    1024: { slidesPerView: 4, spaceBetween: 20 },
+                    1200: { slidesPerView: 5, spaceBetween: 20 }
+                }
+            });
+        });
+    });
+</script>
 @endsection
-
 @push('scripts')
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css"/>
-
+<script src="https://cdn.jsdelivr.net/npm/swiper@11/swiper-bundle.min.js"></script>
 <script>
-document.addEventListener('DOMContentLoaded', function () {
+document.addEventListener('DOMContentLoaded', function() {
+    // 1. GESTION DES FILTRES
+    const filterSection = document.getElementById('filterSection');
+    const urlParams = new URLSearchParams(window.location.search);
+    const hasQuery = urlParams.has('query') && urlParams.get('query').trim() !== "";
 
-    // --- Redirection de carte au clic (hors boutons spécifiques) ---
+    if (filterSection) {
+        filterSection.style.display = hasQuery ? 'block' : 'none';
+    }
+
+    // 2. REDIRECTION DE CARTE
     document.querySelectorAll('.clickable-card').forEach(card => {
         card.addEventListener('click', function(event) {
-            // Vérifie si le clic n'est pas sur un bouton ou un lien à l'intérieur de la carte
             if (!event.target.closest('button') && !event.target.closest('a') && !event.target.closest('.dropdown-toggle-no-caret')) {
                 window.location.href = this.dataset.href;
             }
         });
     });
 
-    // --- Suppression avec confirmation SweetAlert ---
-    window.confirmDelete = function(event, articleId) {
-        event.preventDefault(); // Empêche la redirection immédiate du lien <a>
-        Swal.fire({
-            title: 'Confirmer la suppression',
-            text: "Cette action est irréversible et supprimera l'article définitivement !",
-            icon: 'warning',
-            showCancelButton: true,
-            confirmButtonColor: '#d33',
-            cancelButtonColor: '#6c757d',
-            confirmButtonText: 'Oui, supprimer !',
-            cancelButtonText: 'Annuler',
-            reverseButtons: true,
-            customClass: {
-                confirmButton: 'btn btn-danger me-2',
-                cancelButton: 'btn btn-secondary'
-            },
-            buttonsStyling: false
-        }).then((result) => {
-            if (result.isConfirmed) {
-                Swal.fire({
-                    title: 'Suppression en cours',
-                    html: 'Veuillez patienter...',
-                    allowOutsideClick: false,
-                    didOpen: () => {
-                        Swal.showLoading();
-                        document.getElementById(`delete-form-${articleId}`).submit();
-                    }
-                });
-            }
-        });
-    };
-
-    // --- Géolocalisation automatique sur checkbox ---
-    const useLocationCheckbox = document.getElementById("useCurrentLocation");
-    const latInput = document.getElementById("lat");
-    const lngInput = document.getElementById("lng");
-
-    if (useLocationCheckbox) {
-        useLocationCheckbox.addEventListener("change", function () {
-            if (this.checked) {
-                Swal.fire({
-                    title: 'Récupération de la position...',
-                    html: 'Veuillez autoriser l\'accès à votre position géographique.',
-                    allowOutsideClick: false,
-                    didOpen: () => {
-                        Swal.showLoading();
-                    }
-                });
-                if (navigator.geolocation) {
-                    navigator.geolocation.getCurrentPosition(
-                        function (position) {
-                            latInput.value = position.coords.latitude;
-                            lngInput.value = position.coords.longitude;
-                            Swal.fire('Position trouvée !', 'Vos coordonnées ont été pré-remplies pour la recherche de proximité.', 'success');
-                        },
-                        function (error) {
-                            Swal.fire("Erreur de géolocalisation", "Impossible de récupérer votre position. Veuillez l'activer dans les paramètres de votre navigateur.<br><small>(" + error.message + ")</small>", "error");
-                            useLocationCheckbox.checked = false;
-                        }
-                    );
-                } else {
-                    Swal.fire("Erreur", "La géolocalisation n'est pas supportée par votre navigateur.", "error");
-                    useLocationCheckbox.checked = false;
-                }
-            } else {
-                latInput.value = "";
-                lngInput.value = "";
-            }
-        });
-    }
-
-    // Mise à jour dynamique de la valeur du rayon pendant le glissement
+    // 3. RÉFÉRENCES DES ÉLÉMENTS
+    const nearbyForm = document.getElementById("nearbyForm");
+    const btnLoc = document.getElementById("btn-use-location");
+    const latInput = document.getElementById("nearby-lat");
+    const lngInput = document.getElementById("nearby-lng");
     const radiusSlider = document.getElementById('radiusSlider');
-    const radiusValue = document.getElementById('radiusValue');
+    const radiusDisplay = document.getElementById('radiusValueDisplay');
+    const radiusBloc = document.getElementById('radius-bloc');
+    const cityInput = document.getElementById('city-autocomplete');
+    const suggestionsBox = document.getElementById('city-suggestions');
 
-    if (radiusSlider && radiusValue) {
-        radiusSlider.addEventListener('input', function () {
-            radiusValue.textContent = this.value;
+    // 4. FONCTION POUR AFFICHER LA BARRE DE KM
+    function showRadiusBloc() {
+        if (radiusBloc) {
+            radiusBloc.style.display = 'block';
+        }
+    }
+
+    // 5. FONCTION POUR METTRE À JOUR LA VILLE DANS LE CHAMP
+    function updateCityField(cityName, lat, lng) {
+        if (cityInput) {
+            cityInput.value = cityName;
+            cityInput.classList.add('is-valid');
+        }
+        if (latInput && lngInput) {
+            latInput.value = lat;
+            lngInput.value = lng;
+        }
+    }
+
+    // 6. GESTION DU RAYON (SLIDER) DYNAMIQUE
+    if (radiusSlider && radiusDisplay) {
+        radiusDisplay.textContent = radiusSlider.value;
+        radiusSlider.addEventListener('input', function() {
+            radiusDisplay.textContent = this.value;
         });
     }
 
-    // --- Initialisation Select2 ---
-    if (typeof $ !== 'undefined') {
-        // Pour la catégorie principale
-        $('#categorySelect').select2({
-            placeholder: "Toutes catégories",
-            allowClear: true,
-            theme: "bootstrap-5",
-            width: '100%',
-            minimumResultsForSearch: Infinity
-        });
+    // 7. GESTION DE LA GÉOLOCALISATION (AUTOUR DE MOI)
+    if (btnLoc) {
+        btnLoc.addEventListener("click", function() {
+            Swal.fire({
+                title: 'Récupération de la position...',
+                html: 'Veuillez autoriser l\'accès dans votre navigateur.',
+                allowOutsideClick: false,
+                didOpen: () => { Swal.showLoading(); }
+            });
 
-        // Pour la catégorie dans la modal de proximité
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(
+                    function(position) {
+                        const lat = position.coords.latitude;
+                        const lng = position.coords.longitude;
+                        
+                        if (latInput && lngInput) {
+                            latInput.value = lat;
+                            lngInput.value = lng;
+                        }
+                        
+                        // AFFICHER LA BARRE DE KM
+                        showRadiusBloc();
+                        
+                        // Récupérer la ville via l'API inverse de géocodage
+                        fetch(`https://api-adresse.data.gouv.fr/reverse/?lon=${lng}&lat=${lat}`)
+                            .then(response => response.json())
+                            .then(data => {
+                                if (data.features && data.features.length > 0) {
+                                    const city = data.features[0].properties.city || 
+                                                 data.features[0].properties.context.split(',')[0] || 
+                                                 "Ville trouvée";
+                                    updateCityField(city, lat, lng);
+                                } else {
+                                    updateCityField("Position captée", lat, lng);
+                                }
+                            })
+                            .catch(() => {
+                                updateCityField("Position captée", lat, lng);
+                            });
+                        
+                        btnLoc.classList.replace('btn-outline-primary', 'btn-success');
+                        btnLoc.innerHTML = '<i class="bi bi-check-circle-fill me-2"></i>Position captée';
+                        
+                        Swal.fire('Succès !', 'Votre position a été récupérée.', 'success');
+                    },
+                    function(error) {
+                        let msg = "Erreur de géolocalisation";
+                        if (error.code === 1) msg = "Accès refusé. Veuillez autoriser la position dans les paramètres du navigateur.";
+                        Swal.fire("Erreur", msg, "error");
+                    },
+                    { enableHighAccuracy: true }
+                );
+            } else {
+                Swal.fire("Erreur", "La géolocalisation n'est pas supportée par ce navigateur.", "error");
+            }
+        });
+    }
+
+    // 8. GESTION DE L'AUTOCOMPLÉTION VILLE
+    if (cityInput) {
+        cityInput.addEventListener('input', function() {
+            const query = this.value;
+            if (query.length < 3) {
+                suggestionsBox.classList.add('d-none');
+                return;
+            }
+
+            fetch(`https://api-adresse.data.gouv.fr/search/?q=${query}&type=municipality&limit=5`)
+                .then(response => response.json())
+                .then(data => {
+                    suggestionsBox.innerHTML = '';
+                    if (data.features.length > 0) {
+                        suggestionsBox.classList.remove('d-none');
+                        data.features.forEach(feature => {
+                            const city = feature.properties.label;
+                            const [lng, lat] = feature.geometry.coordinates;
+                            
+                            const item = document.createElement('button');
+                            item.type = 'button';
+                            item.className = 'list-group-item list-group-item-action border-0';
+                            item.innerHTML = `<i class="bi bi-geo-alt me-2 text-muted"></i>${city}`;
+                            
+                            item.onclick = () => {
+                                // Afficher la barre de KM quand une ville est sélectionnée
+                                showRadiusBloc();
+                                updateCityField(city, lat, lng);
+                                suggestionsBox.classList.add('d-none');
+                            };
+                            suggestionsBox.appendChild(item);
+                        });
+                    } else {
+                        suggestionsBox.classList.add('d-none');
+                    }
+                })
+                .catch(() => {
+                    suggestionsBox.classList.add('d-none');
+                });
+        });
+    }
+
+    // 9. FERMER LES SUGGESTIONS SI ON CLIQUE AILLEURS
+    document.addEventListener('click', (e) => {
+        if (cityInput && !cityInput.contains(e.target)) {
+            if (suggestionsBox) suggestionsBox.classList.add('d-none');
+        }
+    });
+
+    // 10. SÉCURITÉ : VÉRIFIER AVANT ENVOI
+if (nearbyForm) {
+    nearbyForm.addEventListener('submit', function(e) {
+        // On récupère l'URL vers laquelle le formulaire veut aller
+        const currentAction = nearbyForm.getAttribute('action');
+        
+        // Si on va vers "nearby" (recherche locale), on vérifie le GPS
+        if (currentAction.includes('nearby')) {
+            if (!latInput.value || !lngInput.value) {
+                e.preventDefault();
+                Swal.fire({
+                    icon: 'warning',
+                    title: 'Position manquante',
+                    text: 'Veuillez localiser une ville ou cliquer sur "Autour de moi".',
+                    confirmButtonColor: '#4f46e5'
+                });
+            }
+        }
+        // Si l'action est "articles.index" (Toute la France), on laisse passer sans vérifier le GPS !
+    });
+}
+
+    // 11. INITIALISATION SELECT2
+    if (typeof $ !== 'undefined' && $('#nearbyCategorySelect').length) {
         $('#nearbyCategorySelect').select2({
-            placeholder: "Toutes les catégories",
-            allowClear: true,
             theme: "bootstrap-5",
             width: '100%',
             dropdownParent: $('#nearbyModal'),
             minimumResultsForSearch: Infinity
         });
+    }
 
-        // Gestion du bouton effacer dans la barre de recherche principale
-        const searchQueryInput = document.getElementById('searchQuery');
-        const btnClearSearch = document.querySelector('.btn-clear-search');
+    // 12. GESTION DU BOUTON EFFACER DANS LA BARRE DE RECHERCHE
+    const searchQueryInput = document.getElementById('searchQuery');
+    const btnClearSearch = document.querySelector('.btn-clear-search');
 
-        if (searchQueryInput && btnClearSearch) {
-            searchQueryInput.addEventListener('input', function() {
-                if (this.value.length > 0) {
-                    btnClearSearch.style.opacity = '1';
-                } else {
-                    btnClearSearch.style.opacity = '0';
-                }
-            });
+    if (searchQueryInput && btnClearSearch) {
+        searchQueryInput.addEventListener('input', function() {
+            btnClearSearch.style.opacity = this.value.length > 0 ? '1' : '0';
+        });
 
-            btnClearSearch.addEventListener('click', function() {
-                searchQueryInput.value = '';
-                searchQueryInput.focus();
-                this.style.opacity = '0';
-                this.closest('form').submit();
-            });
-            // Initial check if there's already a query
-            if (searchQueryInput.value.length > 0) {
-                btnClearSearch.style.opacity = '1';
-            }
+        btnClearSearch.addEventListener('click', function() {
+            searchQueryInput.value = '';
+            searchQueryInput.focus();
+            this.style.opacity = '0';
+            this.closest('form').submit();
+        });
+        
+        if (searchQueryInput.value.length > 0) {
+            btnClearSearch.style.opacity = '1';
         }
+    }
 
-        // Animation des champs de recherche (focus/blur)
+    // 13. ANIMATION DES CHAMPS DE RECHERCHE
+    if (typeof $ !== 'undefined') {
         $('.search-form .form-control, .search-form .form-select').on('focus', function() {
             $(this).closest('.search-form').css('box-shadow', '0 8px 24px rgba(0,0,0,0.12)');
         }).on('blur', function() {
             $(this).closest('.search-form').css('box-shadow', '0 4px 12px rgba(0,0,0,0.08)');
         });
 
-        // Animation du bouton de recherche lors de la soumission
         $('.search-form').on('submit', function() {
             const searchButton = $(this).find('.search-btn');
             searchButton.html('<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span> <span class="d-none d-md-inline">Recherche...</span>').prop('disabled', true);
         });
-
-        // Empêche la fermeture du dropdown des filtres avancés au clic sur les éléments
-        $('#filterDropdown + .dropdown-menu').on('click', function (e) {
-            e.stopPropagation();
-        });
     }
 
-    // --- Favoris AJAX ---
-    document.querySelectorAll('form[id^="favorite-form-"]').forEach(form => {
-        form.addEventListener('submit', function(e) {
-            e.preventDefault();
-            const url = this.action;
-            const methodInput = this.querySelector('input[name="_method"]');
-            const isDelete = methodInput && methodInput.value === 'DELETE';
-
-            fetch(url, {
-                method: isDelete ? 'DELETE' : 'POST',
-                headers: {
-                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
-                    'Accept': 'application/json',
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({})
-            })
-            .then(res => res.json())
-            .then(data => {
-                if (data.success) {
-                    const icon = form.querySelector('i');
-                    if (isDelete) {
-                        icon.classList.remove('bi-heart-fill', 'text-danger');
-                        icon.classList.add('bi-heart', 'text-muted');
-                        if (methodInput) methodInput.remove(); // supprime l'input hidden si déjà présent
-                    } else {
-                        icon.classList.remove('bi-heart', 'text-muted');
-                        icon.classList.add('bi-heart-fill', 'text-danger');
-                        const input = document.createElement('input');
-                        input.type = 'hidden';
-                        input.name = '_method';
-                        input.value = 'DELETE';
-                        form.appendChild(input);
-                    }
-
-                    const btn = form.querySelector('button');
-                    btn.classList.add('animate__animated', 'animate__pulse');
-                    setTimeout(() => {
-                        btn.classList.remove('animate__animated', 'animate__pulse');
-                    }, 1000);
-                } else {
-                    Swal.fire('Erreur', data.message || 'Une erreur est survenue lors de la mise à jour des favoris.', 'error');
-                }
-            })
-            .catch(error => {
-                console.error('Erreur AJAX Favori:', error);
-                Swal.fire('Erreur', 'Une erreur de connexion est survenue.', 'error');
+    // 14. EMPÊCHE LA FERMETURE DU DROPDOWN DES FILTRES
+    const filterDropdown = document.getElementById('filterDropdown');
+    if (filterDropdown) {
+        const dropdownMenu = filterDropdown.nextElementSibling;
+        if (dropdownMenu && dropdownMenu.classList.contains('dropdown-menu')) {
+            dropdownMenu.addEventListener('click', function(e) {
+                e.stopPropagation();
             });
-        });
-    });
+        }
+    }
 
+    // 15. INITIALISATION DU SWIPER
+    if (typeof Swiper !== 'undefined' && document.querySelector('.pubSwiper')) {
+        new Swiper('.pubSwiper', {
+            loop: true,
+            speed: 800,
+            autoplay: {
+                delay: 4000,
+                disableOnInteraction: false,
+            },
+            effect: 'fade',
+            fadeEffect: {
+                crossFade: true
+            },
+            observer: true,
+            observeParents: true,
+        });
+    }
+});
+
+// 16. CONFIRMATION DE SUPPRESSION
+window.confirmDelete = function(event, articleId) {
+    event.preventDefault();
+    Swal.fire({
+        title: 'Confirmer la suppression',
+        text: "Cette action est irréversible et supprimera l'article définitivement !",
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#d33',
+        cancelButtonColor: '#6c757d',
+        confirmButtonText: 'Oui, supprimer !',
+        cancelButtonText: 'Annuler',
+        reverseButtons: true,
+        customClass: {
+            confirmButton: 'btn btn-danger me-2',
+            cancelButton: 'btn btn-secondary'
+        },
+        buttonsStyling: false
+    }).then((result) => {
+        if (result.isConfirmed) {
+            Swal.fire({
+                title: 'Suppression en cours',
+                html: 'Veuillez patienter...',
+                allowOutsideClick: false,
+                didOpen: () => {
+                    Swal.showLoading();
+                    document.getElementById(`delete-form-${articleId}`).submit();
+                }
+            });
+        }
+    });
+};
+
+// 17. GESTION DES FAVORIS
+document.addEventListener('submit', function(e) {
+    const form = e.target.closest('.favorite-form-article');
+    
+    if (form) {
+        e.preventDefault();
+        
+        const button = form.querySelector('button');
+        if (button && button.disabled) return;
+        if (button) button.disabled = true;
+
+        const actionUrl = form.action;
+        const methodInput = form.querySelector('input[name="_method"]');
+        const isDelete = methodInput && methodInput.value === 'DELETE';
+        const csrfToken = document.querySelector('meta[name="csrf-token"]');
+
+        if (!csrfToken) return;
+
+        fetch(actionUrl, {
+            method: 'POST',
+            headers: {
+                'X-CSRF-TOKEN': csrfToken.content,
+                'Accept': 'application/json',
+                'X-HTTP-Method-Override': isDelete ? 'DELETE' : 'POST'
+            }
+        })
+        .then(r => r.json())
+        .then(data => {
+            if (data.success) {
+                const allRelatedForms = document.querySelectorAll(`.favorite-form-article[action="${actionUrl}"]`);
+                
+                allRelatedForms.forEach(relatedForm => {
+                    const icon = relatedForm.querySelector('i');
+                    const mInput = relatedForm.querySelector('input[name="_method"]');
+
+                    if (data.action === 'added') {
+                        if (icon) {
+                            icon.classList.remove('bi-heart', 'text-muted');
+                            icon.classList.add('bi-heart-fill', 'text-danger');
+                        }
+                        if (!mInput) {
+                            const input = document.createElement('input');
+                            input.type = 'hidden';
+                            input.name = '_method';
+                            input.value = 'DELETE';
+                            relatedForm.appendChild(input);
+                        }
+                    } else {
+                        if (icon) {
+                            icon.classList.remove('bi-heart-fill', 'text-danger');
+                            icon.classList.add('bi-heart', 'text-muted');
+                        }
+                        if (mInput) mInput.remove();
+                    }
+                });
+            }
+        })
+        .catch(error => {
+            console.error('Erreur:', error);
+        })
+        .finally(() => {
+            document.querySelectorAll(`.favorite-form-article[action="${actionUrl}"] button`)
+                .forEach(b => {
+                    if (b) b.disabled = false;
+                });
+        });
+    }
 });
 </script>
 @endpush
@@ -627,17 +724,222 @@ document.addEventListener('DOMContentLoaded', function () {
 <link href="https://cdn.jsdelivr.net/npm/select2-bootstrap-5-theme@1.3.0/dist/select2-bootstrap-5-theme.min.css" rel="stylesheet" />
 
 <style>
-    :root {
-        --primary-color: #d74e33; /* Couleur principale Leboncoin-like */
-        --primary-color-rgb: 215, 78, 51;
-        --secondary-color: #6c757d;
-        --light-bg: #f8f9fa;
-        --card-shadow: rgba(0, 0, 0, 0.08);
-        --hover-shadow: rgba(0, 0, 0, 0.15);
-        --lb-blue: #002D5A; /* Bleu foncé Leboncoin */
-        --lb-gray: #4A5568; /* Gris texte Leboncoin */
+:root {
+        /* --- NOUVELLE IDENTITÉ VISUELLE (Unique & Pro) --- */
+        --primary-color: #5fae4e;       /* Indigo vibrant (Action principale) */
+        --primary-color-rgb: 79, 70, 229;
+        --secondary-color: #10b981;     /* Émeraude (Pour le Don / Succès) */
+        --accent-color: #f59e0b;        /* Ambre (Pour le Troc / Urgent) */
+        
+        /* --- TYPOGRAPHIE & SURFACES --- */
+        --lb-blue:  #e65c4f;             /* Bleu nuit très profond (Titres) */
+        --lb-gray: #4b5563;             /* Gris ardoise (Texte de lecture) */
+        --light-bg: #f8fafc;            /* Fond "Cloud" très propre */
+        
+        /* --- OMBRES --- */
+        --card-shadow: rgba(79, 70, 229, 0.08); /* Ombre légèrement teintée indigo */
+        --hover-shadow: rgba(79, 70, 229, 0.15);
+    }
+a:active {
+        transform: scale(0.95);
+        opacity: 0.8;
+    }
+    .category-header-modern {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 14px;
+}
+.recent-section {
+    background: #fdf2f2;
+    border: 1px solid #fee2e2;
+}
+
+.recent-badge {
+    background: #ffffff;
+    color: #64748b;
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 4px 14px rgba(15,23,42,.06);
+    padding: 5px 12px;
+    border-radius: 999px;
+    font-size: .75rem;
+    font-weight: 700;
+}
+
+[data-theme="dark"] .recent-section {
+    background: var(--card-bg) !important;
+    border-color: var(--border-color) !important;
+}
+
+[data-theme="dark"] .recent-badge {
+    background: var(--bg-secondary) !important;
+    color: var(--text-secondary) !important;
+    border-color: var(--border-color) !important;
+}
+.category-header-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+
+.category-icon-bubble {
+    width: 42px;
+    height: 42px;
+    border-radius: 14px;
+    background: #eef2ff;
+    color: #4f46e5;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.1rem;
+    flex-shrink: 0;
+    box-shadow: 0 4px 10px rgba(79, 70, 229, 0.08);
+}
+
+.category-title-modern {
+    font-size: 1.05rem;
+    font-weight: 800;
+    color: #0f172a;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+}
+
+.category-subtitle-modern {
+    color: #64748b;
+    font-size: 0.78rem;
+    font-weight: 600;
+}
+
+.category-see-more-btn {
+    margin-left: auto;
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    text-decoration: none;
+    background: #fff;
+    color: #4f46e5;
+    border: 1px solid #dbe4ff;
+    border-radius: 999px;
+    padding: 9px 14px;
+    font-size: 0.82rem;
+    font-weight: 800;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+    transition: all 0.2s ease;
+    flex-shrink: 0;
+}
+
+.category-see-more-btn:hover {
+    background: #4f46e5;
+    color: #fff;
+    border-color: #4f46e5;
+    transform: translateY(-1px);
+    box-shadow: 0 8px 18px rgba(79, 70, 229, 0.22);
+}
+
+.category-see-more-btn i {
+    font-size: 0.9rem;
+}
+
+.category-divider {
+    border: 0;
+    height: 1px;
+    margin-top: 28px;
+    background: linear-gradient(90deg, transparent, #e2e8f0, transparent);
+}
+
+@media (max-width: 576px) {
+    .category-header-modern {
+        align-items: flex-start;
     }
 
+    .category-title-modern {
+        font-size: 0.98rem;
+    }
+
+    .category-see-more-btn {
+        padding: 8px 12px;
+        font-size: 0.76rem;
+    }
+
+    .category-icon-bubble {
+        width: 38px;
+        height: 38px;
+        border-radius: 12px;
+        font-size: 1rem;
+    }
+}
+    .text-primary-indigo {
+        color: #4f46e5 !important;
+    }
+    .hover-lift:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 14px rgba(0,0,0,0.1);
+}
+    .bg-primary-indigo {
+        background-color: #4f46e5 !important;
+    }
+
+    .transition-all {
+        transition: all 0.2s ease-in-out;
+    }
+    /* Petit ajustement pour que tes badges soient cohérents avec cette palette */
+    .badge.bg-don {
+        background-color: var(--secondary-color) !important;
+        color: white;
+    }
+
+    .badge.bg-troc {
+        background-color: var(--accent-color) !important;
+        color: white;
+    }
+.plus-action-btn {
+        width: 38px;
+        height: 38px;
+        background-color: #4f46e5; /* Ton Indigo */
+        color: white !important;
+        border-radius: 12px; /* Carré arrondi style iOS */
+        font-size: 1.8rem; /* Gros "+" */
+        transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+        border: none;
+        position: relative;
+    }
+
+    /* Effet rotatif au survol (Desktop) */
+    .plus-action-btn:hover {
+        transform: rotate(90deg);
+        background-color: #4338ca;
+        box-shadow: 0 4px 12px rgba(79, 70, 229, 0.3);
+    }
+
+    /* Effet de pression sur Mobile / Appui */
+    .plus-action-btn:active {
+        transform: scale(0.85) rotate(90deg);
+        transition: all 0.1s ease;
+    }
+
+    /* Centrage parfait de l'icône Bootstrap */
+    .plus-action-btn i {
+        line-height: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+    /* Le carrousel Urgent peut maintenant utiliser un dégradé plus élégant */
+    .urgent-and-premium-carousel {
+        background: linear-gradient(135deg, #4f46e5, #1e1b4b) !important;
+        color: white;
+    }
+/* Style de la ligne de séparation */
+.category-divider {
+    border: 0;
+    height: 1px;
+    background-image: linear-gradient(to right, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.1), rgba(0, 0, 0, 0));
+    margin-top: 3.5rem;
+    margin-bottom: 1rem;
+    opacity: 0.5;
+}
     body {
         background-color: #f0f2f5;
         font-family: 'Inter', sans-serif;
@@ -649,7 +951,27 @@ document.addEventListener('DOMContentLoaded', function () {
         color: var(--primary-color);
         margin-bottom: 2.5rem;
     }
+@keyframes fadeInCard {
+    from {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
 
+/* On applique l'animation uniquement aux vraies cartes */
+.swiper-slide {
+    animation: fadeInCard 0.5s ease-out forwards;
+}
+
+/* Optionnel : On peut même décaler légèrement l'apparition de chaque carte 
+   pour un effet "cascade" (si tu as peu d'articles) */
+.swiper-slide:nth-child(1) { animation-delay: 0.1s; }
+.swiper-slide:nth-child(2) { animation-delay: 0.15s; }
+.swiper-slide:nth-child(3) { animation-delay: 0.2s; }
     /* --- Formulaire de recherche et filtres (Style Leboncoin) --- */
     .search-form {
         background: white;
@@ -723,50 +1045,25 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     /* --- Styles des Cartes d'Articles --- */
-    .card {
-        border: none;
-        border-radius: 0.75rem; /* Coins arrondis pour les cartes */
-        overflow: hidden; /* Assure que l'image respecte les coins arrondis */
-        box-shadow: 0 4px 12px var(--card-shadow);
-        transition: transform 0.2s ease-in-out, box-shadow 0.2s ease-in-out;
-        cursor: pointer; /* Indique que la carte est cliquable */
-    }
+   
 
-    .card:hover {
-        transform: translateY(-5px);
-        box-shadow: 0 8px 24px var(--hover-shadow);
-    }
-
-    .card-img-top {
-        height: 200px;
-        object-fit: cover;
-        border-top-left-radius: 0.75rem; /* Assure les coins arrondis de l'image */
-        border-top-right-radius: 0.75rem;
-    }
-
-    .card-body {
-        padding: 1.25rem;
-        display: flex;
-        flex-direction: column;
-    }
-
-    .card-title {
-        font-weight: 600;
-        color: var(--lb-blue);
-        margin-bottom: 0.5rem;
-    }
-
-    .card-text {
-        font-size: 0.9rem;
-        line-height: 1.4;
-    }
-
-    .card-footer {
-        background-color: white; /* Fond blanc pour le footer */
-        border-top: 1px solid #e9ecef;
-        padding: 0.75rem 1.25rem;
-    }
-
+.badge-overlay {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+  
+.badge-premium {
+    background-color: #f0932b !important; /* Orange premium */
+    color: white !important;
+    text-transform: uppercase;
+    font-size: 0.7rem;
+}
+   
     .text-primary {
         color: var(--primary-color) !important;
     }
@@ -777,19 +1074,7 @@ document.addEventListener('DOMContentLoaded', function () {
         border-radius: 0.35rem;
     }
 
-    /* Bouton favori */
-    .btn-favorite {
-        background-color: white !important;
-        color: #dc3545; /* Couleur du cœur rempli */
-        border: none;
-        box-shadow: 0 2px 8px rgba(0,0,0,0.1);
-        transition: transform 0.2s ease;
-        z-index: 10; /* S'assure que le bouton est au-dessus de l'image */
-    }
-    .btn-favorite:hover {
-        transform: scale(1.1);
-        color: #c82333;
-    }
+   
 
     /* Styles pour les Select2 */
     .select2-container--bootstrap-5 .select2-selection--single {
@@ -888,15 +1173,7 @@ document.addEventListener('DOMContentLoaded', function () {
     .dropdown-toggle-no-caret::after {
         display: none; /* Cache la flèche par défaut du dropdown */
     }
-  .urgent-and-premium-carousel {
-        background-color: #fb6c76 !important; /* Couleur rouge foncée comme demandé */
-        max-width: 1000px; /* Largeur maximale de la section */
-        margin: 0 auto; /* Centre la section */
-    }
 
-    .urgent-and-premium-carousel .card-img-top {
-        height: 200px; /* Hauteur des images des articles dans le carrousel */
-    }
 
     /* Le reste de vos styles pour les badges, etc. */
     .badge.bg-warning {
@@ -910,5 +1187,148 @@ document.addEventListener('DOMContentLoaded', function () {
         color: #fff !important;
         font-weight: bold;
     }
+.pub-banner-container {
+    height: 90px;
+    position: relative;
+    border: 1px solid #ddd;
+    border-radius: 12px;
+    overflow: hidden;
+}
+
+/* La petite croix : cachée par défaut */
+.btn-close-ad {
+    position: absolute;
+    top: 5px;
+    right: 5px;
+    z-index: 10;
+    background: rgba(0, 0, 0, 0.5);
+    color: white;
+    border: none;
+    border-radius: 50%;
+    width: 20px;
+    height: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    cursor: pointer;
+    opacity: 0; /* <--- CACHÉ */
+    transition: opacity 0.3s ease, background 0.2s;
+}
+
+/* APPARITION AU SURVOL DU CONTENEUR */
+.pub-banner-container:hover .btn-close-ad {
+    opacity: 1;
+}
+
+.btn-close-ad:hover {
+    background: rgba(0, 0, 0, 0.8);
+}
+
+/* Reste de ton code CSS inchangé */
+.pub-anchor {
+    display: block;
+    width: 100%;
+    height: 90px;
+    position: relative;
+    text-decoration: none;
+}
+.pub-full-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    position: absolute;
+    top: 0; left: 0;
+    z-index: 1;
+}
+.pub-overlay {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+}
+.pubSwiper {
+    width: 100%;
+    height: 100%;
+}
+
+.swiper-slide {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+/* --- SKELETON LOADERS --- */
+
+/* La classe de base pour tout élément skeleton */
+.skeleton {
+    background-color: #e2e8f0; /* Gris clair de base */
+    position: relative;
+    overflow: hidden;
+    border-radius: 4px; /* Un peu d'arrondi par défaut */
+}
+
+/* L'effet de balayage lumineux (le "shimmer") */
+.skeleton::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    transform: translateX(-100%);
+    background-image: linear-gradient(
+        90deg,
+        rgba(255, 255, 255, 0) 0,
+        rgba(255, 255, 255, 0.2) 20%,
+        rgba(255, 255, 255, 0.5) 60%,
+        rgba(255, 255, 255, 0)
+    );
+    animation: shimmer 2s infinite;
+}
+
+@keyframes shimmer {
+    100% {
+        transform: translateX(100%);
+    }
+}
+
+/* --- ADAPTATION AUX ÉLÉMENTS DE LA CARD --- */
+
+/* Pour l'image (garde l'aspect-ratio) */
+.skeleton-img {
+    width: 100%;
+    height: 190px; /* Même hauteur que ton aspect-ratio-box */
+    border-radius: 1rem 1rem 0 0; /* Arrondis du haut de la card */
+}
+
+/* Pour le titre (plus large) */
+.skeleton-title {
+    width: 80%;
+    height: 1.2rem;
+    margin-bottom: 0.5rem;
+}
+
+/* Pour la description (plus fine, 2 lignes) */
+.skeleton-text {
+    width: 100%;
+    height: 0.8rem;
+    margin-bottom: 0.25rem;
+}
+.skeleton-text.short {
+    width: 60%;
+}
+
+/* Pour le footer (prix et ville) */
+.skeleton-price {
+    width: 60px;
+    height: 2rem;
+    border-radius: 2rem; /* Style pill */
+}
+.skeleton-city {
+    width: 80px;
+    height: 0.8rem;
+}
 </style>
 @endpush

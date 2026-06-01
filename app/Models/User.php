@@ -17,7 +17,10 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
 use App\Models\Wallet;
 use App\Models\WalletTransaction; // Ou quel que soit le nom de votre modèle de transaction
 use App\Models\Withdrawal;
-class User extends Authenticatable
+use Illuminate\Auth\MustVerifyEmail;
+use Illuminate\Contracts\Auth\MustVerifyEmail as AuthMustVerifyEmail;
+
+class User extends Authenticatable implements AuthMustVerifyEmail
 {
     /** @use HasFactory<\Database\Factories\UserFactory> */
   use  HasFactory, Notifiable, TwoFactorAuthenticatable, Billable;
@@ -29,15 +32,15 @@ class User extends Authenticatable
     protected $fillable = [
         'name',
         'email',
-        'is_kyc_verified',
+       
         'password',
         'username',
         'phone',
         'stripe_account_id',
         'profile_type', // Added profile_type attribute
         'last_seen', // Added last_seen attribute
-        'restricted_until', // Added restricted_until attribute
-        'is_admin', // Added is_admin attribute
+ // Added restricted_until attribute
+       
         'adress_line1',
         'adress_line2',
         'city_name',
@@ -45,6 +48,8 @@ class User extends Authenticatable
         'country_code', 
         'provider',
         'provider_id',
+        // Added is_banned attribute
+        'banned_reason', // Added ban_reason attribute
        
     ];
 
@@ -79,7 +84,10 @@ class User extends Authenticatable
     {
         return $this->hasMany(Article::class);
     }
- 
+ public function advertisements()
+{
+    return $this->hasMany(Advertisement::class);
+}
     public function favorites()
     {
         return $this->hasMany(Favorite::class);
@@ -102,6 +110,7 @@ class User extends Authenticatable
     {
         return $this->hasMany(Message::class, 'sender_id');
     }
+
     public function receivedMessages()
     {
         return $this->hasMany(Message::class, 'recipient_id');
@@ -122,6 +131,7 @@ class User extends Authenticatable
     {
         return $this->belongsToMany(Conversation::class, 'conversation_user');
     }
+    
    public function wallet()
 {
     return $this->hasOne(Wallet::class);
@@ -341,4 +351,11 @@ public function preferredLocale()
     {
         $this->notify(new CustomResetPasswordNotification($token));
     }
+    public function actionsPerformed() {
+    return $this->hasMany(ActivityLog::class, 'admin_id');
+}
+
+public function sanctionsReceived() {
+    return $this->hasMany(ActivityLog::class, 'target_id');
+}
 }

@@ -25,47 +25,76 @@ class DonationController extends Controller
         $categories = Category::all(); 
         return view('donations.create', compact('cities', 'categories'));
     }
-    public function index(Request $request)
+public function index(Request $request)
 {
     $categories = Category::all();
-    $cities     = City::all();
+    $cities = City::all();
+$isSearch = $request->anyFilled(['query', 'lat', 'category_id']);
+    // 1. Préparer la base de la requête avec les filtres communs
+    // On utilise une closure pour pouvoir la réutiliser par catégorie
+    $applyFilters = function($query) use ($request) {
+        $query->where('status', 'available');
 
-    $query = Donation::with(['city', 'category', 'user', 'photos'])
-        ->where('status', 'available');
+        if ($request->filled('query')) {
+            $search = $request->query('query');
+            $query->where(function ($q) use ($search) {
+                $q->where('name', 'LIKE', "%{$search}%")
+                  ->orWhere('description', 'LIKE', "%{$search}%");
+            });
+        }
 
-    // RECHERCHE PAR MOT-CLÉ
-    if ($request->filled('query')) {
-        $search = $request->query('query');
-        $query->where(function ($q) use ($search) {
-            $q->where('name', 'LIKE', "%{$search}%")
-              ->orWhere('description', 'LIKE', "%{$search}%");
-        });
+        if ($request->filled('lat') && $request->filled('lng') && $request->filled('radius')) {
+            $lat = $request->lat;
+            $lng = $request->lng;
+            $radius = $request->radius;
+
+            $query->select('donations.*') // Évite les conflits de colonnes ID avec le join
+                ->selectRaw(
+                    "(6371 * acos(cos(radians(?)) * cos(radians(cities.latitude)) * cos(radians(cities.longitude) - radians(?)) + sin(radians(?)) * sin(radians(cities.latitude)))) AS distance",
+                    [$lat, $lng, $lat]
+                )
+                ->join('cities', 'donations.city_id', '=', 'cities.id')
+                ->having('distance', '<=', $radius);
+        }
+    };
+// RÉCUPÉRATION DE L'HISTORIQUE (Donations)
+    $recentlyViewed = collect();
+    if (!$isSearch && session()->has('viewed_donations')) {
+        $viewedIds = array_reverse(array_unique(session()->get('viewed_donations')));
+        $limitedIds = array_slice($viewedIds, 0, 12);
+
+        $recentlyViewed = Donation::with(['city', 'category', 'photos'])
+            ->whereIn('id', $limitedIds)
+            ->where('status', 'available')
+            ->get()
+            ->sortBy(function($donation) use ($limitedIds) {
+                return array_search($donation->id, $limitedIds);
+            });
     }
-
-    // FILTRE PAR CATÉGORIE
+    // 2. Si une catégorie spécifique est demandée, on reste sur l'affichage classique (pagination)
     if ($request->filled('category_id')) {
+        $query = Donation::with(['city', 'category', 'user', 'photos']);
+        $applyFilters($query);
         $query->where('category_id', $request->category_id);
+        
+        $donations = $query->latest()->paginate(12)->withQueryString();
+        $isFilteredByCategory = true;
+    } else {
+        // 3. Sinon, on récupère les catégories qui ont des dons correspondants aux filtres
+        $donations = Category::with(['donations' => function($q) use ($applyFilters) {
+            $q->with(['city', 'photos', 'user']);
+            $applyFilters($q);
+            $q->latest()->take(15); // On prend les 15 derniers pour le carrousel
+        }])
+        ->whereHas('donations', function($q) use ($applyFilters) {
+            $applyFilters($q);
+        })
+        ->get();
+        
+        $isFilteredByCategory = false;
     }
 
-    // PROXIMITÉ (si lat/lng présents)
-    if ($request->filled('lat') && $request->filled('lng') && $request->filled('radius')) {
-        $lat = $request->lat;
-        $lng = $request->lng;
-        $radius = $request->radius; // en km
-
-        $query->select('*')
-            ->selectRaw(
-                "(6371 * acos(cos(radians(?)) * cos(radians(cities.latitude)) * cos(radians(cities.longitude) - radians(?)) + sin(radians(?)) * sin(radians(cities.latitude)))) AS distance",
-                [$lat, $lng, $lat]
-            )
-            ->join('cities', 'donations.city_id', '=', 'cities.id')
-            ->having('distance', '<=', $radius)
-            ->orderBy('distance');
-    }
-
-    $donations = $query->latest()->paginate(12)->withQueryString();
-
-    return view('donations.index', compact('donations', 'categories', 'cities'));
+    return view('donations.index', compact('donations', 'categories', 'cities', 'isFilteredByCategory', 'recentlyViewed'));
 }
     // store method to save donation
    public function store(Request $request)
@@ -115,27 +144,27 @@ class DonationController extends Controller
 }
     public function show(Donation $donation)
     { 
+       // Enregistrement de l'historique
+    $viewed = session()->get('viewed_donations', []);
+    if (!in_array($donation->id, $viewed)) {
+        if (count($viewed) >= 20) array_shift($viewed);
+        $viewed[] = $donation->id;
+        session()->put('viewed_donations', $viewed);
+        session()->save();
+    }
         $donation->load('city', 'category', 'user', 'photos');
         return view('donations.show', compact('donation'));
     }
-   public function favorite(Donation $donation)
+public function favorite(Donation $donation)
 {
-    $user = Auth::user();
+    // Inverse l'état (Ajoute si absent, Retire si présent)
+    $result = Auth::user()->favoriteDonations()->toggle($donation->id);
+    $isFavorite = count($result['attached']) > 0;
+   Log::info('Action Favoris sur ID: ' . $donation->id . ' | État final: ' . ($isFavorite ? 'Ajouté' : 'Retiré'));
 
-    if ($user->favoriteDonations()->where('donation_id', $donation->id)->exists()) {
-        $user->favoriteDonations()->detach($donation->id);
-        $message = 'Retiré des favoris';
-    } else {
-        $user->favoriteDonations()->attach($donation->id);
-        $message = 'Ajouté aux favoris !';
-    }
-
-    return response()->json([
-        'success' => true,
-        'message' => $message,
-        'is_favorite' => $user->favoriteDonations()->where('donation_id', $donation->id)->exists()
-    ]);
+    return response()->json(['is_favorite' => $isFavorite]);
 }
+ 
   public function edit(Donation $donation)
   {
     // Vérifier que l'utilisateur connecté est le propriétaire du don
@@ -419,5 +448,20 @@ public function expireRequest(DonationReservationsRequest $request)
         'success' => false,
         'error' => 'La demande n\'est pas encore expirée.',
     ]);
+}
+public function ExplorerDonationsByCategory($categoryName, Request $request)
+{
+    $category = Category::where('name', $categoryName)->firstOrFail();
+
+    $donations = Donation::with(['city', 'photos', 'user'])
+        ->where('category_id', $category->id)
+        ->where('status', 'available')
+        ->latest()
+        ->paginate(12);
+        if ($request->ajax()) {
+            return view('donations.partials.load_more', compact('donations'))->render();
+        }
+
+  return view('donations.category_only', compact('donations', 'category'));
 }
 }

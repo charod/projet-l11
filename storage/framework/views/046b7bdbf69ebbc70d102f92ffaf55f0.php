@@ -5,172 +5,193 @@
 
 <?php $__env->startSection('content'); ?>
 <div class="container py-5">
-    <!-- Bouton Retour -->
     <div class="mb-4">
-        <a href="javascript:history.back()" class="btn btn-outline-secondary rounded-pill px-5 py-3 fw-medium shadow-sm d-inline-flex align-items-center gap-2">
-            <i class="bi bi-arrow-left fs-5"></i>
-            Retour
+        <a href="javascript:history.back()" class="btn btn-link text-decoration-none p-0 d-inline-flex align-items-center gap-2 transition-all hover-red" style="color: #6c757d;">
+            <i class="bi bi-arrow-left-circle-fill fs-4"></i>
+            <span class="fw-bold">Retour aux litiges</span>
         </a>
     </div>
 
     <div class="row justify-content-center">
         <div class="col-12 col-xl-10">
-            <div class="card border-0 shadow-xl rounded-4 overflow-hidden bg-white">
-                <!-- En-tête du litige – Plus doux et élégant -->
-                <div class="card-header bg-light border-0 py-5 px-5 px-lg-6">
-                    <div class="row align-items-center">
-                        <div class="col-lg-8">
-                            <div class="d-flex align-items-center gap-4 mb-3">
-                                <div class="bg-danger bg-opacity-10 rounded-4 p-4 shadow-sm">
-                                    <i class="bi bi-gavel text-danger fs-2"></i>
-                                </div>
-                                <div>
-                                    <h1 class="h2 fw-bold mb-1 text-dark">
-                                        Litige #<?php echo e($dispute->id); ?>
-
-                                    </h1>
-                                    <p class="text-muted mb-0 fs-5">
-                                        Commande #<?php echo e($dispute->order->id); ?> • 
-                                        Ouvert le <?php echo e($dispute->created_at->isoFormat('D MMMM YYYY à HH:mm')); ?>
-
-                                    </p>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="col-lg-4 text-lg-end mt-4 mt-lg-0">
-                            <div class="d-inline-block text-center">
-                                <div class="badge bg-danger text-white rounded-pill px-5 py-3 fs-5 fw-bold shadow-sm mb-3">
-                                    <?php echo e(ucfirst(str_replace('_', ' ', $dispute->status))); ?>
-
-                                </div>
-
-                                <?php if($dispute->status === 'open'): ?>
-                                    <div>
-                                        <button type="button" 
-                                                class="btn btn-outline-danger rounded-pill px-5 py-3 fw-bold shadow d-inline-flex align-items-center gap-2"
-                                                data-bs-toggle="modal" 
-                                                data-bs-target="#reportDisputeModal">
-                                            <i class="bi bi-flag-fill fs-5"></i>
-                                            Demander une intervention
-                                        </button>
-                                        <small class="d-block text-muted mt-2">
-                                            En cas de problème grave ou bloqué
-                                        </small>
-                                    </div>
-                                <?php endif; ?>
-                            </div>
-                        </div>
-                    </div>
+            
+            
+            
+            
+  
+<?php if(in_array($dispute->status, ['waiting_for_return_shipping', 'shipped', 'return_in_transit']) && auth()->id() == $dispute->seller_id): ?>
+    <div class="card border-0 shadow-sm rounded-4 mb-4 overflow-hidden border-start border-4" style="border-color: #e74545 !important;">
+        <div class="card-body p-4">
+            <div class="d-flex align-items-center gap-3 mb-3">
+                <div class="rounded-circle p-2" style="background-color: rgba(231, 69, 69, 0.1);">
+                    <i class="bi bi-box-seam fs-4" style="color: #e74545;"></i>
                 </div>
-
-                <!-- Infos rapides -->
-                <div class="p-5 border-bottom bg-gray-50">
-                    <div class="row g-5">
-                        <div class="col-md-6">
-                            <div class="d-flex align-items-center gap-4">
-                                <div class="bg-danger bg-opacity-10 rounded-4 p-3 shadow-sm">
-                                    <i class="bi bi-flag-fill text-danger fs-4"></i>
-                                </div>
-                                <div>
-                                    <small class="text-muted fw-medium">Motif du litige</small>
-                                    <div class="fw-bold fs-5"><?php echo e(ucfirst(str_replace('_', ' ', $dispute->reasons))); ?></div>
-                                </div>
-                            </div>
-                        </div>
-                        <div class="col-md-6">
-                            <div class="d-flex align-items-center gap-4">
-                                <div class="bg-primary bg-opacity-10 rounded-4 p-3 shadow-sm">
-                                    <i class="bi bi-person-fill text-primary fs-4"></i>
-                                </div>
-                                <div>
-                                    <small class="text-muted fw-medium">Ouvert par</small>
-                                    <div class="fw-bold fs-5"><?php echo e($dispute->user->name); ?></div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
+                <div>
+                    <h5 class="fw-bold mb-0" style="color: #e74545;">Gestion du retour</h5>
+                    <small class="text-muted text-uppercase small">Suivi : <strong><?php echo e($dispute->tracking_number ?? 'En attente'); ?></strong></small>
                 </div>
+            </div>
+            
+            <p class="text-muted">
+                Une fois le colis reçu, vérifiez l'état de l'article avant de confirmer.
+            </p>
 
-                <!-- Conversation -->
-                <div class="p-5">
-                    <h4 class="fw-bold mb-5 d-flex align-items-center gap-3 text-primary">
-                        <i class="bi bi-chat-dots-fill fs-3"></i>
-                        Conversation
-                    </h4>
+            <div class="d-flex flex-wrap gap-2">
+                <button type="button" class="btn text-white px-4 py-2 fw-bold shadow-sm" style="background-color: #e74545;" data-bs-toggle="modal" data-bs-target="#confirmReceiptModal">
+                    <i class="bi bi-check2-all me-2"></i>Confirmer la réception
+                </button>
 
-                    <div class="messages-container bg-white rounded-4 shadow-sm p-4 border" style="max-height: 600px; overflow-y: auto;">
-                        <?php if($dispute->messages->isEmpty()): ?>
-                            <div class="text-center py-6 text-muted">
-                                <i class="bi bi-chat-left fs-1 mb-4 opacity-50"></i>
-                                <p class="mb-2 fs-5">Aucun message pour le moment</p>
-                                <small>Commencez la discussion ci-dessous</small>
-                            </div>
+                <button type="button" class="btn btn-outline-secondary px-4 py-2 fw-bold" data-bs-toggle="modal" data-bs-target="#reportDisputeModal">
+                    <i class="bi bi-exclamation-triangle me-2"></i>Signaler un problème
+                </button>
+            </div>
+        </div>
+    </div>
+
+    
+    <div class="modal fade" id="confirmReceiptModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow-lg rounded-4">
+                <div class="modal-header border-0 p-4 pb-0">
+                    <h5 class="modal-title fw-bold">Confirmer le retour</h5>
+                    <button type="button" class="btn-close shadow-none" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <p class="text-muted">En confirmant la réception, vous attestez que l'article est conforme et en bon état. <strong>Cela déclenchera le remboursement immédiat de l'acheteur.</strong></p>
+                    
+                    <form action="<?php echo e(route('disputes.return.received', $dispute)); ?>" method="POST">
+                        <?php echo csrf_field(); ?>
+                        <div class="d-grid gap-2 mt-4">
+                            <button type="submit" class="btn text-white fw-bold py-3 rounded-3" style="background-color: #e74545;">
+                                Valider et Rembourser
+                            </button>
+                            <button type="button" class="btn btn-light fw-bold py-2 text-muted" data-bs-dismiss="modal">Vérifier encore</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+<?php endif; ?>
+
+            
+            <?php if(in_array($dispute->status, ['waiting_for_return_label', 'waiting_for_return_shipping']) && auth()->id() == $dispute->user_id): ?>
+                <div class="card border-0 shadow-sm rounded-4 mb-4 overflow-hidden border-start border-4" style="border-color: #e74545 !important;">
+                    <div class="card-body p-4">
+                        <h5 class="fw-bold mb-3"><i class="bi bi-box-seam me-2"></i>Procédure de retour</h5>
+                        
+                        <?php if($dispute->return_shipping_payer == 'seller'): ?>
+                            <?php if($dispute->return_label_path): ?>
+                                <p class="text-muted">Le vendeur a fourni l'étiquette de retour prépayée :</p>
+                                <a href="<?php echo e(asset('storage/' . $dispute->return_label_path)); ?>" class="btn btn-outline-dark rounded-pill px-4 mb-3" target="_blank">
+                                    <i class="bi bi-download me-2"></i>Télécharger le bordereau
+                                </a>
+                            <?php else: ?>
+                                <div class="alert bg-light border-0 text-muted">
+                                    <span class="spinner-border spinner-border-sm me-2" style="color: #e74545;"></span>
+                                    En attente de l'étiquette de retour du vendeur...
+                                </div>
+                            <?php endif; ?>
                         <?php else: ?>
-                            <?php $__currentLoopData = $dispute->messages; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $message): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?>
-                                <div class="d-flex <?php echo e($message->user_id === Auth::id() ? 'justify-content-end' : 'justify-content-start'); ?> mb-4">
-                                    <div class="message-bubble <?php echo e($message->user_id === Auth::id() ? 'bg-primary text-white' : 'bg-light border'); ?> rounded-4 p-4 shadow-sm" style="max-width: 75%;">
-                                        <div class="d-flex align-items-center gap-3 mb-3">
-                                            <strong class="fs-6"><?php echo e($message->user_id === Auth::id() ? 'Vous' : $message->user->name); ?></strong>
-                                            <small class="opacity-75"><?php echo e($message->created_at->diffForHumans()); ?></small>
-                                        </div>
-                                        <div class="message-content mb-3 fs-5 lh-lg"><?php echo e(nl2br(e($message->content))); ?></div>
+                            <div class="alert border-0" style="background-color: rgba(231, 69, 69, 0.05); color: #e74545;">
+                                <i class="bi bi-info-circle-fill me-2"></i>Les frais de retour sont à <strong>votre charge</strong>.
+                            </div>
+                        <?php endif; ?>
 
-                                        <?php if($message->attachments->count() > 0): ?>
-                                            <div class="attachments pt-3 border-top border-opacity-25">
-                                                <small class="d-block mb-3 fw-bold opacity-75">
-                                                    <i class="bi bi-paperclip me-2"></i>
-                                                    Pièces jointes (<?php echo e($message->attachments->count()); ?>)
-                                                </small>
-                                                <div class="d-grid gap-3" style="grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));">
-                                                    <?php $__currentLoopData = $message->attachments; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $attachment): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?>
-                                                        <a href="<?php echo e($attachment->url); ?>" target="_blank" 
-                                                           class="btn <?php echo e(str_starts_with($attachment->mime_type, 'image/') ? 'btn-outline-info' : 'btn-outline-secondary'); ?> rounded-3 d-flex align-items-center gap-3 p-3 shadow-sm hover-lift">
-                                                            <?php if(str_starts_with($attachment->mime_type, 'image/')): ?>
-                                                                <i class="bi bi-image fs-4"></i>
-                                                            <?php else: ?>
-                                                                <i class="bi bi-file-earmark-text fs-4"></i>
-                                                            <?php endif; ?>
-                                                            <div class="text-start">
-                                                                <div class="fw-bold small text-truncate" style="max-width: 150px;"><?php echo e($attachment->filename); ?></div>
-                                                                <small class="text-muted"><?php echo e(number_format($attachment->size / 1024, 1)); ?> Ko</small>
-                                                            </div>
-                                                        </a>
-                                                    <?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?>
-                                                </div>
-                                            </div>
-                                        <?php endif; ?>
+                        <?php if($dispute->return_shipping_payer == 'buyer' || ($dispute->return_shipping_payer == 'seller' && $dispute->return_label_path)): ?>
+                            <form action="<?php echo e(route('disputes.return.confirm_shipping', $dispute)); ?>" method="POST" class="mt-4 p-3 rounded-4 bg-light">
+                                <?php echo csrf_field(); ?>
+                                <label class="fw-bold small mb-2 text-uppercase text-muted">Numéro de suivi du colis :</label>
+                                <div class="input-group">
+                                    <input type="text" name="tracking_number" class="form-control border-0 shadow-none" placeholder="Ex: Colissimo, DHL..." required>
+                                    <button type="submit" class="btn text-white px-4 fw-bold" style="background-color: #e74545;">Confirmer l'envoi</button>
+                                </div>
+                            </form>
+                        <?php endif; ?>
+                    </div>
+                </div>
+            <?php endif; ?>
+
+            
+            
+            
+
+            <div class="card border-0 shadow-lg rounded-4 overflow-hidden bg-white">
+                
+                <div class="card-header bg-white border-bottom p-4">
+                    <div class="row align-items-center">
+                        <div class="col-md-7">
+                            <div class="d-flex align-items-center gap-3">
+                                <div class="p-3 rounded-4" style="background-color: rgba(231, 69, 69, 0.1);">
+                                    <i class="bi bi-gavel fs-3" style="color: #e74545;"></i>
+                                </div>
+                                <div>
+                                    <h3 class="fw-bold mb-0">Litige #<?php echo e($dispute->id); ?></h3>
+                                    <span class="text-muted small">Commande #<?php echo e($dispute->order->id); ?> • <?php echo e($dispute->created_at->format('d/m/Y')); ?></span>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-5 text-md-end mt-3 mt-md-0">
+                            <div class="badge px-4 py-2 rounded-pill text-uppercase mb-2" style="background-color: #e74545; color: white; font-size: 0.75rem;">
+                                <?php echo e(str_replace('_', ' ', $dispute->status)); ?>
+
+                            </div>
+                            <?php if($dispute->status === 'open'): ?>
+                                <button type="button" class="btn btn-link btn-sm d-block ms-md-auto text-decoration-none fw-bold" style="color: #e74545;" data-bs-toggle="modal" data-bs-target="#reportDisputeModal">
+                                    <i class="bi bi-shield-lock me-1"></i> Signaler un problème
+                                </button>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                </div>
+
+                
+                <div class="card-body p-4 p-lg-5">
+                    <div class="messages-container pe-2" style="max-height: 500px; overflow-y: auto;">
+                        <?php $__empty_1 = true; $__currentLoopData = $dispute->messages; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $message): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); $__empty_1 = false; ?>
+                            <?php $isMe = $message->user_id === Auth::id(); ?>
+                            <div class="d-flex <?php echo e($isMe ? 'justify-content-end' : 'justify-content-start'); ?> mb-4">
+                                <div class="message-wrapper" style="max-width: 80%;">
+                                    <div class="message-bubble <?php echo e($isMe ? 'text-white' : 'bg-light border'); ?> p-3 shadow-sm" 
+                                         style="<?php echo e($isMe ? 'background-color: #e74545; border-radius: 20px 20px 0px 20px;' : 'border-radius: 20px 20px 20px 0px;'); ?>">
+                                        <div class="fw-bold small mb-1 opacity-75"><?php echo e($isMe ? 'Vous' : $message->user->name); ?></div>
+                                        <div class="message-content"><?php echo e($message->content); ?></div>
+                                    </div>
+                                    <div class="small text-muted mt-1 <?php echo e($isMe ? 'text-end' : ''); ?>" style="font-size: 0.7rem;">
+                                        <?php echo e($message->created_at->diffForHumans()); ?>
+
                                     </div>
                                 </div>
-                            <?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?>
+                            </div>
+                        <?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); if ($__empty_1): ?>
+                            <div class="text-center py-5">
+                                <i class="bi bi-chat-dots fs-1 opacity-25" style="color: #e74545;"></i>
+                                <p class="text-muted mt-3">Aucun échange pour le moment.</p>
+                            </div>
                         <?php endif; ?>
                     </div>
 
-                    <!-- Formulaire de réponse -->
-                    <div class="mt-5 p-5 bg-light rounded-4 shadow-sm">
+                    
+                    <?php if($dispute->status !== 'closed'): ?>
+                    <div class="mt-5">
                         <form action="<?php echo e(route('disputes.reply', $dispute->id)); ?>" method="POST" enctype="multipart/form-data">
                             <?php echo csrf_field(); ?>
-                            <div class="mb-4">
-                                <textarea name="content" class="form-control rounded-4 shadow-sm border-0" 
-                                          rows="5" placeholder="Écrivez votre message ici..." required 
-                                          style="resize: none; font-size: 1.1rem;"></textarea>
-                            </div>
-                            <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-4">
-                                <div class="d-flex align-items-center gap-3">
-                                    <input type="file" name="attachments[]" multiple class="form-control form-control-lg rounded-4 shadow-sm" 
-                                           accept="image/*,.pdf,.doc,.docx,.zip">
-                                    <small class="text-muted fw-medium">
-                                        <i class="bi bi-paperclip me-1"></i>
-                                        Joindre des preuves
-                                    </small>
+                            <div class="p-3 border rounded-4 focus-within-red transition-all">
+                                <textarea name="content" class="form-control border-0 shadow-none bg-transparent" rows="3" placeholder="Écrivez votre message..." required style="resize: none;"></textarea>
+                                
+                                <div class="d-flex justify-content-between align-items-center mt-2 pt-2 border-top">
+                                    <label class="btn btn-light btn-sm rounded-pill px-3 mb-0 border">
+                                        <i class="bi bi-paperclip"></i>
+                                        <input type="file" name="attachments[]" multiple hidden>
+                                    </label>
+                                    <button type="submit" class="btn text-white rounded-pill px-5 fw-bold shadow-sm" style="background-color: #e74545;">
+                                        Envoyer
+                                    </button>
                                 </div>
-                                <button type="submit" class="btn btn-primary rounded-pill px-6 py-4 fw-bold shadow d-inline-flex align-items-center gap-3">
-                                    <i class="bi bi-send-fill fs-4"></i>
-                                    Envoyer
-                                </button>
                             </div>
                         </form>
                     </div>
+                    <?php endif; ?>
                 </div>
             </div>
         </div>
@@ -178,84 +199,38 @@
 </div>
 
 
-<div class="modal fade" id="reportDisputeModal" tabindex="-1" aria-labelledby="reportDisputeModalLabel" aria-hidden="true">
+<div class="modal fade" id="reportDisputeModal" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content rounded-5 shadow-2xl border-0 overflow-hidden">
-            <div class="modal-header border-0 flex-column align-items-center pt-5 pb-3 text-center" style="background: linear-gradient(180deg, #fff5f5 0%, #ffffff 100%);">
-                <div class="icon-box bg-light-danger mb-3 shadow-sm">
-                    <i class="bi bi-exclamation-octagon-fill text-danger fs-1"></i>
+        <div class="modal-content border-0 shadow-lg rounded-4">
+            <div class="modal-header border-0 p-4 pb-0">
+                <h5 class="modal-title fw-bold" style="color: #e74545;">Demander l'arbitrage</h5>
+                <button type="button" class="btn-close shadow-none" data-bs-dismiss="modal"></button>
+            </div>
+            <form action="<?php echo e(route('disputes.report', $dispute->id)); ?>" method="POST">
+                <?php echo csrf_field(); ?>
+                <div class="modal-body p-4">
+                    <div class="mb-3">
+                        <label class="form-label small fw-bold text-muted">MOTIF DU SIGNALEMENT</label>
+                        <select class="form-select border-2 shadow-none" name="reason" required>
+                            <option value="no_agreement">Désaccord persistant</option>
+                            <option value="no_response">Absence de réponse</option>
+                            <option value="item_damaged">L'article est arrivé abîmé</option>
+    <option value="item_mismatch">L'article reçu n'est pas le mien</option>
+    <option value="no_agreement">Désaccord sur l'état</option>
+                            <option value="other">Autre raison</option>
+                        </select>
+                    </div>
+                    <div class="mb-0">
+                        <label class="form-label small fw-bold text-muted">EXPLICATIONS</label>
+                        <textarea class="form-control border-2 shadow-none" name="description" rows="4" required></textarea>
+                    </div>
                 </div>
-                <h4 class="modal-title fw-bolder text-dark" id="reportDisputeModalLabel">Intervention Admin</h4>
-                <p class="text-muted px-4">Un modérateur examinera l'historique complet de cette discussion.</p>
-                <button type="button" class="btn-close position-absolute top-0 end-0 m-4" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-
-            <div class="modal-body p-4 pt-2">
-                <form action="<?php echo e(route('disputes.report', $dispute->id)); ?>" method="POST">
-                    <?php echo csrf_field(); ?>
-                    <input type="hidden" name="user_id" value="<?php echo e(Auth::id()); ?>">
-                    <input type="hidden" name="dispute_id" value="<?php echo e($dispute->id); ?>">
-
-                    <div class="mb-4">
-                        <label for="reason" class="form-label small fw-bold text-uppercase tracking-wider text-muted">Motif du signalement</label>
-                        <div class="input-group-custom">
-                       <select class="form-select border-2 rounded-4 py-3 px-4 shadow-none custom-focus" id="reason" name="reason" required>
-    <option value="" disabled selected>Pourquoi demandez-vous une médiation ?</option>
-    
-    
-    <option value="no_agreement">🤝 Désaccord persistant (Aucun compromis possible)</option>
-    <option value="no_response">⏳ Absence de réponse de l'autre partie</option>
-    
-    
-    <option value="fake_evidence">🚫 Preuves fournies jugées fausses ou incomplètes</option>
-    <option value="uncooperative">😤 Partie adverse non coopérative ou de mauvaise foi</option>
-    <option value="refusal_refund">❌ Refus de remboursement malgré accord ou preuve</option>
-    
-    <option value="harassment">😡 Comportement agressif, insultes ou menaces</option>
-    <option value="fraud_suspicion">⚠️ Suspicion de fraude ou de contournement du système</option>
-    <option value="rules_violation">📜 Vente d'article interdit ou non conforme aux règles</option>
-    
-    <option value="other">❓ Autre raison (préciser dans la description)</option>
-</select>
-<div class="mt-2 text-muted small px-2">
-    <i class="bi bi-info-circle me-1"></i> 
-   Notre equipe prendra une décision finale après analyse de vos échanges.
-</div>
-                        </div>
-                    </div>
-
-                    <div class="mb-4">
-                        <label for="description" class="form-label small fw-bold text-uppercase tracking-wider text-muted">Détails supplémentaires</label>
-                      <textarea class="form-control rounded-4 shadow-sm py-4 fs-5" 
-                      id="description" 
-                      name="description" 
-                      rows="7" 
-                      required
-                      placeholder="Expliquez ce qui s'est passé, depuis quand il n'y a plus de réponse, ce qui a été dit, vos tentatives de résolution..."></textarea>
-            <small class="text-muted mt-2 d-block">
-                <i class="bi bi-lightbulb-fill text-warning me-1"></i>
-                Soyez précis : dates, messages clés, preuves... cela accélère le traitement.
-            </small>
-        </div>
-<div class="d-flex justify-content-end mt-1">
-    <small id="char-count" class="text-muted" style="font-size: 0.75rem;">0 / 1000 caractères</small>
-</div>
-                    <div class="d-flex gap-3 mt-5">
-                        <button type="button" class="btn btn-light rounded-pill fw-bold py-3 w-100 border text-muted" data-bs-dismiss="modal">
-                            Annuler
-                        </button>
-                        <button type="submit" class="btn btn-danger rounded-pill fw-bold py-3 w-100 shadow-danger-btn">
-                            <i class="bi bi-megaphone-fill me-2"></i>Envoyer
-                        </button>
-                    </div>
-                </form>
-            </div>
-            
-            <div class="modal-footer border-0 justify-content-center pb-4">
-                <small class="text-muted d-flex align-items-center">
-                    <i class="bi bi-shield-lock me-2"></i> Signalement confidentiel et sécurisé
-                </small>
-            </div>
+                <div class="modal-footer border-0 p-4 pt-0">
+                    <button type="submit" class="btn w-100 text-white fw-bold py-3 rounded-3 shadow-danger-custom" style="background-color: #e74545;">
+                        Transmettre à l'équipe modération
+                    </button>
+                </div>
+            </form>
         </div>
     </div>
 </div>
@@ -263,100 +238,68 @@
 
 <?php $__env->startPush('styles'); ?>
 <style>
-    .custom-focus:focus {
-        border-color: #dc3545 !important;
-        background-color: #fffafa;
-        box-shadow: 0 0 0 0.25rem rgba(220, 53, 69, 0.1) !important;
+    body { background-color: #fcfcfc; }
+    
+    .transition-all { transition: all 0.2s ease-in-out; }
+    
+    .hover-red:hover { color: #e74545 !important; }
+
+    .focus-within-red:focus-within {
+        border-color: #e74545 !important;
+        background-color: #fff !important;
+        box-shadow: 0 0 0 4px rgba(231, 69, 69, 0.1) !important;
     }
 
-    /* Boîte d'icône décorative */
-    .icon-box {
-        width: 80px;
-        height: 80px;
-        border-radius: 24px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        background-color: #fff;
+    .shadow-danger-custom {
+        box-shadow: 0 8px 20px -6px rgba(231, 69, 69, 0.5);
     }
 
-    .bg-light-danger {
-        background-color: #fff5f5;
-        border: 2px solid #fee2e2;
+    .messages-container::-webkit-scrollbar { width: 4px; }
+    .messages-container::-webkit-scrollbar-thumb { background: #e74545; border-radius: 10px; opacity: 0.2; }
+
+    .message-bubble {
+        font-size: 0.95rem;
+        line-height: 1.4;
     }
 
-    /* Ombre portée personnalisée pour le bouton danger */
-    .shadow-danger-btn {
-        box-shadow: 0 10px 20px -5px rgba(220, 53, 69, 0.4);
-        transition: transform 0.2s ease, box-shadow 0.2s ease;
-    }
-
-    .shadow-danger-btn:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 15px 25px -5px rgba(220, 53, 69, 0.5);
-    }
-
-    /* Espacement des lettres pour les labels */
-    .tracking-wider {
-        letter-spacing: 0.05em;
-    }
-
-    /* Arrondi spécial pour les ombres de modale */
-    .shadow-2xl {
-        box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25) !important;
-    }
-
-    /* Animation d'ouverture fluide */
-    .modal.fade .modal-dialog {
-        transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
-        transform: scale(0.9) translateY(20px);
-    }
-    .modal.show .modal-dialog {
-        transform: scale(1) translateY(0);
-    }
-    .shadow-xl { box-shadow: 0 20px 40px rgba(0,0,0,0.12) !important; }
-    .hover-lift { transition: transform 0.3s ease, box-shadow 0.3s ease; }
-    .hover-lift:hover { transform: translateY(-5px); box-shadow: 0 15px 35px rgba(0,0,0,0.15) !important; }
-    .bg-gray-50 { background-color: #f9fafb; }
-    .messages-container { scrollbar-width: thin; }
-    .messages-container::-webkit-scrollbar { width: 6px; }
-    .messages-container::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
-    .message-bubble { transition: all 0.3s ease; }
-    .message-bubble:hover { transform: translateY(-3px); }
+    .btn:active { transform: scale(0.98); }
 </style>
 <?php $__env->stopPush(); ?>
-
 <?php $__env->startPush('scripts'); ?>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
+    // Auto scroll down
     const container = document.querySelector('.messages-container');
-    if (container) {
-        container.scrollTop = container.scrollHeight;
+    if (container) container.scrollTop = container.scrollHeight;
+
+    // File input feedback
+    const fileInput = document.querySelector('input[type="file"][name="attachments[]"]');
+    const fileCount = document.getElementById('file-count');
+    if(fileInput) {
+        fileInput.addEventListener('change', function() {
+            const count = this.files.length;
+            fileCount.textContent = count > 0 ? `${count} fichier(s) sélectionné(s)` : '';
+        });
     }
 
-    const textarea = document.querySelector('textarea[name="content"]');
-    if (textarea) textarea.focus();
-});
-document.addEventListener('DOMContentLoaded', function () {
-    const textarea = document.getElementById('description');
-    const charCount = document.getElementById('char-count');
-    const form = textarea.closest('form');
-    const submitBtn = form.querySelector('button[type="submit"]');
+    // Modal Char Counter
+    const description = document.querySelector('textarea[name="description"]');
+    const charCounter = document.getElementById('char-counter');
+    if(description) {
+        description.addEventListener('input', function() {
+            charCounter.textContent = `${this.value.length} / 1000`;
+        });
+    }
 
-    // Mise à jour du compteur
-    textarea.addEventListener('input', function () {
-        const length = this.value.length;
-        charCount.textContent = `${length} / 1000 caractères`;
-        
-        if (length > 950) charCount.classList.replace('text-muted', 'text-danger');
-        else charCount.classList.replace('text-danger', 'text-muted');
-    });
-
-    // Éviter le double-clic au moment de l'envoi
-    form.addEventListener('submit', function () {
-        submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Envoi en cours...';
-        submitBtn.disabled = true;
-    });
+    // Submit Loading
+    const reportForm = document.querySelector('#reportDisputeModal form');
+    if(reportForm) {
+        reportForm.addEventListener('submit', function() {
+            const btn = document.getElementById('btn-report-submit');
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Envoi...';
+        });
+    }
 });
 </script>
 <?php $__env->stopPush(); ?>

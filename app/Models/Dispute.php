@@ -17,6 +17,13 @@ class Dispute extends Model
         'refund_payer',
         'initial_shipping_payer',
         'return_shipping_payer',
+        'return_label_path',
+        'return_tracking_number',
+        'return_received_at',
+        'return_shipped_at',
+        'waiting_for_return_label',
+        'waiting_for_return_shipping',
+        'return_in_transit',
     ];
 
     public function user()
@@ -40,4 +47,12 @@ public function order()
     {
         return $this->belongsTo(User::class, 'winner_id');
     }
+    protected static function booted()
+{
+    // Dès qu'une dispute est créée
+    static::created(function ($dispute) {
+        $dispute->order->update(['has_dispute' => true]);
+    });
+
+}
 }

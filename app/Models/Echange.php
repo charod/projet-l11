@@ -172,4 +172,8 @@ public function reservationsConfirmations()
         'id'                // Clé locale sur OffreEchange
     );
 }
+public function scopeAvailable($query)
+{
+    return $query->where('status', EchangeStatus::AVAILABLE);   
+}
 }

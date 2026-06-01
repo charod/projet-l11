@@ -35,6 +35,8 @@ class EchangeController extends Controller
     }
     public function index(Request $request)
     {
+        $isSearch = $request->anyFilled(['query', 'category_id', 'city_id', 'price_min', 'price_max', 'min_rating', 'lat', 'lng', 'radius']);
+       
         $categories = Category::orderBy('name')->get();
         $query = Echange::query()->with(['city', 'category']);
 
@@ -74,11 +76,39 @@ class EchangeController extends Controller
         }
 
         Log::info('SQL:', [$query->toSql(), $query->getBindings()]);
-
+if ($isSearch) {
+        // Mode recherche : On garde ta pagination classique
+        $echanges = $query->orderByRaw("CASE WHEN status = ? THEN 0 ELSE 1 END", [EchangeStatus::AVAILABLE->value])
+                          ->latest()
+                          ->paginate(12);
+        $categoriesWithEchanges = collect(); 
+    } else {
+        // Mode Accueil : On récupère les catégories qui ont des échanges disponibles
+        $echanges = collect();
+        $categoriesWithEchanges = Category::with(['echanges' => function($q) {
+            $q->with(['city', 'photos'])
+              ->where('status', EchangeStatus::AVAILABLE->value)
+              ->latest()
+              ->take(8); // On limite à 8 par catégorie pour l'accueil
+        }])
+        ->whereHas('echanges', function($q) {
+            $q->where('status', EchangeStatus::AVAILABLE->value);
+        })
+        ->get()
+        ->sortBy('name');
+    }
+    // Historique des consultations (pour les utilisateurs connectés)
+     $recentlyViewed = collect();
+    if (Auth::check()) {
+        $viewedIds = session()->get('viewed_echanges', []);
+        $recentlyViewed = Echange::whereIn('id', $viewedIds)->with(['city', 'category', 'photos'])->get()->sortBy(function($echange) use ($viewedIds) {
+            return array_search($echange->id, $viewedIds);
+        });
+    }
        $echanges = $query->orderByRaw("CASE WHEN status = ? THEN 0 ELSE 1 END", [EchangeStatus::AVAILABLE->value])
                           ->latest() // Ensuite, trier par date de création la plus récente
                           ->paginate(12); 
-        return view('echanges.index', compact('echanges', 'categories'));
+        return view('echanges.index', compact('echanges', 'recentlyViewed', 'categories', 'categoriesWithEchanges', 'isSearch'));
     }
 
     public function create()
@@ -98,7 +128,7 @@ class EchangeController extends Controller
             'city_id'=>'required|exists:cities,id',
             'category_id'=>'required|exists:categories,id',
             'photos'=>'required|array|max:3',
-            'photos.*'=>'image|mimes:jpeg,png,jpg,gif|max:5120',
+            'photos.*'=>'image|extensions:jpeg,png,jpg,gif|max:5120',
         ]);
         $validatedData['user_id'] = Auth::id();
         $validatedData['email'] = Auth::user()->email;
@@ -131,7 +161,16 @@ class EchangeController extends Controller
     if (!$echange) {
         abort(404, 'Échange non trouvé.');
     }
-
+ // Ajout de gestion de l'historique de consultation
+    $viewed = session()->get('viewed_echanges', []);
+    if (!in_array($echange->id, $viewed)) {
+        if (count($viewed) >= 20) {
+            array_shift($viewed); // Supprimer le plus ancien si on dépasse 20
+        }
+        $viewed[] = $echange->id;
+        session()->put('viewed_echanges', $viewed);
+        session()->save();
+    }
     // Récupérer les mots-clés significatifs sous forme de tableau
     $keywords = $this->extractSignificantKeywords($echange->name . ' ' . $echange->description);
 
@@ -465,37 +504,15 @@ public function scopeNearby($query, $lat, $lng, $radius)
         ->havingRaw("distance <= ?", [$radius])
         ->orderBy('distance', 'asc');
 }
- public function favorite(Echange $echange)
+public function favorite(Echange $echange)
 {
-    $favorite = Favorite::where('user_id', Auth::id())
-        ->where('echange_id', $echange->id)
-        ->first();
+    // Utilise la relation définie dans ton User.php pour les échanges
+    $result = Auth::user()->favoriteEchanges()->toggle($echange->id);
+    $isFavorite = count($result['attached']) > 0;
 
-    if ($favorite) {
-        return response()->json(['success' => false, 'message' => 'Echange déjà dans vos favoris'], 409);
-    }
-
-    Favorite::create([
-        'user_id' => Auth::id(),
-        'echange_id' => $echange->id,
+    return response()->json([
+        'is_favorite' => $isFavorite
     ]);
-
-    return response()->json(['success' => true, 'message' => 'Echange ajouté aux favoris'], 200);
-}
-
-public function unfavorite(Echange $echange)
-{
-    $favorite = Favorite::where('user_id', Auth::id())
-        ->where('echange_id', $echange->id)
-        ->first();
-
-    if (!$favorite) {
-        return response()->json(['success' => false, 'message' => 'Echange non trouvé dans vos favoris'], 404);
-    }
-
-    $favorite->delete();
-
-    return response()->json(['success' => true, 'message' => 'Echange retiré de vos favoris'], 200);
 }
 
     public function showFavorites()
@@ -506,5 +523,17 @@ public function unfavorite(Echange $echange)
             ->get();
 
         return view('echanges.favorites', compact('favorites'));
+    }
+    public function ExplorerByCategory($categoryName, Request $request)
+    {
+        $category = Category::where('name', $categoryName)->firstOrFail();
+        $echanges= Echange::with(['city','photos','user'])
+        ->where('category_id', $category->id)
+        ->latest()
+        ->paginate(12);
+        if($request->ajax()){
+            return view('echanges.partials.load_more', compact('echanges'))->render();
+        }
+        return view('echanges.category_only', compact('echanges', 'category'));
     }
 }

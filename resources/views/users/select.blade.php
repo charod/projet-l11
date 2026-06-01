@@ -320,136 +320,45 @@
             @endauth
 
             {{-- LOGIQUE D'AFFICHAGE DES ANNONCES (Articles, Échanges, Donations) --}}
-            @if ($advertisements->isEmpty())
-                <div class="alert alert-info text-center py-5" role="alert">
-                    <i class="fas fa-info-circle fa-2x mb-3"></i>
-                    <p class="mb-0">Cet utilisateur n'a publié aucune annonce (Articles, Échanges ou Donations).</p>
+@if ($advertisements->isEmpty())
+    <div class="col-12">
+        <div class="card border-0 shadow-sm rounded-4 py-5 text-center bg-white">
+            <div class="card-body">
+                {{-- Illustration ou Icône --}}
+                <div class="mb-4">
+                    <div class="d-inline-flex align-items-center justify-content-center rounded-circle bg-light" 
+                         style="width: 80px; height: 80px;">
+                        <i class="bi bi-box-seam text-muted" style="font-size: 2rem;"></i>
+                    </div>
                 </div>
-            @else
-                <div class="row row-cols-2 row-cols-md-3 row-cols-lg-4 row-cols-xl-6 g-3">
-                    @foreach ($advertisements as $ad)
-                        @php
-                            // Détermination dynamique du type d'annonce, de la route et du badge
-                            $adClass = get_class($ad);
-                            $type = 'Article';
-                            $route = 'articles.show'; 
-                            $routePrefix = 'articles';
-                            $badgeColor = 'primary';
-                            $canBeModified = Auth::check() && Auth::id() === $ad->user_id;
+                
+                {{-- Texte --}}
+                <h5 class="fw-bold text-dark">Aucune annonce pour le moment</h5>
+                <p class="text-muted mx-auto" style="max-width: 300px; font-size: 0.9rem;">
+                    Cet utilisateur n'a pas encore publié d'articles, d'échanges ou de donations sur la plateforme.
+                </p>
 
-                            if (str_contains($adClass, 'Echange')) {
-                                $type = 'Échange';
-                                $route = 'echanges.show'; 
-                                $routePrefix = 'echanges';
-                                $badgeColor = 'warning';
-                            } elseif (str_contains($adClass, 'Donation')) {
-                                $type = 'Don';
-                                $route = 'donations.show'; 
-                                $routePrefix = 'donations';
-                                $badgeColor = 'success';
-                            }
-                            
-                            $photoUrl = ($ad->photos->isNotEmpty() && $ad->photos->first()->url) 
-                                ? $ad->photos->first()->url 
-                                : ($ad->main_photo ?? asset('images/default-placeholder.png'));
-                                
-                            $adName = $ad->name ?? $ad->title ?? 'Annonce sans titre'; 
-                            $adId = $ad->id;
-                        @endphp
-
-                        <div class="col">
-                            <div class="card article-card position-relative border-0 shadow-sm rounded-3 overflow-hidden h-100">
-
-                                {{-- 🔹 Image pleine carte --}}
-                                <a href="{{ route($route, $adId) }}" class="d-block position-relative">
-                                    <img src="{{ $photoUrl }}" alt="{{ $adName }}" class="article-img w-100 h-100 object-fit-cover" style="height: 150px;">
-                                </a>
-                                
-                                {{-- Badge Type d'Annonce --}}
-                                <span class="badge bg-{{ $badgeColor }} position-absolute top-0 start-0 m-2 z-3">{{ $type }}</span>
-
-                                {{-- 🔹 Bouton 3 points (Options pour le propriétaire) --}}
-                                @if ($canBeModified)
-                                    <div class="position-absolute top-0 end-0 m-2 z-3">
-                                        <div class="dropdown">
-                                            <button class="btn btn-light btn-sm rounded-circle shadow-sm" 
-                                                    id="adOptionsButton_{{ $adId }}" 
-                                                    data-bs-toggle="dropdown" aria-expanded="false" 
-                                                    title="Options de l'annonce">
-                                                <i class="bi bi-three-dots-vertical"></i>
-                                            </button>
-                                            <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="adOptionsButton_{{ $adId }}">
-                                                {{-- Lien de Modification --}}
-                                                <li>
-                                                    {{-- Les routes d'édition doivent être nommées articles.edit, echanges.edit, donations.edit --}}
-                                                    <a class="dropdown-item d-flex align-items-center" href="{{ route($routePrefix . '.edit', $adId) }}">
-                                                        <i class="bi bi-pencil me-2"></i> Modifier
-                                                    </a>
-                                                </li>
-                                                {{-- Bouton de Suppression (Déclenchement de la modale) --}}
-                                                <li>
-                                                    <button type="button" class="dropdown-item text-danger d-flex align-items-center delete-ad-btn" 
-                                                            data-bs-toggle="modal" 
-                                                            data-bs-target="#deleteArticleModal" 
-                                                            data-ad-id="{{ $adId }}" 
-                                                            data-ad-type="{{ $type }}"
-                                                            data-ad-route-prefix="{{ $routePrefix }}"
-                                                            data-ad-name="{{ $adName }}">
-                                                        <i class="bi bi-trash me-2"></i> Supprimer
-                                                    </button>
-                                                </li>
-                                                {{-- Option "Rendre Urgent" (UNIQUEMENT pour les Articles) --}}
-                                                @if ($type === 'Article')
-                                                    @php $article = $ad; @endphp {{-- On utilise $article pour conserver la variable dans le contexte d'origine --}}
-                                                    <li><hr class="dropdown-divider"></li>
-                                                    @if (!$article->is_urgent || ($article->urgent_until && $article->urgent_until->isPast()))
-                                                        <li>
-                                                            <form action="{{ route('premium.checkout') }}" method="POST" class="d-inline">
-                                                                @csrf
-                                                                <input type="hidden" name="type" value="article">
-                                                                <input type="hidden" name="option" value="urgent">
-                                                                <input type="hidden" name="article_id" value="{{ $adId }}">
-                                                                <button type="submit" class="dropdown-item text-warning d-flex align-items-center">
-                                                                    <i class="fas fa-exclamation-triangle me-2"></i> Rendre urgent
-                                                                </button>
-                                                            </form>
-                                                        </li>
-                                                    @else
-                                                        <li><span class="dropdown-item-text text-success d-flex align-items-center"><i class="fas fa-exclamation-triangle me-2"></i> Urgent actif</span></li>
-                                                    @endif
-                                                @endif
-                                            </ul>
-                                        </div>
-                                    </div>
-                                @endif
-
-                                {{-- 🔹 Infos bas de carte --}}
-                                <div class="card-body bg-white py-2 px-3">
-                                    <h6 class="card-title text-truncate mb-1">{{ $adName }}</h6>
-                                    <small class="text-muted d-block mb-1">
-                                        @if($type === 'Article')
-                                            <span class="fw-bold text-primary">{{ number_format($ad->price, 2) }} €</span>
-                                        @else
-                                            <span class="fw-bold text-success">{{ $type === 'Don' ? 'Gratuit' : 'Troc / Échange' }}</span>
-                                        @endif
-                                    </small>
-                                    <small class="text-muted d-block">
-                                        <i class="bi bi-geo-alt"></i>
-                                        @if(isset($ad->city) && $ad->city)
-                                            {{ $ad->city->name }}
-                                            @if(isset($ad->distance))
-                                                ({{ number_format($ad->distance, 1) }} km)
-                                            @endif
-                                        @else
-                                            Ville inconnue
-                                        @endif
-                                    </small>
-                                </div>
-                            </div>
-                        </div>
-                    @endforeach
-                </div>
-            @endif
+                {{-- Bouton optionnel (si c'est le profil de l'utilisateur connecté) --}}
+                @if(auth()->check() && auth()->id() === $user->id)
+                    <a href="{{ route('articles.create') }}" class="btn btn-primary btn-sm px-4 rounded-pill mt-2">
+                        Publier ma première annonce
+                    </a>
+                @endif
+            </div>
+        </div>
+    </div>
+@else
+    {{-- Ici ta boucle foreach avec tes nouvelles cards premium --}}
+    <div class="row row-cols-2 row-cols-md-3 row-cols-lg-5 g-3">
+        @foreach($advertisements as $item)
+            <div class="col">
+                {{-- Intègre ici le code de la Card Premium (Vinted style) que nous avons fait juste avant --}}
+                @include('partials.ad-card', ['item' => $item])
+                
+            </div>
+        @endforeach
+    </div>
+@endif
         </div>
 
         {{-- ONGLE T 2 : AVIS (INCHANGÉ) --}}

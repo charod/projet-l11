@@ -1,48 +1,49 @@
 <?php
-return [
-    'title' => 'Nous utilisons des cookies',
-    'intro' => 'Ce site utilise des cookies pour améliorer votre expérience utilisateur.',
-    'link' => 'Consultez notre <a href=":url">politique d\'utilisation des cookies</a> pour en savoir plus.',
 
-    'essentials' => 'Cookies essentiels',
-    'all' => 'Accepter tout',
-    'customize' => 'Personnaliser',
+return [
+    'title' => 'OkazDuCoin respecte votre vie privée',
+    'intro' => 'Pour rendre votre expérience sur OkazDuCoin la plus agréable possible, nous utilisons des cookies pour assurer le bon fonctionnement du site et analyser notre audience.',
+    'link' => 'Consultez notre <a href=":url" class="text-decoration-underline">politique de confidentialité</a> pour en savoir plus.',
+
+    'essentials' => 'Cookies essentiels uniquement',
+    'all' => 'Tout accepter',
+    'customize' => 'Personnaliser mes choix',
     'manage' => 'Gérer les cookies',
     'details' => [
-        'more' => 'Plus d\'informations',
-        'less' => 'Moins d\'informations',
+        'more' => 'Voir le détail',
+        'less' => 'Masquer le détail',
     ],
-    'save' => 'Enregistrer',
+    'save' => 'Enregistrer mes préférences',
     'cookie' => 'Cookie',
-    'purpose' => 'But',
-    'duration' => 'Durée',
-    'year' => 'Année|Années',
-    'day' => 'Jour|Jours',
-    'hour' => 'Heure|Heures',
-    'minute' => 'Minute|Minutes',
+    'purpose' => 'Usage',
+    'duration' => 'Durée de conservation',
+    'year' => 'an|ans',
+    'day' => 'jour|jours',
+    'hour' => 'heure|heures',
+    'minute' => 'minute|minutes',
 
     'categories' => [
         'essentials' => [
-            'title' => 'Cookies de fonctionnement',
-            'description' => 'Nous devons utiliser certains cookies pour pouvoir faire fonctionner certaines pages web. C\'est la raison pour laquelle ils ne nécessitent pas votre consentement.',
+            'title' => 'Fonctionnement (Obligatoire)',
+            'description' => 'Ces cookies sont indispensables pour vous connecter à votre compte, sécuriser vos transactions et garantir la stabilité d\'OkazDuCoin.',
         ],
         'analytics' => [
-            'title' => 'Cookies analytiques',
-            'description' => 'Nous utilisons ces cookies uniquement à des fins de recherche interne sur la manière dont nous pouvons améliorer le service que nous offrons à tous nos utilisateurs. Ces cookies permettent d\'évaluer la manière dont vous interagissez avec notre site web.',
+            'title' => 'Statistiques et Audience',
+            'description' => 'Nous aide à comprendre comment vous utilisez le site (quelles pages vous visitez, quels objets vous intéressent) afin d\'améliorer nos services.',
         ],
         'optional' => [
-            'title' => 'Cookies optionnels',
-            'description' => 'Ces cookies activent des fonctionnalités susceptibles d\'améliorer votre expérience utilisateur, mais leur absence n\'a pas d\'incidence sur votre capacité à naviguer sur notre site Web.',
+            'title' => 'Préférences utilisateur',
+            'description' => 'Permet de mémoriser vos filtres de recherche ou vos préférences d\'affichage pour vos prochaines visites.',
         ],
     ],
 
     'defaults' => [
-        'consent' => 'Stockage des préférences de consentement aux cookies de l\'utilisateur.',
-        'session' => 'Identification de la session de navigation de l\'utilisateur.',
-        'csrf' => 'Protection de l\'utilisateur et notre site contre les attaques d\'usurpation d\'identité lors des requêtes.',
-        '_ga' => 'Cookie principal utilisé par Google Analytics, permettant de distinguer un visiteur d\'un autre.',
-        '_ga_ID' => 'Utilisé par Google Analytics pour conserver l\'état de la session.',
-        '_gid' => 'Utilisé par Google Analytics pour identifier un visiteur.',
-        '_gat' => 'Utilisé par Google Analytics pour limiter le taux de demande.',
+        'consent' => 'Mémorise vos choix en matière de cookies pour ne pas vous reposer la question.',
+        'session' => 'Permet de maintenir votre connexion active pendant que vous naviguez.',
+        'csrf' => 'Sécurité : empêche des tiers de soumettre des formulaires à votre insu.',
+        '_ga' => 'Google Analytics : Distingue les utilisateurs de manière anonyme.',
+        '_ga_ID' => 'Google Analytics : Maintient l\'état de votre session actuelle.',
+        '_gid' => 'Google Analytics : Utilisé pour identifier un visiteur sur 24h.',
+        '_gat' => 'Google Analytics : Limite le nombre de requêtes pour ne pas ralentir le site.',
     ],
 ];

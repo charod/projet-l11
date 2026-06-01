@@ -1,169 +1,106 @@
 @extends('layouts.app2')
 
 @section('content')
-<div class="container wallet-container py-4">
+<div class="container wallet-container py-5">
     <div class="row justify-content-center">
         <div class="col-lg-8">
-            <!-- Carte de solde -->
-            <div class="card balance-card mb-4 shadow-sm">
-                <div class="card-body text-center py-4">
-                    <h3 class="card-title mb-3">
-                        <i class="fas fa-wallet me-2"></i>Votre Solde
-                    </h3>
-                           <div class="text-muted mt-2">Solde disponible</div>
-                    <div class="balance-amount display-4 fw-bold text-primary">
-                        {{ number_format($wallet->balance / 100, 2) }} €
+            
+            <div class="card balance-card mb-4 border-0 shadow-sm overflow-hidden">
+                <div class="card-body p-4 p-md-5 text-center position-relative">
+                    <div class="bg-soft-indigo rounded-circle mx-auto mb-3 d-flex align-items-center justify-content-center" style="width: 60px; height: 60px;">
+                        <i class="bi bi-wallet2 fs-3 text-primary-indigo"></i>
                     </div>
-             
+                    <h2 class="h6 text-uppercase fw-800 ls-1 text-muted mb-2">Solde disponible</h2>
+                    <div class="balance-amount text-indigo-night fw-900">
+                         {{ number_format($wallet->balance / 100, 2) }} €
+                    </div>
                 </div>
             </div>
 
-            <!-- Formulaire de retrait -->
-            <div class="card withdrawal-card mb-4 shadow-sm">
-                <div class="card-header bg-primary text-white">
-                    <h4 class="mb-0">
-                        <i class="fas fa-money-bill-wave me-2"></i>Demande de Retrait
+            <div class="card border-0 shadow-sm rounded-4 mb-4">
+                <div class="card-body p-4">
+                    <h4 class="fw-800 text-indigo-night mb-4">
+                        <i class="bi bi-bank me-2 text-primary-indigo"></i>Demande de Retrait
                     </h4>
-                </div>
-                <div class="card-body">
+                    
                     <form id="withdrawalForm" method="POST" action="{{ route('wallet.withdraw') }}">
                         @csrf
-                        <div class="mb-3">
-                            <label class="form-label">Montant à retirer (€)</label>
-                            <div class="input-group">
-                                <input type="number" name="amount" class="form-control form-control-lg" 
-                                       id="withdrawalAmount" min="1" step="0.01" max="{{ $wallet->balance }}" 
-                                       placeholder="50.00" required>
-                                <span class="input-group-text">.00 €</span>
+                        <div class="mb-4">
+                            <label class="form-label fw-600 text-muted small uppercase">Montant à transférer</label>
+                            <div class="input-group input-group-lg custom-input-group">
+                                <input type="number" name="amount" class="form-control border-end-0" 
+                                       id="withdrawalAmount" min="1" step="0.01" max="{{ $wallet->balance/100 }}" 
+                                       placeholder="0.00" required>
+                                <span class="input-group-text bg-white border-start-0 fw-bold text-indigo-night">€</span>
                             </div>
-                            <div class="form-text">Solde maximum: {{ number_format($wallet->balance/100, 2) }} €</div>
+                            <div class="d-flex justify-content-between mt-2">
+                                <small class="text-muted">Limite : {{ number_format($wallet->balance/100, 2) }} €</small>
+                                <button type="button" class="btn btn-link btn-sm p-0 text-primary-indigo text-decoration-none fw-bold" 
+                                        onclick="document.getElementById('withdrawalAmount').value = {{ $wallet->balance/100 }}">
+                                    Tout retirer
+                                </button>
+                            </div>
                         </div>
-                        <button type="submit" class="btn btn-primary btn-lg w-100 withdrawal-submit">
-                            <i class="fas fa-paper-plane me-2"></i>Demander le retrait
+                        <button type="submit" class="btn btn-primary-indigo btn-lg w-100 rounded-pill shadow-sm py-3 fw-bold">
+                            <i class="bi bi-arrow-right-circle me-2"></i>Envoyer vers mon compte
                         </button>
                     </form>
                 </div>
             </div>
 
-            <!-- Historique -->
-            <div class="card history-card shadow-sm">
-                <div class="card-header bg-white">
-                    <h4 class="mb-0">
-                        <i class="fas fa-history me-2"></i>Historique des Retraits
-                    </h4>
-                </div>
-                <div class="card-body p-0">
-                    <div class="table-responsive">
-                        <table class="table table-hover mb-0">
-                            <thead class="table-light">
-                                <tr>
-                                    <th>Date</th>
-                                    <th>Montant</th>
-                                    <th>Statut</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @forelse($withdrawals as $withdrawal)
-                                    <tr>
-                                        <td>{{ $withdrawal->created_at->format('d/m/Y H:i') }}</td>
-                                        <td class="fw-bold">{{ number_format($withdrawal->amount, 2) }} €</td>
-                                        <td>
-                                            <span class="badge status-{{ $withdrawal->status }}">
-                                                {{ ucfirst($withdrawal->status) }}
-                                            </span>
-                                        </td>
-                                    </tr>
-                                @empty
-                                    <tr>
-                                        <td colspan="3" class="text-center py-4 text-muted">
-                                            <i class="fas fa-inbox fa-2x mb-3"></i><br>
-                                            Aucune demande pour le moment.
-                                        </td>
-                                    </tr>
-                                @endforelse
-                                @forelse($transactions as $transaction)
-                        <tr>
-                            <td>{{ $transaction->created_at->format('d/m/Y H:i') }}</td>
-                            <td>{{ $transaction->description }}</td>
-                            <td class="fw-bold {{ $transaction->type === 'credit' ? 'text-success' : 'text-danger' }}">
-                                @if($transaction->type === 'credit')
-                                    +
-                                @else
-                                    -
-                                @endif
-                                {{ number_format($transaction->amount/100, 2) }} €
-                            </td>
-                        </tr>
-                    @empty
-                        <tr>
-                            <td colspan="3" class="text-center py-4 text-muted">
-                                <i class="fas fa-inbox fa-2x mb-3"></i><br>
-                                Aucune transaction pour le moment.
-                            </td>
-                        </tr>
-                    @endforelse
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            </div>
+      
         </div>
     </div>
 </div>
 @endsection
-
 @push('styles')
 <style>
-    .wallet-container {
-        max-width: 800px;
-    }
-    
+    .ls-1 { letter-spacing: 0.05rem; }
+    .fw-800 { font-weight: 800; }
+    .fw-900 { font-weight: 900; }
+    .text-indigo-night { color: #1e1b4b; }
+    .text-primary-indigo { color: #4f46e5; }
+    .bg-primary-indigo { background-color: #4f46e5; color: white; }
+    .btn-primary-indigo { background-color: #4f46e5; border-color: #4f46e5; color: white; transition: all 0.3s; }
+    .btn-primary-indigo:hover { background-color: #4338ca; border-color: #4338ca; color: white; transform: translateY(-2px); }
+
     .balance-card {
-        border: none;
-        border-radius: 12px;
-        background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);
+        background: linear-gradient(135deg, #ffffff 0%, #f1f5f9 100%);
+        border: 1px solid #e2e8f0 !important;
+        border-radius: 20px;
     }
     
     .balance-amount {
-        font-size: 2.5rem;
+        font-size: 3.5rem;
+        line-height: 1;
+    }
+
+    .custom-input-group .form-control {
+        border-radius: 12px 0 0 12px;
+        background-color: #f8fafc;
+        font-weight: 700;
+    }
+
+    .custom-input-group .input-group-text {
+        border-radius: 0 12px 12px 0;
+    }
+
+    /* Statuts Retraits */
+    .status-pending { background-color: #fffbeb; color: #92400e; }
+    .status-processed { background-color: #ecfdf5; color: #065f46; }
+    .status-rejected { background-color: #fef2f2; color: #991b1b; }
+
+    /* Soft Colors */
+    .bg-soft-indigo { background-color: rgba(79, 70, 229, 0.1); }
+    .bg-soft-emerald { background-color: rgba(16, 185, 129, 0.1); }
+    .bg-soft-danger { background-color: rgba(239, 68, 68, 0.1); }
+
+    .table thead th {
+        font-size: 0.7rem;
         letter-spacing: 1px;
-    }
-    
-    .withdrawal-card {
-        border-radius: 12px;
-        border: none;
-    }
-    
-    .history-card {
-        border-radius: 12px;
-        border: none;
-    }
-    
-    .badge.status-pending {
-        background-color: #fff3cd;
-        color: #856404;
-    }
-    
-    .badge.status-processed {
-        background-color: #d1e7dd;
-        color: #0f5132;
-    }
-    
-    .badge.status-rejected {
-        background-color: #f8d7da;
-        color: #842029;
-    }
-    
-    .table-hover tbody tr:hover {
-        background-color: rgba(13, 110, 253, 0.05);
-    }
-    
-    #withdrawalAmount {
-        font-size: 1.1rem;
     }
 </style>
 @endpush
-
 @push('scripts')
 <script>
     document.addEventListener('DOMContentLoaded', function() {

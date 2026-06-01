@@ -84,7 +84,7 @@
                 <div id="collapseUsers" class="collapse" aria-labelledby="headingUsers" data-parent="#accordionSidebar">
                     <div class="bg-white py-2 collapse-inner rounded">
                         <h6 class="collapse-header">Gestion des utilisateurs :</h6>
-                        <a class="collapse-item" href="{{ route('users.index') }}">Liste des utilisateurs</a>
+                        <a class="collapse-item" href="{{ route('admin.users.index') }}">Liste des utilisateurs</a>
                         <a class="collapse-item" href="{{ route('register') }}">Ajouter un utilisateur</a>
                     </div>
                 </div>
@@ -369,6 +369,7 @@
         src="https://www.facebook.com/tr?id=YOUR_PIXEL_ID&ev=PageView&noscript=1"
     /></noscript>
 @endif
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <!-- Bootstrap JS (et Popper.js pour le bon fonctionnement des composants comme le carrousel) -->
 <script src="https://cdn.jsdelivr.net/npm/@popperjs/core@2.10.2/dist/umd/popper.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/js/bootstrap.min.js"></script>

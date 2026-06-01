@@ -9,6 +9,7 @@ use App\Models\DisputeMessage;
 use App\Models\DisputeReport;
 use App\Models\Message;
 use App\Models\Order; // <-- Make sure to import the Order model
+use App\Models\Transaction;
 use App\Models\User; // <-- Make sure to import the User model
 use App\Notifications\NewDisputeMessageNotification;
 use App\Notifications\NewDisputeNotification;
@@ -64,13 +65,15 @@ public function store(Request $request)
     if ($order->user_id !== Auth::id()) {
         return back()->with('error', 'Action non autorisée.');
     }
-
+if ($order->status->value === \App\Enums\OrderStatus::COMPLETED->value) {
+        return back()->with('error', 'Impossible d\'ouvrir un litige : la commande a été validée et finalisée (remise en main propre).');
+    }
     $seller = $order->article->user;
 
-    if ($order->dispute) {
-        return back()->with('error', 'Un litige est déjà ouvert.');
-    }
-
+// verification si elle existe deja
+if (Dispute::where('order_id', $order->id)->exists()) {
+    return back()->with('error', 'Un litige est déjà ouvert pour cette commande.'); 
+} 
     try {
         $dispute = DB::transaction(function () use ($request, $order, $seller) {
             // Création du litige
@@ -81,7 +84,8 @@ public function store(Request $request)
                 'reasons'   => $request->reasons,
                 'status'    => 'open',
             ]);
-
+ // Marquer la commande comme ayant un litige
+            $order->update(['has_dispute' => true]);
             // Création du message
             $message = DisputeMessage::create([
                 'dispute_id' => $dispute->id,
@@ -101,7 +105,7 @@ public function store(Request $request)
                     ]);
                 }
             }
-
+// 
             $seller->notify(new NewDisputeNotification($dispute));
             
             return $dispute;
@@ -219,40 +223,113 @@ public function reply(Request $request, Dispute $dispute)
 
         return view('disputes.seller_index', compact('disputes'));
     }
-    public function disputesReport(Dispute $dispute, request $request)
-    {
-        // Vérifier que l'utilisateur actuel est impliqué dans le litige
-        if ($dispute->user_id !== Auth::id() && $dispute->order->seller_id !== Auth::id()) {
-            abort(403);
-        }
-
-        // Logique pour signaler le litige (par exemple, envoyer une notification à un administrateur)
-        $request->validate([
-            'user_id' => 'required|exists:users,id',
-            'dispute_id' => 'required|exists:disputes,id',
-            'reason' => 'required|string|max:255',
-            'description' => 'nullable|string|max:1000',
-        ]);
-$existingReport = DisputeReport::where('dispute_id', $dispute->id)
-                                ->where('user_id', Auth::id())
-                                ->first();
-        if ($existingReport) {
-            return back()->with('error', 'Vous avez déjà signalé ce litige.');
-        } 
-        try{
-            $report = new DisputeReport();
-            $report->user_id = Auth::id();
-            $report->dispute_id = $dispute->id;
-            $report->reason = $request->reason;
-            $report->description = $request->description;   
-            $report->save();
-        
-
-        return back()->with('success', 'Le litige a été signalé aux administrateurs pour examen.');
+public function disputesReport(Dispute $dispute, Request $request)
+{
+    // 1. Sécurité : Vérifier l'appartenance
+    if ($dispute->user_id !== Auth::id() && $dispute->seller_id !== Auth::id()) {
+        abort(403);
     }
-        catch(\Exception $e){
-            Log::error('Erreur lors du signalement du litige.', ['error' => $e->getMessage()]);
-            return back()->with('error', 'Une erreur est survenue lors du signalement du litige. Veuillez réessayer plus tard.');
+
+    // 2. Validation corrigée (On retire user_id et dispute_id de la validation)
+    $validated = $request->validate([
+        'reason' => 'required|string|max:255',
+        'description' => 'required|string|max:1000', // Recommandé de le mettre en required pour aider l'admin
+    ]);
+
+    // 3. Vérification doublon
+  $existingSameReport = DisputeReport::where('dispute_id', $dispute->id)
+                                    ->where('user_id', Auth::id())
+                                    ->where('reason', $validated['reason'])
+                                    ->exists();
+
+    if ($existingSameReport) {
+        return back()->with('error', 'Vous avez déjà fait un signalement pour ce motif.');
+    }
+
+    try {
+        $report = new DisputeReport();
+        $report->user_id = Auth::id();
+        $report->dispute_id = $dispute->id;
+        $report->reason = $validated['reason'];
+        $report->description = $validated['description'];   
+        $report->save();
+
+if ($dispute->status === 'return_in_transit') {
+             $dispute->update(['status' => 'open']); // Ré-ouvre pour l'admin
         }
+        return back()->with('success', 'Le litige a été signalé aux administrateurs.');
+    } catch(\Exception $e) {
+        Log::error('Erreur lors du signalement du litige.', ['error' => $e->getMessage()]);
+        return back()->with('error', 'Une erreur technique est survenue.');
+    }
+}
+ public function uploadReturnLabel(Request $request, Dispute $dispute) {
+    $request->validate(['return_label' => 'required|mimes:pdf,jpg,png|max:2048']);
+
+    $path = $request->file('return_label')->store('return_labels', 'public');
+    
+    $dispute->update([
+        'return_label_path' => $path,
+        'status' => 'waiting_for_return_shipping'
+    ]);
+
+    // On notifie l'acheteur qu'il peut imprimer son bon
+   // $dispute->user->notify(new ReturnLabelAvailableNotification($dispute));
+
+    return back()->with('success', 'Bon de retour envoyé à l\'acheteur.');
+}
+public function confirmReturnShipping(Request $request, Dispute $dispute) {
+    $request->validate(['tracking_number' => 'required|string']);
+
+    // Sécurité : Seul l'acheteur peut confirmer l'envoi
+    if (Auth::id() !== $dispute->user_id) abort(403);
+
+    $dispute->update([
+        'return_tracking_number' => $request->tracking_number,
+        'return_shipped_at' => now(),
+        'status' => 'return_in_transit'
+    ]);
+
+    return back()->with('success', 'Numéro de suivi enregistré. Le vendeur est prévenu.');
+}
+public function confirmReturnReceived(Dispute $dispute) {
+    // Sécurité : Seul le vendeur peut confirmer la réception
+    if (Auth::id() !== $dispute->seller_id) abort(403);
+
+    DB::transaction(function () use ($dispute) {
+        $transaction = Transaction::where('article_id', $dispute->order->article_id)->first();
+        
+        if (!$transaction) {
+            throw new \Exception("Transaction introuvable.");
+        }
+
+        // --- CALCUL DU MONTANT ---
+        // Si le vendeur paie le retour (faute vendeur) -> Remboursement TOTAL
+        // Si l'acheteur paie le retour (rétractation) -> Remboursement PRIX ARTICLE uniquement
+        if ($dispute->return_shipping_payer === 'seller') {
+            $amountToRefund = $transaction->amount; // Total payé (Prix + Port + Frais)
+            $logMessage = "Remboursement intégral (faute vendeur)";
+        } else {
+            $amountToRefund = $transaction->article_price; // Prix de l'objet seulement
+            $logMessage = "Remboursement partiel (rétractation acheteur)";
+        }
+
+        // 1. Créditer le portefeuille de l'acheteur
+        $dispute->user->wallet->deposit(
+            (int)$amountToRefund, 
+            "Retour reçu : {$logMessage} pour commande #{$dispute->order_id}"
+        );
+
+        // 2. Mise à jour du litige et de la commande
+        $dispute->update([
+            'status' => 'resolved',
+            'winner_id' => $dispute->user_id,
+            'return_received_at' => now()
+        ]);
+        
+        $dispute->order->update(['status' => 'cancelled']);
+    });
+
+    return back()->with('success', 'Réception confirmée. L\'acheteur a été remboursé selon les conditions du litige.');
 }
 }

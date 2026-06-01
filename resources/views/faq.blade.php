@@ -1,73 +1,139 @@
-<!DOCTYPE html>
-<html lang="fr">
+@extends('layouts.app2')
+
+@section('title', 'Politique de Confidentialité — OkazDuCoin')
+
+@section('content')
+
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Foire aux Questions (FAQ)</title>
-    <style>
-        body {
-            font-family: Arial, sans-serif;
-            line-height: 1.6;
-            color: #333;
-            margin: 0;
-            padding: 20px;
-            background-color: #f4f4f4;
-        }
-        .container {
-            max-width: 900px;
-            margin: auto;
-            background: #fff;
-            padding: 30px;
-            border-radius: 8px;
-            box-shadow: 0 0 10px rgba(0,0,0,0.1);
-        }
-        h1, h2 {
-            color: #2c3e50;
-            border-bottom: 2px solid #3498db;
-            padding-bottom: 10px;
-            margin-top: 25px;
-        }
-        h1 {
-            border-bottom: none;
-            text-align: center;
-            margin-bottom: 40px;
-        }
-        .faq-item {
-            margin-bottom: 25px;
-        }
-        .faq-item h3 {
-            background-color: #ecf0f1;
-            padding: 15px;
-            border-radius: 5px;
-            cursor: pointer;
-            position: relative;
-        }
-        .faq-item p {
-            padding: 15px;
-            background-color: #fafafa;
-            border: 1px solid #ddd;
-            border-top: none;
-            border-radius: 0 0 5px 5px;
-            display: none; /* Par défaut, les réponses sont cachées */
-            margin: 0;
-        }
-        .faq-item h3::after {
-            content: '+';
-            font-size: 1.5em;
-            position: absolute;
-            right: 15px;
-            top: 50%;
-            transform: translateY(-50%);
-            transition: transform 0.3s ease;
-        }
-        .faq-item.active h3::after {
-            content: '−';
-            transform: translateY(-50%) rotate(0deg);
-        }
-        .faq-item.active p {
-            display: block;
-        }
-    </style>
+   <style>
+    body {
+        font-family: Arial, sans-serif;
+        line-height: 1.6;
+        background: var(--bg-primary);
+        color: var(--text-primary);
+        margin: 0;
+        padding: 20px;
+        transition: background .25s ease, color .25s ease;
+    }
+
+    .container {
+        max-width: 900px;
+        margin: auto;
+        background: var(--card-bg);
+        padding: 30px;
+        border-radius: 12px;
+        border: 1px solid var(--border-color);
+        box-shadow: 0 4px 20px rgba(0,0,0,0.08);
+        transition:
+            background .25s ease,
+            border-color .25s ease;
+    }
+
+    h1,
+    h2 {
+        color: var(--text-primary);
+        border-bottom: 2px solid var(--primary-indigo);
+        padding-bottom: 10px;
+        margin-top: 25px;
+    }
+
+    h1 {
+        border-bottom: none;
+        text-align: center;
+        margin-bottom: 40px;
+    }
+
+    .faq-item {
+        margin-bottom: 20px;
+    }
+
+    .faq-item h3 {
+        background: var(--bg-secondary);
+        color: var(--text-primary);
+        padding: 15px 20px;
+        border-radius: 10px;
+        cursor: pointer;
+        position: relative;
+        border: 1px solid var(--border-color);
+        transition:
+            background .25s ease,
+            border-color .25s ease,
+            transform .2s ease;
+    }
+
+    .faq-item h3:hover {
+        background: rgba(79, 70, 229, 0.08);
+        transform: translateY(-2px);
+    }
+
+    .faq-item p {
+        padding: 18px 20px;
+        background: var(--card-bg);
+        color: var(--text-secondary);
+        border: 1px solid var(--border-color);
+        border-top: none;
+        border-radius: 0 0 10px 10px;
+        display: none;
+        margin: 0;
+        transition:
+            background .25s ease,
+            border-color .25s ease,
+            color .25s ease;
+    }
+
+    .faq-item h3::after {
+        content: '+';
+        font-size: 1.3rem;
+        font-weight: bold;
+        position: absolute;
+        right: 18px;
+        top: 50%;
+        transform: translateY(-50%);
+        transition: all .3s ease;
+        color: var(--primary-indigo);
+    }
+
+    .faq-item.active h3::after {
+        content: '−';
+    }
+
+    .faq-item.active p {
+        display: block;
+    }
+
+    /* ===== DARK MODE FIX ===== */
+
+    [data-theme="dark"] body {
+        background: var(--bg-primary) !important;
+        color: var(--text-primary) !important;
+    }
+
+    [data-theme="dark"] .container {
+        background: var(--card-bg) !important;
+        border-color: var(--border-color) !important;
+    }
+
+    [data-theme="dark"] .faq-item h3 {
+        background: var(--bg-secondary) !important;
+        color: var(--text-primary) !important;
+        border-color: var(--border-color) !important;
+    }
+
+    [data-theme="dark"] .faq-item p {
+        background: var(--card-bg) !important;
+        color: var(--text-secondary) !important;
+        border-color: var(--border-color) !important;
+    }
+
+    [data-theme="dark"] h1,
+    [data-theme="dark"] h2 {
+        color: var(--text-primary) !important;
+    }
+</style>
 </head>
 <body>
 
@@ -122,3 +188,4 @@
 
 </body>
 </html>
+@endsection

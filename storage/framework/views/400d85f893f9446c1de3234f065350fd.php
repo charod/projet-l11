@@ -803,36 +803,54 @@ unset($__errorArgs, $__bag); ?>
 </script>
 
 <style>
+/* --- Configuration des Couleurs Thématiques --- */
+:root {
+    /* Palette Vente par défaut (Bleu) */
+    --primary-color: #3498db; 
+    --primary-dark: #2c3e50;
+    --accent-color: #2980b9;
+    --bg-light: #f9f9f9;
+    --border-light: #ddd;
+    
+    /* Couleurs spécialisées */
+    --success-green: #2ecc71;
+    --warning-orange: #e67e22;
+    --danger-red: #e74c3c;
+}
+
 /* Base Styles */
 .page-container {
-    max-width: 800px;
+    max-width: 850px; /* Légèrement élargi pour le confort */
     margin: 0 auto;
     padding: 20px;
-    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    background-color: #f4f7f6; /* Gris très léger pour faire ressortir la carte */
 }
 
 .form-card {
     background: white;
-    border-radius: 10px;
-    box-shadow: 0 5px 15px rgba(0, 0, 0, 0.1);
-    padding: 30px;
+    border-radius: 16px; /* Bords plus arrondis pour la modernité */
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.08);
+    padding: 40px;
     margin-top: 20px;
-    transition: all 0.3s ease;
-}
-
-.form-card:hover {
-    box-shadow: 0 8px 25px rgba(0, 0, 0, 0.15);
+    border-top: 6px solid var(--primary-color); /* Rappel visuel du type d'annonce */
+    transition: transform 0.3s ease, box-shadow 0.3s ease;
 }
 
 .form-title {
-    color: #2c3e50;
+    color: var(--primary-dark);
     text-align: center;
-    margin-bottom: 30px;
-    font-size: 24px;
+    margin-bottom: 35px;
+    font-size: 28px;
+    font-weight: 700;
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 10px;
+    gap: 12px;
+}
+
+.form-title i {
+    color: var(--primary-color);
 }
 
 /* Form Elements */
@@ -842,309 +860,197 @@ unset($__errorArgs, $__bag); ?>
 }
 
 .form-label {
-    display: block;
-    margin-bottom: 8px;
-    color: #34495e;
-    font-weight: 600;
     display: flex;
     align-items: center;
     gap: 8px;
+    margin-bottom: 10px;
+    color: #444;
+    font-weight: 600;
+    font-size: 0.95rem;
+}
+
+.form-label i {
+    color: var(--primary-color);
+    width: 20px;
+    text-align: center;
 }
 
 .form-input, .form-textarea, .form-select {
     width: 100%;
-    padding: 12px 15px;
-    border: 1px solid #ddd;
-    border-radius: 6px;
+    padding: 14px 16px;
+    border: 1.5px solid var(--border-light);
+    border-radius: 10px;
     font-size: 16px;
-    transition: all 0.3s ease;
-    background-color: #f9f9f9;
+    transition: all 0.25s ease;
+    background-color: var(--bg-light);
 }
 
 .form-input:focus, .form-textarea:focus, .form-select:focus {
-    border-color: #3498db;
-    box-shadow: 0 0 0 3px rgba(52, 152, 219, 0.2);
+    border-color: var(--primary-color);
+    box-shadow: 0 0 0 4px rgba(52, 152, 219, 0.15);
     outline: none;
     background-color: white;
 }
 
-.form-textarea {
-    min-height: 120px;
-    resize: vertical;
-}
-
-.form-select {
-    appearance: none;
-    padding-right: 40px;
-}
-
-.select-arrow {
-    position: absolute;
-    right: 15px;
-    top: 38px;
-    color: #7f8c8d;
-    pointer-events: none;
-}
-
-/* Input with icons */
+/* Input with icons & symbols */
 .input-with-icon {
     position: relative;
-}
-
-.input-icon {
-    position: absolute;
-    right: 15px;
-    top: 38px;
-    color: #7f8c8d;
+    display: flex;
+    align-items: center;
 }
 
 .input-prefix {
     position: absolute;
     left: 15px;
-    top: 50%;
-    transform: translateY(-50%);
-    color: #7f8c8d;
+    color: #95a5a6;
 }
 
 .currency-symbol {
     position: absolute;
     right: 15px;
-    top: 50%;
-    transform: translateY(-50%);
+    font-weight: bold;
     color: #7f8c8d;
+    background: #eee;
+    padding: 5px 10px;
+    border-radius: 6px;
+}
+.upload-options {
+    display: flex;
+    flex-wrap: wrap; /* Permet aux boutons de passer l'un sous l'autre */
+    gap: 15px;
+    margin-top: 10px;
 }
 
-.form-input.readonly {
-    background-color: #ecf0f1;
-    cursor: not-allowed;
+.upload-btn {
+    flex: 1; 
+    min-width: 140px; /* Empêche les boutons de devenir trop étroits */
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    border-radius: 12px;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    font-weight: 600;
+    text-align: center;
+    border: 2px dashed #ddd;
+    box-sizing: border-box; /* Très important pour que le padding ne déborde pas */
 }
 
-/* Form Layout */
+/* --- Media Query pour Mobile --- */
+@media (max-width: 480px) {
+    .upload-options {
+        gap: 10px; /* Réduit l'espace sur mobile */
+    }
+
+    .upload-btn {
+        flex: 0 0 100%; /* Force le bouton à prendre 100% de la largeur */
+        padding: 15px;   /* Réduit légèrement le padding pour gagner de la place */
+        flex-direction: row; /* Optionnel : met l'icône à côté du texte pour gagner de la hauteur */
+        gap: 10px;
+    }
+}
+
+.gallery-btn {
+    background-color: #f0f7ff;
+    color: var(--primary-color);
+    border-color: var(--primary-color);
+}
+
+.camera-btn {
+    background-color: #f0fff4;
+    color: var(--success-green);
+    border-color: var(--success-green);
+}
+
+.upload-btn:hover {
+    transform: translateY(-3px);
+    filter: brightness(0.95);
+    box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+}
+
+/* Photo Preview */
+.photo-preview {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 15px;
+    margin-top: 20px;
+}
+
+.photo-container {
+    position: relative;
+    border-radius: 12px;
+    overflow: hidden;
+    aspect-ratio: 1 / 1;
+    border: 1px solid #eee;
+}
+
+.photo-thumbnail {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+/* Section Véhicule Spécifique */
+#vehicle-fields-container {
+    background: #f8fbff;
+    border: 1px solid #e1e8f0;
+    padding: 25px;
+    border-radius: 15px;
+    margin: 30px 0;
+}
+
+.form-title.small {
+    font-size: 1.2rem;
+    color: var(--primary-color);
+    justify-content: flex-start;
+    border-bottom: 2px solid #e1e8f0;
+    padding-bottom: 10px;
+}
+
+/* Submit Button */
+.form-submit {
+    margin-top: 40px;
+}
+
+.submit-btn {
+    width: 100%;
+    background: linear-gradient(135deg, var(--primary-color), var(--primary-dark));
+    color: white;
+    border: none;
+    padding: 18px;
+    font-size: 18px;
+    font-weight: 700;
+    border-radius: 12px;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+}
+
+.submit-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 20px rgba(52, 152, 219, 0.3);
+    filter: brightness(1.1);
+}
+
+/* Form Row (Desktop) */
 .form-row {
     display: flex;
     gap: 20px;
 }
 
-.half-width {
-    flex: 1;
-}
+.half-width { flex: 1; }
+.full-width { width: 100%; }
 
-/* Upload Options */
-.upload-options {
-    display: flex;
-    gap: 15px;
-    margin-bottom: 10px;
-}
-
-.upload-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    padding: 10px 15px;
-    border-radius: 6px;
-    cursor: pointer;
-    transition: all 0.3s ease;
-    font-weight: 500;
-}
-
-.gallery-btn {
-    background-color: #e3f2fd;
-    color: #1976d2;
-    border: 1px dashed #1976d2;
-}
-
-.camera-btn {
-    background-color: #e8f5e9;
-    color: #388e3c;
-    border: 1px dashed #388e3c;
-}
-
-.upload-btn:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
-}
-
-.upload-input {
-    display: none;
-}
-
-/* Photo Preview */
-.photo-preview {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 15px;
-    margin-top: 15px;
-}
-
-.photo-container {
-    width: calc(33.333% - 10px);
-    position: relative;
-    border-radius: 8px;
-    overflow: hidden;
-    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.1);
-    opacity: 0;
-    transform: scale(0.9);
-    transition: all 0.3s ease;
-}
-
-.photo-thumbnail {
-    width: 100%;
-    height: 120px;
-    object-fit: cover;
-    display: block;
-}
-
-.remove-photo-btn {
-    position: absolute;
-    top: 5px;
-    right: 5px;
-    width: 25px;
-    height: 25px;
-    background: rgba(231, 76, 60, 0.9);
-    color: white;
-    border: none;
-    border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    opacity: 0;
-    transition: opacity 0.2s ease;
-}
-
-.photo-container:hover .remove-photo-btn {
-    opacity: 1;
-}
-
-/* Dropdown List */
-.dropdown-list {
-    position: absolute;
-    width: 100%;
-    max-height: 200px;
-    overflow-y: auto;
-    background: white;
-    border: 1px solid #ddd;
-    border-radius: 0 0 6px 6px;
-    box-shadow: 0 5px 15px rgba(0, 0, 0, 0.1);
-    z-index: 10;
-    display: none;
-    opacity: 0;
-    transform: translateY(-10px);
-    transition: all 0.3s ease;
-}
-
-.dropdown-item {
-    padding: 10px 15px;
-    cursor: pointer;
-    transition: background 0.2s ease;
-}
-
-.dropdown-item:hover {
-    background-color: #f5f5f5;
-}
-
-.dropdown-item.empty {
-    color: #7f8c8d;
-    cursor: default;
-}
-
-.city-name {
-    font-weight: 500;
-}
-
-.postal-code {
-    font-size: 12px;
-    color: #7f8c8d;
-}
-
-/* Submit Button */
-.form-submit {
-    margin-top: 30px;
-    text-align: center;
-}
-
-.submit-btn {
-    background: linear-gradient(135deg, #3498db, #2c3e50);
-    color: white;
-    border: none;
-    padding: 12px 25px;
-    font-size: 16px;
-    border-radius: 6px;
-    cursor: pointer;
-    transition: all 0.3s ease;
-    display: inline-flex;
-    align-items: center;
-    gap: 10px;
-    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
-}
-
-.submit-btn:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 7px 14px rgba(0, 0, 0, 0.15);
-    background: linear-gradient(135deg, #2980b9, #1a252f);
-}
-
-/* Alert Box */
-.alert-box {
-    padding: 15px;
-    border-radius: 6px;
-    margin-bottom: 20px;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    animation: slideIn 0.5s ease forwards;
-}
-
-.error {
-    background-color: #fdecea;
-    color: #d32f2f;
-    border-left: 4px solid #d32f2f;
-}
-
-.form-hint {
-    display: block;
-    margin-top: 5px;
-    font-size: 12px;
-    color: #7f8c8d;
-}
-
-/* Animations */
-@keyframes slideIn {
-    from {
-        opacity: 0;
-        transform: translateY(-20px);
-    }
-    to {
-        opacity: 1;
-        transform: translateY(0);
-    }
-}
-
-/* Responsive Design */
+/* Mobile Adaptations */
 @media (max-width: 768px) {
-    .form-row {
-        flex-direction: column;
-        gap: 0;
-    }
-    
-    .half-width {
-        width: 100%;
-    }
-    
-    .photo-container {
-        width: calc(50% - 8px);
-    }
-}
-
-@media (max-width: 480px) {
-    .photo-container {
-        width: 100%;
-    }
-    
-    .upload-options {
-        flex-direction: column;
-        gap: 10px;
-    }
+    .form-card { padding: 25px 15px; }
+    .form-row { flex-direction: column; gap: 0; }
+    .photo-preview { grid-template-columns: repeat(2, 1fr); }
 }
 </style>
 <?php $__env->stopSection(); ?>

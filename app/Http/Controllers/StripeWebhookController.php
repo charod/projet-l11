@@ -3,8 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\Transaction;
-use App\Models\Offer; // Si vous gérez le statut de l'offre ici aussi
-use App\Models\Article; // Si vous gérez le statut de l'article ici aussi
+use App\Models\Offer; 
+use App\Models\Article; 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Stripe\Webhook;
@@ -54,10 +54,6 @@ class StripeWebhookController extends Controller
                         }
                     }
 
-                    // Optionnel : Mettre à jour le statut de l'article à 'sold'
-                    // Faites attention à cet endroit : si vous avez une phase de confirmation
-                    // par le vendeur, l'article ne devrait être 'sold' qu'après la confirmation.
-                    // Sinon, c'est le bon endroit.
                     if ($transaction->article_id) {
                         $article = Article::find($transaction->article_id);
                         if ($article && $article->status !== 'sold') {

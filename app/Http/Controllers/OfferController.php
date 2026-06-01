@@ -136,33 +136,33 @@ try {
     }
    public function accept(Offer $offer)
 {
-   Gate::define('manage', function ($user, $article) {
-    return $user->id === $article->user_id;
-});
+    $this->authorize('accept', $offer);
 
-    // On marque l'offre comme acceptée + expiration 48h
+    if ($offer->is_accepted) {
+        return back()->with('error', 'Cette offre a déjà été acceptée.');
+    }
+
+    if ($offer->is_rejected) {
+        return back()->with('error', 'Cette offre a déjà été refusée.');
+    }
+
     $offer->update([
-        'is_accepted' => true,
-        'status'      => 'accepted', // ou un enum dédié
-        'accepted_at' => now(),
-        'expires_at'  => now()->addHours(48),
+        'is_accepted'    => true,
+        'status'         => 'accepted',
+        'accepted_at'    => now(),
+        'expires_at'     => now()->addHours(48),
         'reserved_until' => now()->addHour(),
-
     ]);
 
-   
-
-    // Met l'article en "réservé temporairement"
     $offer->article->update([
-        'status' => ArticleStatus::RESERVED // nouvel enum : reserved
+        'status' => ArticleStatus::RESERVED,
     ]);
-
 
     return back()->with('success', "Offre acceptée ! L’acheteur a 48h pour payer.");
 }
 public function reject(Offer $offer)
 {
-    Gate::authorize('manage', $offer);
+    $this->authorize('reject', $offer);
 
     $offer->update([
         'is_rejected' => true,
@@ -341,18 +341,18 @@ public function cancel(Order $order)
     });
 }
 public function relance(Offer $offer)
-    {
-        $this->authorize('view', $offer->article); 
+{
+    $this->authorize('relance', $offer);
 
-        if (!$offer->is_accepted || $offer->isPaid()) {
-            return response()->json(['success' => false, 'message' => 'Offre non relançable']);
-        }
-
-        $offer->user->notify(new OfferRelanceNotification($offer));
-
-        return response()->json([
-            'success' => true,
-            'message' => 'Relance envoyée !'
-        ]);
+    if (!$offer->is_accepted || $offer->isPaid()) {
+        return response()->json(['success' => false, 'message' => 'Offre non relançable']);
     }
+
+    $offer->user->notify(new OfferRelanceNotification($offer));
+
+    return response()->json([
+        'success' => true,
+        'message' => 'Relance envoyée !'
+    ]);
+}
 }

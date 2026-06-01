@@ -18,78 +18,100 @@ class ReservationRequestController extends Controller
 {
    
 
-     public function store(Request $request, Echange $echange)
-    {
-        // ... (Vérifications préliminaires comme avant) ...
-        $requester = Auth::user();
-        $owner = $echange->user;
+    public function store(Request $request, Echange $echange)
+{
+    $requester = Auth::user();
+    $owner = $echange->user;
 
-        if ($requester->id === $owner->id) {
-            return back()->withErrors(['error' => 'Vous ne pouvez pas demander la réservation de votre propre article.']);
+    if (!$requester) {
+        abort(403, 'Vous devez être connecté.');
+    }
+
+    if ((int) $requester->id === (int) $owner->id) {
+        return back()->withErrors([
+            'error' => 'Vous ne pouvez pas demander la réservation de votre propre article.'
+        ]);
+    }
+
+    if ($echange->status !== EchangeStatus::AVAILABLE) {
+        return back()->withErrors([
+            'error' => 'Cet article n’est pas disponible pour la réservation.'
+        ]);
+    }
+
+    $validated = $request->validate([
+        'message' => 'nullable|string|max:1000',
+    ]);
+
+    $alreadyPending = ReservationRequest::where('echange_id', $echange->id)
+        ->where('requester_id', $requester->id)
+        ->where('status', ReservationRequestStatus::PENDING)
+        ->exists();
+
+    if ($alreadyPending) {
+        return back()->withErrors([
+            'error' => 'Vous avez déjà une demande de réservation en attente pour cet article.'
+        ]);
+    }
+
+    DB::beginTransaction();
+
+    try {
+        $conversation = $owner->getOrCreateConversationWith($requester, $echange);
+
+        if (!$conversation) {
+            throw new \Exception('Impossible de créer ou récupérer la conversation d’échange.');
         }
 
-        if ($echange->status !== EchangeStatus::AVAILABLE) {
-            return back()->withErrors(['error' => 'Cet article n\'est pas disponible pour la réservation.']);
-        }
+        $userMessage = trim((string) ($validated['message'] ?? ''));
 
-        if (ReservationRequest::where('echange_id', $echange->id)
-                             ->where('requester_id', $requester->id)
-                             ->where('status', ReservationRequestStatus::PENDING)
-                             ->exists()) {
-            return back()->withErrors(['error' => 'Vous avez déjà une demande de réservation en attente pour cet article.']);
-        }
-
-        $request->validate([
-            'message' => 'nullable|string|max:1000',
+        $reservationRequest = ReservationRequest::create([
+            'echange_id'      => $echange->id,
+            'requester_id'    => $requester->id,
+            'owner_id'        => $owner->id,
+            'conversation_id' => $conversation->id,
+            'message'         => $userMessage !== '' ? $userMessage : null,
+            'status'          => ReservationRequestStatus::PENDING,
         ]);
 
-        DB::beginTransaction();
-        try {
-            // *** CORRECTION ICI ***
-            // Appelez la méthode mise à jour sur l'objet User du propriétaire
-            // en lui passant le demandeur ET l'objet Echange.
-            $conversation = $owner->getOrCreateConversationWith($requester, $echange);
+        $messageContent = "📌 Demande de réservation\n\n";
+        $messageContent .= "Article : {$echange->name}\n";
+        $messageContent .= "Demandeur : {$requester->name}\n\n";
+        $messageContent .= "💬 Message reçu : ";
 
-            if (!$conversation) {
-                // Cela ne devrait pas arriver si la méthode User::getOrCreateConversationWith retourne toujours une Conversation
-                throw new \Exception('Impossible de créer ou récupérer la conversation d\'échange.');
-            }
+        $messageContent .= $userMessage !== ''
+            ? $userMessage
+            : 'Aucun message ajouté.';
 
-            // ... (Reste de votre logique pour créer ReservationRequest et Message) ...
-            $reservationRequest = ReservationRequest::create([
-                'echange_id'      => $echange->id,
-                'requester_id'    => $requester->id,
-                'owner_id'        => $owner->id,
-                'conversation_id' => $conversation->id,
-                'message'         => $request->input('message'),
-                'status'          => ReservationRequestStatus::PENDING,
-            ]);
+        Message::create([
+            'conversation_id' => $conversation->id,
+            'sender_id'       => $requester->id,
+            'recipient_id'    => $owner->id,
+            'echange_id'      => $echange->id,
+            'content'         => $messageContent,
+            'read'            => false,
+        ]);
 
-            $messageContent = 'Demande de réservation pour votre article "' . $echange->name . '".';
-            if ($request->input('message')) {
-                $messageContent .= ' Message joint : "' . $request->input('message') . '".';
-            }
+        DB::commit();
 
-            Message::create([
-                'conversation_id' => $conversation->id,
-                'sender_id'       => $requester->id,
-                'recipient_id'    => $owner->id,
-                'echange_id'      => $echange->id, // Lier le message à l'échange aussi
-                'content'         => $messageContent,
-                'read'            => false,
-            ]);
+        return redirect()
+            ->route('messages.show_exchange_conversation', $conversation->id)
+            ->with('success', 'Votre demande de réservation a été envoyée.');
 
-            DB::commit();
+    } catch (\Exception $e) {
+        DB::rollBack();
 
-            return redirect()->route('messages.show_exchange_conversation', $conversation->id)
-                             ->with('success', 'Votre demande de réservation a été envoyée au propriétaire et une conversation spécifique à l\'échange a été initiée.');
+        Log::error("Erreur demande réservation échange #{$echange->id}", [
+            'message' => $e->getMessage(),
+            'requester_id' => $requester->id ?? null,
+            'owner_id' => $owner->id ?? null,
+        ]);
 
-        } catch (\Exception $e) {
-            DB::rollBack();
-            Log::error("Erreur lors de l'envoi de la demande de réservation pour article {$echange->id}: " . $e->getMessage(), ['exception' => $e]);
-            return back()->withErrors(['error' => 'Une erreur est survenue lors de l\'envoi de votre demande de réservation.']);
-        }
+        return back()->withErrors([
+            'error' => 'Une erreur est survenue lors de l’envoi de votre demande.'
+        ]);
     }
+}
  
     public function accept(ReservationRequest $reservationRequest)
     {
@@ -158,42 +180,60 @@ class ReservationRequestController extends Controller
     }
 
     // Le propriétaire rejette la demande de réservation
-    public function reject(ReservationRequest $reservationRequest)
-    {
-        // Vérifier que l'utilisateur connecté est le propriétaire de l'article
-        if (Auth::id() !== $reservationRequest->echange->user_id) {
-            abort(403, 'Vous n\'êtes pas autorisé à refuser cette demande.');
-        }
-
-        // Vérifier que la demande est en attente
-        if ($reservationRequest->status !== ReservationRequestStatus::PENDING) {
-            return back()->withErrors(['error' => 'Cette demande de réservation n\'est plus en attente.']);
-        }
-
-        DB::beginTransaction();
-        try {
-            // Marquer la demande comme REJETÉE
-            $reservationRequest->status = ReservationRequestStatus::REJECTED;
-            $reservationRequest->save();
-
-            // Envoyer une notification au demandeur
-            Message::create([
-                'conversation_id' => $reservationRequest->echange->getOrCreateConversationWith($reservationRequest->requester)->id,
-                'sender_id'       => Auth::id(),
-                'recipient_id'    => $reservationRequest->requester_id,
-                'content'         => 'Votre demande de réservation pour "' . $reservationRequest->echange->name . '" a été refusée.',
-                'read'            => false,
-            ]);
-
-            DB::commit();
-            return back()->with('success', 'La demande de réservation a été refusée.');
-
-        } catch (\Exception $e) {
-            DB::rollBack();
-            Log::error("Erreur lors du refus de la demande de réservation {$reservationRequest->id}: " . $e->getMessage(), ['exception' => $e]);
-            return back()->withErrors(['error' => 'Une erreur est survenue lors du refus de la demande.']);
-        }
+  public function reject(ReservationRequest $reservationRequest)
+{
+    if (Auth::id() !== $reservationRequest->echange->user_id) {
+        abort(403);
     }
+
+    if ($reservationRequest->status !== ReservationRequestStatus::PENDING) {
+        return back()->withErrors([
+            'error' => 'Cette demande n’est plus en attente.'
+        ]);
+    }
+
+    DB::beginTransaction();
+
+    try {
+
+        $reservationRequest->update([
+            'status' => ReservationRequestStatus::REJECTED
+        ]);
+
+        $owner = $reservationRequest->echange->user;
+        $requester = $reservationRequest->requester;
+
+        $conversation = $owner->getOrCreateConversationWith(
+            $requester,
+            $reservationRequest->echange
+        );
+
+        Message::create([
+            'conversation_id' => $conversation->id,
+            'sender_id'       => $owner->id,
+            'recipient_id'    => $requester->id,
+            'echange_id'      => $reservationRequest->echange_id,
+            'content'         => '❌ Votre demande de réservation pour "' .
+                                 $reservationRequest->echange->name .
+                                 '" a été refusée.',
+            'read' => false,
+        ]);
+
+        DB::commit();
+
+        return back()->with('success', 'Demande refusée.');
+
+    } catch (\Exception $e) {
+
+        DB::rollBack();
+
+        Log::error($e->getMessage());
+
+        return back()->withErrors([
+            'error' => 'Erreur lors du refus.'
+        ]);
+    }
+}
        public function confirmReservationTransaction(Request $request, Reservation $reservation)
     {
         $articleOwnerId = $reservation->echange->user_id;
@@ -243,16 +283,19 @@ class ReservationRequestController extends Controller
                 $reservation->save();
 
                 // Envoyer un message dans la conversation
-                $conversation = \App\Models\Conversation::between($requesterId, $articleOwnerId)->first();
-                if ($conversation) {
-                    Message::create([
-                        'conversation_id' => $conversation->id,
-                        'sender_id' => Auth::id(),
-                        'recipient_id' => (Auth::id() === $requesterId) ? $articleOwnerId : $requesterId,
-                        'content' => 'La transaction de réservation pour l\'article "' . $articleConcerne->titre . '" a été finalisée et confirmée par les deux parties !',
-                        'read' => false,
-                    ]);
-                }
+               $owner = $reservation->echange->user;
+$requester = $reservation->user;
+
+$conversation = $owner->getOrCreateConversationWith($requester, $reservation->echange);
+
+Message::create([
+    'conversation_id' => $conversation->id,
+    'sender_id'       => Auth::id(),
+    'recipient_id'    => Auth::id() === $requesterId ? $articleOwnerId : $requesterId,
+    'echange_id'      => $reservation->echange_id,
+    'content'         => 'La transaction de réservation pour "' . $articleConcerne->name . '" a été finalisée et confirmée par les deux parties !',
+    'read'            => false,
+]);
 
                 DB::commit();
                 return back()->with('success', 'Transaction de réservation confirmée et finalisée avec succès ! L\'article est maintenant marqué comme vendu.');

@@ -5,141 +5,147 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Dispute;
 use App\Models\DisputeReport;
+use App\Models\ShippingLabel;
+use App\Models\Transaction;
 use App\Models\User;
 use App\Notifications\DisputeResolvedNotification;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class AdminDisputeController extends Controller
 {
     public function index()
-    {
-        //
-        $disputeReports = DisputeReport::with(['dispute.user', 'dispute.seller','reporter'])->paginate(10);
-        return view('admin.dispute_reports.index', compact('disputeReports'));
-    }
+{
+    // On définit les statuts qui sont considérés comme "en cours"
+    $activeStatuses = [
+        'open', 
+        'waiting_for_return_label', 
+        'waiting_for_return_shipping', 
+        'shipped', 
+        'in_transit'
+    ];
+
+    $disputeReports = DisputeReport::with(['dispute.user', 'dispute.seller', 'reporter'])
+        ->whereHas('dispute', function ($query) use ($activeStatuses) {
+            // On ne prend que les rapports dont le litige a un statut actif
+            $query->whereIn('status', $activeStatuses);
+        })
+        ->latest() // Les plus récents en premier
+        ->paginate(10);
+
+    return view('admin.dispute_reports.index', compact('disputeReports'));
+}
 public function resolve(Dispute $dispute, Request $request)
 {
-    // 1. Validation des données du formulaire.
-    // Ajout de 'buyer' dans les options de validation pour 'refund_payer'.
     $validatedData = $request->validate([
-        'winner' => 'required|string',
-        'refund_payer' => 'required|in:seller,buyer,none', // <-- Modification ici
-        'initial_shipping_payer' => 'required|in:seller,buyer',
-        'return_shipping_payer' => 'required|in:seller,buyer,none',
+        'decision' => 'required|in:winner_seller,winner_buyer,return_required,split_50',
+        'return_shipping_payer' => 'required_if:decision,return_required|in:seller,buyer',
     ]);
 
-    Log::info('Début de la résolution du litige', ['dispute_id' => $dispute->id, 'decision' => $validatedData]);
-
-    // 2. Récupération des informations.
-    $order = $dispute->order;
-    if (!$order) {
-        Log::error('Commande introuvable pour le litige.', ['dispute_id' => $dispute->id]);
-        return back()->with('error', 'La commande associée à ce litige est introuvable.');
-    }
-
+    $dispute->load(['user.wallet', 'seller.wallet', 'order']);
     $buyer = $dispute->user;
     $seller = $dispute->seller;
+    $order = $dispute->order;
 
-    // Fonction utilitaire pour gérer le transfert et les transactions
-    $processTransaction = function (User $payer, User $receiver, float $amount, string $description) use ($dispute, $order) {
-        if ($amount <= 0) {
-            Log::warning("Montant de la transaction nul ou égal à zéro.", ['dispute_id' => $dispute->id, 'amount' => $amount, 'description' => $description]);
-            return;
-        }
+    if (!$order) return back()->with('error', 'Commande introuvable.');
 
-        $amountInCents = (int) ($amount * 100);
+    $transaction = Transaction::where('article_id', $order->article_id)
+        ->where('status', 'paid')
+        ->first();
 
-        // Décrémenter le solde du payeur
-        $payer->wallet->decrement('balance', $amountInCents);
+    if (!$transaction) return back()->with('error', 'Transaction introuvable.');
 
-        // Incrémenter le solde du receveur
-        $receiver->wallet->increment('balance', $amountInCents);
-
-        // Créer une transaction de type 'débit' pour le payeur
-        $payer->walletTransactions()->create([
-            'amount' => $amountInCents,
-            'type' => 'debit',
-            'description' => "Débit: {$description} pour litige #{$dispute->id}, commande #{$order->id}",
-        ]);
-
-        // Créer une transaction de type 'crédit' pour le receveur
-        $receiver->walletTransactions()->create([
-            'amount' => $amountInCents,
-            'type' => 'credit',
-            'description' => "Crédit: {$description} reçu pour litige #{$dispute->id}, commande #{$order->id}",
-        ]);
-
-        Log::info("Transaction effectuée : {$amount}€ pour '{$description}'", ['from' => $payer->id, 'to' => $receiver->id]);
-    };
-
-    // 3. Logique de traitement financier avec gestion des erreurs.
+    DB::beginTransaction();
     try {
-        // Remboursement du produit
-        if ($validatedData['refund_payer'] !== 'none') {
-            $refundAmount = $order->article->price ?? 0;
-            $payer = ($validatedData['refund_payer'] === 'seller') ? $seller : $buyer;
-            $receiver = ($validatedData['refund_payer'] === 'seller') ? $buyer : $seller;
-            $processTransaction($payer, $receiver, $refundAmount, "Remboursement de produit");
+        $decision = $validatedData['decision'];
+        $message = "";
+        
+        // --- DÉFINITION DES MONTANTS ---
+        $price = (int)$transaction->article_price;    // Prix net de l'objet
+        $serviceFee = (int)$transaction->service_fee; // Ta marge
+        $shipping = (int)$transaction->shipping_price; // Frais de port initiaux
+        
+        // Le montant maximum remboursable sans que TOI tu ne perdes d'argent :
+        // On rend à l'acheteur ce qu'il a payé (Total) MOINS (Tes frais + Le port)
+        // Ce qui revient mathématiquement au prix de l'article ($price).
+        $refundableAmount = (int)$transaction->amount - ($serviceFee + $shipping);
+
+        $safeDeposit = function($user, $amount, $reason) {
+            if (!$user->wallet) {
+                $user->wallet()->create(['balance' => 0]);
+                $user->refresh();
+            }
+            $user->wallet->deposit((int)$amount, $reason);
+        };
+
+        switch ($decision) {
+            case 'split_50':
+                // On partage seulement le prix de l'article
+                $halfPrice = floor($price / 2); 
+
+                $safeDeposit($seller, $halfPrice, "Arbitrage 50/50 (Vendeur) - Litige #{$dispute->id}");
+                $safeDeposit($buyer, $halfPrice, "Remboursement 50% (Acheteur) - Litige #{$dispute->id}");
+
+                // Résultat : Tu gardes 100% du service_fee et le transporteur garde le port.
+                $dispute->update(['status' => 'resolved', 'winner_id' => null]);
+                $order->update(['status' => 'completed']);
+                $message = "50/50 appliqué sur le prix net. Marge plateforme protégée.";
+                break;
+
+            case 'winner_seller':
+                // Le vendeur reçoit le prix de l'objet
+                $safeDeposit($seller, $price, "Litige #{$dispute->id} gagné");
+                
+                $dispute->update(['status' => 'resolved', 'winner_id' => $seller->id]);
+                $order->update(['status' => 'completed']);
+                $message = "Fonds versés au vendeur. Marge plateforme protégée.";
+                break;
+
+            case 'winner_buyer':
+                // L'acheteur gagne : il est remboursé du prix de l'article seulement
+                // On ne lui rend NI les frais de port NI le service_fee
+                $safeDeposit($buyer, $refundableAmount, "Remboursement litige #{$dispute->id} (Hors frais)");
+                
+                $dispute->update(['status' => 'resolved', 'winner_id' => $buyer->id]);
+                $order->update(['status' => 'cancelled']);
+                $message = "Acheteur remboursé de l'article. Frais de port et service conservés.";
+                break;
+
+            case 'return_required':
+                $dispute->update([
+                    'status' => 'waiting_for_return_label',
+                    'return_shipping_payer' => $request->return_shipping_payer,
+                ]);
+                $message = "Retour de l'article requis.";
+                break;
         }
 
-        // Frais de livraison initiaux
-        $shippingCost = $order->shipping_cost ?? 0;
-        $payer = ($validatedData['initial_shipping_payer'] === 'seller') ? $seller : $buyer;
-        $receiver = ($validatedData['initial_shipping_payer'] === 'seller') ? $buyer : $seller;
-        $processTransaction($payer, $receiver, $shippingCost, "Frais de livraison initiaux");
-
-        // Frais de retour
-        if ($validatedData['return_shipping_payer'] !== 'none') {
-            $returnShippingCost = $dispute->return_shipping_cost ?? 0;
-            $payer = ($validatedData['return_shipping_payer'] === 'seller') ? $seller : $buyer;
-            $receiver = ($validatedData['return_shipping_payer'] === 'seller') ? $buyer : $seller;
-            $processTransaction($payer, $receiver, $returnShippingCost, "Frais de retour");
-        }
-
-    } catch (\Exception $e) {
-        Log::error('Erreur lors de la mise à jour des portefeuilles', [
-            'dispute_id' => $dispute->id,
-            'message' => $e->getMessage(),
-            'trace' => $e->getTraceAsString(),
-        ]);
-        return back()->with('error', 'Une erreur est survenue lors de la mise à jour des portefeuilles. Veuillez vérifier les logs.');
-    }
-
-    // 4. Mise à jour de l'état du litige dans la base de données.
-    $dispute->update([
-        'status' => 'resolved',
-        'winner_id' => ($validatedData['winner'] !== 'none') ? $validatedData['winner'] : null,
-        'refund_payer' => $validatedData['refund_payer'],
-        'initial_shipping_payer' => $validatedData['initial_shipping_payer'],
-        'return_shipping_payer' => $validatedData['return_shipping_payer'],
-        'resolved_at' => now(),
-    ]);
-
-    Log::info('Fin de la résolution du litige. Statut mis à jour.', ['dispute_id' => $dispute->id]);
-// Notifier les parties concernées (optionnel)
- try {
-        $buyer = $dispute->user;
-        $seller = $dispute->seller;
-
-        if ($buyer) {
+        DB::commit();
+        
+        try {
             $buyer->notify(new DisputeResolvedNotification($dispute));
-        }
-
-        if ($seller) {
             $seller->notify(new DisputeResolvedNotification($dispute));
-        }
+        } catch (\Exception $e) {}
 
-        Log::info('Notifications de résolution de litige envoyées avec succès.', ['dispute_id' => $dispute->id]);
+        return redirect()->route('admin.disputes.index')->with('success', $message);
 
     } catch (\Exception $e) {
-        Log::error('Erreur lors de l\'envoi de la notification de résolution.', [
-            'dispute_id' => $dispute->id,
-            'message' => $e->getMessage(),
-        ]);
+        DB::rollBack();
+        Log::error("Erreur résolution litige #{$dispute->id}: " . $e->getMessage());
+        return back()->with('error', 'Erreur technique lors de la transaction.');
     }
-    // 5. Redirection avec un message de succès.
-    return back()->with('success', 'Le litige a été tranché avec succès. Les portefeuilles et la base de données ont été mis à jour.');
 }
+public function pendingLabelRefunds()
+{
+    // Récupère les étiquettes à réclamer avec les infos de la commande
+    $labelsToClaim = ShippingLabel::toClaimFromCarrier()
+                        ->with(['order.transaction', 'order.user'])
+                        ->latest()
+                        ->get();
 
+    $totalToRecover = $labelsToClaim->sum('cost_in_cents');
+
+    return view('admin.shipping.refunds', compact('labelsToClaim', 'totalToRecover'));
+}
 }

@@ -16,10 +16,13 @@ protected $dates = ['requested_at'];    protected $fillable = [
         'status', // 'pending', 'accepted', 'rejected'
         'requested_at',
         'accepted_at', // Nouvelle colonne pour stocker le timestamp d'acceptation
+        'reminder_sent_at',
         
     ];
     protected $casts = [
         'requested_at' => 'datetime',
+        'accepted_at' => 'datetime',
+        'reminder_sent_at' => 'datetime',
     ];
    public function donation()
 {

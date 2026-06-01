@@ -17,7 +17,7 @@ return [
     ],
 
     // Suppression de 'policy' => null, car 'cookie_policy_url' est utilisé dans le dialogue
-    'cookie_policy_url' => '/politique-de-cookies', // Assurez-vous d'avoir une route pour cette URL
+    'cookie_policy_url' => '/politique-de-vie-privee', // Assurez-vous d'avoir une route pour cette URL
 
     'display_type' => 'dialog', // Le type de boîte de dialogue (banner, dialog, etc.)
 
@@ -29,7 +29,7 @@ return [
     // --- SECTION DES GROUPES DE COOKIES (TRÈS IMPORTANTE !) ---
     'categories' => [ 
           
-        'required' => [
+        'essentials' => [
             'label' => 'Cookies essentiels',
             'description' => 'Ces cookies sont nécessaires au bon fonctionnement du site et ne peuvent pas être désactivés. Ils incluent, par exemple, les cookies de session et de sécurité.',
             'cookies' => [], 

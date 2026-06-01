@@ -99,19 +99,40 @@ if (!$conversation) {
     throw new \Exception('Impossible de trouver ou créer la conversation.');
 }
 
-            $offreEchange = OffreEchange::create([
-                'proposeur_id' => $proposeur->id,
-                'receveur_id' => $validatedData['receveur_id'],
-                'echange_propose_id' => $echangeProposeId,
-                'description_propose_hors_bdd' => $descriptionProposeHorsBdd,
-                'photos_propose_hors_bdd' => $photosProposeHorsBdd, // Caster en JSON sera fait par le modèle
-                'echange_cible_id' => $echangeCible->id,
-                'message' => $validatedData['message'] ?? null,
-                'status' => OffreEchangeStatus::PENDING, // Utilisation de l'Enum
-                'conversation_id' => $conversation->id,
-            ]);
+           $offreEchange = OffreEchange::create([
+    'proposeur_id' => $proposeur->id,
+    'receveur_id' => $validatedData['receveur_id'],
+    'echange_propose_id' => $echangeProposeId,
+    'description_propose_hors_bdd' => $descriptionProposeHorsBdd,
+    'photos_propose_hors_bdd' => $photosProposeHorsBdd,
+    'echange_cible_id' => $echangeCible->id,
+    'message' => $validatedData['message'] ?? null,
+    'status' => OffreEchangeStatus::PENDING,
+    'conversation_id' => $conversation->id,
+]);
 
-            DB::commit();
+$userMessage = trim((string) ($validatedData['message'] ?? ''));
+
+$propositionLabel = $validatedData['propose_type'] === 'my_listed_item'
+    ? 'Article proposé : ' . optional(Echange::find($echangeProposeId))->name
+    : 'Article proposé : ' . $descriptionProposeHorsBdd;
+
+$messageContent = "🔁 Proposition d’échange\n\n";
+$messageContent .= "Article demandé : {$echangeCible->name}\n";
+$messageContent .= "{$propositionLabel}\n\n";
+$messageContent .= "💬 Message reçu : ";
+$messageContent .= $userMessage !== '' ? $userMessage : 'Aucun message ajouté.';
+
+Message::create([
+    'conversation_id' => $conversation->id,
+    'sender_id'       => $proposeur->id,
+    'recipient_id'    => $receveur->id,
+    'echange_id'      => $echangeCible->id,
+    'content'         => $messageContent,
+    'read'            => false,
+]);
+
+DB::commit();
 
             return redirect()->route('messages.show_exchange_conversation', $conversation->id) // Assurez-vous que c'est la bonne route 'messages.conversation'
                              ->with('success', 'Votre proposition d\'échange a été envoyée avec succès !');

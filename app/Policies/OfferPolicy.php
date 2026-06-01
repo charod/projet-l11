@@ -4,68 +4,72 @@ namespace App\Policies;
 
 use App\Models\Offer;
 use App\Models\User;
-use Illuminate\Auth\Access\Response;
 
 class OfferPolicy
 {
-    public function manage(User $user, Offer $offer)
+    public function manage(User $user, Offer $offer): bool
     {
-        // Check if the user is the owner of the offer
-       return $user->id === $offer->article->user_id;
+        return (int) $user->id === (int) $offer->article->user_id;
     }
-    /**
-     * Determine whether the user can view any models.
-     */
+
     public function viewAny(User $user): bool
     {
-        return false;
+        return true;
     }
 
-    /**
-     * Determine whether the user can view the model.
-     */
     public function view(User $user, Offer $offer): bool
     {
-        return false;
+        return (int) $user->id === (int) $offer->article->user_id
+            || (int) $user->id === (int) $offer->user_id;
     }
 
-    /**
-     * Determine whether the user can create models.
-     */
     public function create(User $user): bool
     {
-        return false;
+        return true;
     }
 
-    /**
-     * Determine whether the user can update the model.
-     */
     public function update(User $user, Offer $offer): bool
     {
-        return false;
+        return (int) $user->id === (int) $offer->article->user_id;
     }
 
-    /**
-     * Determine whether the user can delete the model.
-     */
     public function delete(User $user, Offer $offer): bool
     {
-        return false;
+        return (int) $user->id === (int) $offer->user_id;
     }
 
-    /**
-     * Determine whether the user can restore the model.
-     */
     public function restore(User $user, Offer $offer): bool
     {
         return false;
     }
 
-    /**
-     * Determine whether the user can permanently delete the model.
-     */
     public function forceDelete(User $user, Offer $offer): bool
     {
         return false;
+    }
+
+    public function accept(User $user, Offer $offer): bool
+    {
+        return (int) $user->id === (int) $offer->article->user_id;
+    }
+
+    public function reject(User $user, Offer $offer): bool
+    {
+        return (int) $user->id === (int) $offer->article->user_id;
+    }
+
+    public function confirmPayment(User $user, Offer $offer): bool
+    {
+        return (int) $user->id === (int) $offer->article->user_id;
+    }
+
+    public function relance(User $user, Offer $offer): bool
+    {
+        return (int) $user->id === (int) $offer->article->user_id;
+    }
+
+    public function canceled(User $user, Offer $offer): bool
+    {
+        return (int) $user->id === (int) $offer->user_id;
     }
 }

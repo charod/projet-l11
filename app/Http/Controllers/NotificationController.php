@@ -55,54 +55,62 @@ class NotificationController extends Controller
      * @return \Illuminate\Http\RedirectResponse
      */
 public function markAsRead(string $id)
-    {
-        $user = Auth::user();
-        $notification = $user->notifications()->find($id);
+{
+    $user = Auth::user();
 
-        if (!$notification) {
-            Log::info("Notification $id not found for user {$user->id}. Redirecting to index.");
-            return redirect()->route('notifications.index')->with('error', 'Notification introuvable.');
-        }
+    $notification = $user->notifications()->find($id);
 
-        $notification->markAsRead();
-        $data = $notification->data;
-
-        // --- CES LOGS SONT CRUCIAUX ---
-        Log::info("Notification $id marked as read. Type: {$notification->type}. Data: " . json_encode($data));
-
-        try {
-            if ($notification->type === 'App\Notifications\MessageReceived') {
-                $conversationId = $data['conversation_id'] ?? null;
-                $routeName = $data['conversation_route_name'] ?? null;
-
-                Log::info("MessageReceived notification. Conversation ID: " . ($conversationId ?? 'NULL') . ", Route Name: " . ($routeName ?? 'NULL'));
-                Log::info("Does route '{$routeName}' exist? " . (Route::has($routeName) ? 'Yes' : 'No'));
-
-                if ($conversationId && $routeName && Route::has($routeName)) {
-                    Log::info("Redirecting to conversation route: {$routeName} with ID: {$conversationId}");
-                    return redirect()->route($routeName, ['conversation' => $conversationId]);
-                }
-            }
-            // Ajoutez d'autres types de notifications ici si elles ont des logiques de redirection
-            elseif ($notification->type === 'App\Notifications\NewDisputeNotification' || $notification->type === 'App\Notifications\DisputeResolvedNotification') {
-                $disputeId = $data['dispute_id'] ?? null;
-                $routeName = $data['route_name'] ?? 'disputes.show';
-
-                Log::info("Dispute notification. Dispute ID: " . ($disputeId ?? 'NULL') . ", Route Name: " . ($routeName ?? 'NULL'));
-                Log::info("Does route '{$routeName}' exist? " . (Route::has($routeName) ? 'Yes' : 'No'));
-
-                if ($disputeId && $routeName && Route::has($routeName)) {
-                    Log::info("Redirecting to dispute route: {$routeName} with ID: {$disputeId}");
-                    return redirect()->route($routeName, ['dispute' => $disputeId]);
-                }
-            }
-            // --- FIN DES LOGS CRUCIAUX ---
-
-        } catch (\Exception $e) {
-            Log::error("Erreur de redirection de notification (ID: {$notification->id}): " . $e->getMessage(), ['data' => $data, 'trace' => $e->getTraceAsString()]);
-        }
-
-        Log::info("Fallback: Redirecting to notifications index. No specific redirection path found or valid.");
-        return redirect()->route('notifications.index')->with('success', 'Notification marquée comme lue.');
+    if (!$notification) {
+        return redirect()
+            ->route('notifications.index')
+            ->with('error', 'Notification introuvable.');
     }
+
+    $data = $notification->data ?? [];
+    $type = $notification->type;
+
+    // Marque comme lue => elle ne sera plus comptée dans unreadNotifications
+    if (is_null($notification->read_at)) {
+        $notification->markAsRead();
+    }
+
+    try {
+        if ($type === 'App\Notifications\MessageReceived') {
+            $conversationId = $data['conversation_id'] ?? null;
+            $routeName = $data['conversation_route_name'] ?? 'messages.show_conversation';
+
+            if ($conversationId && Route::has($routeName)) {
+                return redirect()->route($routeName, [
+                    'conversation' => $conversationId
+                ]);
+            }
+        }
+
+        if (
+            $type === 'App\Notifications\NewDisputeNotification' ||
+            $type === 'App\Notifications\DisputeResolvedNotification'
+        ) {
+            $disputeId = $data['dispute_id'] ?? null;
+
+            if ($disputeId && Route::has('disputes.show')) {
+                return redirect()->route('disputes.show', [
+                    'dispute' => $disputeId
+                ]);
+            }
+        }
+
+    } catch (\Throwable $e) {
+        Log::error('Erreur redirection notification', [
+            'notification_id' => $id,
+            'user_id' => $user->id,
+            'type' => $type,
+            'data' => $data,
+            'error' => $e->getMessage(),
+        ]);
+    }
+
+    return redirect()
+        ->route('notifications.index')
+        ->with('success', 'Notification marquée comme lue.');
+}
 }

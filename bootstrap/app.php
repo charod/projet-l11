@@ -9,6 +9,7 @@ use Illuminate\Console\Scheduling\Schedule;
 use App\Http\Middleware\UpdateUserLastSeen;
 use App\Http\Middleware\AdminMiddleware;
 use App\Jobs\CheckDonationRequestsExpiration;
+use App\Jobs\SendDonationReservationReminder;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -20,17 +21,20 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware) {
         $middleware->alias([
             'admin' => AdminMiddleware::class,
+            'verified' => \Illuminate\Auth\Middleware\EnsureEmailIsVerified::class,
             'checkrestriction'=> \App\Http\Middleware\CheckRestriction::class,
         ]);
 
         $middleware->web(append: [
             UpdateUserLastSeen::class,
             \App\Http\Middleware\CheckRestriction::class,
+            \App\Http\Middleware\CheckBanned::class,
         ]);
     })
     ->withSchedule(function (Schedule $schedule) {
         // Ici on planifie les commandes
         $schedule->command('premium:reset')->daily();
+        $schedule->command('subscriptions:remind')->hourly();
         $schedule->command('articles:delete-expired')->dailyAt('01:00');
         $schedule->command('orders:release-funds')->dailyAt('03:00');
         $schedule->command('CheckExpiratedReservations')->hourly();
@@ -45,6 +49,7 @@ return Application::configure(basePath: dirname(__DIR__))
              ->everyFifteenMinutes()
              ->withoutOverlapping()
              ->appendOutputTo(storage_path('logs/offers-expire.log'));
+    $schedule->job(new SendDonationReservationReminder())->everyFifteenMinutes();
          
     })
     ->withExceptions(function (Exceptions $exceptions) {

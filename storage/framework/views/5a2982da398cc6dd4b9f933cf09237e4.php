@@ -62,6 +62,190 @@
         </div>
     </div>
 </div>
+
+<div class="col-md-3">
+    <div class="card shadow-sm h-100 border-0" style="background-color: #f3e5f5;"> 
+        <div class="card-body">
+            <h5 class="card-title" style="color: #6a1b9a;"><i class="bi bi-shield-lock-fill me-2"></i> Mots Interdits</h5>
+            
+            <p class="card-text fs-2 fw-bold" style="color: #4a148c;"><?php echo e(\App\Models\ForbiddenKeyword::count()); ?></p>
+            <a href="<?php echo e(route('admin.keywords.index')); ?>" class="btn btn-sm mt-2" style="background-color: #6a1b9a; color: white;">
+                Gérer le filtre <i class="bi bi-plus-circle ms-2"></i>
+            </a>
+        </div>
+    </div>
+</div>
+<div class="col-md-3">
+    <div class="card shadow-sm h-100 border-0" style="background-color: #e8eaf6;"> 
+        <div class="card-body">
+            <h5 class="card-title" style="color: #3f51b5;"><i class="bi bi-graph-up-arrow me-2"></i> Statistiques</h5>
+            
+            <p class="card-text fs-2 fw-bold" style="color: #1a237e;">
+                <?php echo e(number_format(array_sum($visitData ?? [0]))); ?>
+
+            </p>
+            <p class="text-muted small" style="margin-top: -10px;">Visites uniques (30j)</p>
+            
+<a href="<?php echo e(route('admin.stats.index')); ?>" class="btn btn-sm mt-2" style="background-color: #3f51b5; color: white;">
+    Voir les détails <i class="bi bi-chevron-right ms-2"></i>
+</a>
+        </div>
+    </div>
+</div>
+<div class="card shadow-sm mt-4 border-0">
+    <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
+        <h3 class="h6 mb-0"><i class="bi bi-journal-text me-2"></i> Journal d'activité</h3>
+        <div class="btn-group btn-group-sm" id="logFilters">
+            <button class="btn btn-outline-light active" data-filter="all">Tous</button>
+            <button class="btn btn-outline-light" data-filter="ban">Bans</button>
+            <button class="btn btn-outline-light" data-filter="restrict">Restrictions</button>
+            <button class="btn btn-outline-light" data-filter="un">Libérations</button>
+        </div>
+    </div>
+    <div class="card-body p-0">
+        <table class="table table-hover mb-0" id="activityTable">
+            <thead class="table-light">
+                <tr>
+                    <th>Date</th>
+                    <th>Admin</th>
+                    <th>Action</th>
+                    <th>Utilisateur visé</th>
+                    <th>Motif</th>
+                </tr>
+            </thead>
+            <tbody>
+                <?php $__currentLoopData = \App\Models\ActivityLog::with(['admin', 'target'])->latest()->take(20)->get(); $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $log): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?>
+                <tr class="log-row" data-action="<?php echo e($log->action); ?>">
+                    <td class="text-muted small"><?php echo e($log->created_at->format('d/m H:i')); ?></td>
+                    <td><span class="badge bg-secondary"><?php echo e($log->admin->name); ?></span></td>
+                    <td>
+                        <?php if($log->action == 'ban'): ?> 
+                            <span class="text-danger fw-bold"><i class="bi bi-slash-circle"></i> Bannissement</span>
+                        <?php elseif($log->action == 'unban'): ?> 
+                            <span class="text-success fw-bold"><i class="bi bi-check-circle"></i> Débannissement</span>
+                        <?php elseif($log->action == 'restrict'): ?> 
+                            <span class="text-warning fw-bold"><i class="bi bi-lock"></i> Restriction</span>
+                        <?php elseif($log->action == 'unrestrict'): ?> 
+                            <span class="text-info fw-bold"><i class="bi bi-unlock"></i> Libération</span>
+                        <?php endif; ?>
+                    </td>
+                    <td><strong><?php echo e($log->target->name ?? 'N/A'); ?></strong></td>
+                    <td class="small"><?php echo e(Str::limit($log->reason, 50)); ?></td>
+                </tr>
+                <?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+
+
+<div class="row mt-4">
+    <div class="col-md-8">
+        <div class="card shadow-sm border-0">
+            <div class="card-header bg-white">
+                <h3 class="h6 mb-0">Évolution de la Modération (6 mois)</h3>
+            </div>
+            <div class="card-body">
+                <canvas id="moderationChart" height="100"></canvas>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-4">
+        <div class="card shadow-sm border-0 h-100">
+            <div class="card-header bg-white text-center">
+                <h3 class="h6 mb-0">Répartition des Sanctions</h3>
+            </div>
+            <div class="card-body d-flex align-items-center">
+                <canvas id="pieChart"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<script>
+    // On attend que la page soit prête
+   document.addEventListener('DOMContentLoaded', function() {
+    const labels = <?php echo json_encode($labels, 15, 512) ?>;
+    const banData = <?php echo json_encode($banData, 15, 512) ?>;
+    const restrictData = <?php echo json_encode($restrictData, 15, 512) ?>;
+
+    // Configuration commune pour l'animation
+    const chartAnimation = {
+        duration: 2000,
+        easing: 'easeInOutQuart',
+        from: 1,
+        to: 0,
+        loop: false
+    };
+
+    // --- Graphique Linéaire (Évolution) ---
+    const ctx = document.getElementById('moderationChart').getContext('2d');
+    new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: labels,
+            datasets: [{
+                label: 'Bannissements',
+                data: banData,
+                borderColor: '#dc3545',
+                backgroundColor: 'rgba(220, 53, 69, 0.1)',
+                tension: 0.4,
+                fill: true,
+                pointRadius: 4
+            }, {
+                label: 'Restrictions',
+                data: restrictData,
+                borderColor: '#ffc107',
+                backgroundColor: 'rgba(255, 193, 7, 0.1)',
+                tension: 0.4,
+                fill: true,
+                pointRadius: 4
+            }]
+        },
+        options: {
+            responsive: true,
+            animation: chartAnimation, // Activation de l'animation
+            plugins: {
+                legend: { position: 'top' }
+            },
+            scales: {
+                y: { 
+                    beginAtZero: true, 
+                    ticks: { stepSize: 1 } 
+                }
+            }
+        }
+    });
+
+    // --- Graphique Doughnut (Répartition) ---
+    const pieCtx = document.getElementById('pieChart').getContext('2d');
+    new Chart(pieCtx, {
+        type: 'doughnut',
+        data: {
+            labels: ['Bans', 'Restrictions'],
+            datasets: [{
+                data: [<?php echo e($totalBans); ?>, <?php echo e($totalRestrictions); ?>],
+                backgroundColor: ['#dc3545', '#ffc107'],
+                hoverOffset: 10
+            }]
+        },
+        options: {
+            cutout: '70%',
+            animation: {
+                animateScale: true, // Le cercle grandit
+                animateRotate: true, // Le cercle tourne en se dessinant
+                duration: 2000
+            },
+            plugins: {
+                legend: { position: 'bottom' }
+            }
+        }
+    });
+});
+</script>
     </div>
   
     </div> 
@@ -176,6 +360,69 @@
         </div>
     </div>
     
+<div class="card shadow-sm mb-5 border-0">
+    <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+        <h2 class="card-title h5 mb-0">
+            <i class="bi bi-truck-flatbed me-2"></i> Étiquettes à rembourser (Transporteurs)
+        </h2>
+        <span class="badge bg-light text-primary fw-bold">
+            Total à récupérer : <?php echo e(number_format($labelsToClaim->sum('cost_in_cents') / 100, 2, ',', ' ')); ?> €
+        </span>
+    </div>
+    <div class="card-body">
+        <?php if($labelsToClaim->isEmpty()): ?>
+            <div class="alert alert-info mb-0">
+                <i class="bi bi-check-circle-fill me-2"></i> Aucune étiquette en attente de remboursement.
+            </div>
+        <?php else: ?>
+            <div class="table-responsive">
+                <table class="table table-hover align-middle">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Commande</th>
+                            <th>Transporteur</th>
+                            <th>N° Suivi / Étiquette</th>
+                            <th>Coût</th>
+                            <th>Annulée le</th>
+                            <th class="text-center">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php $__currentLoopData = $labelsToClaim; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $label): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?>
+                        <tr>
+                            <td class="fw-bold">#<?php echo e($label->order->id); ?></td>
+                            <td>
+                                <span class="text-uppercase badge border text-dark bg-light">
+                                    <?php echo e($label->provider); ?>
+
+                                </span>
+                            </td>
+                            <td>
+                                <code class="user-select-all"><?php echo e($label->tracking_number ?? 'N/A'); ?></code>
+                            </td>
+                            <td class="text-danger fw-bold">
+                                <?php echo e(number_format($label->cost_in_cents / 100, 2, ',', ' ')); ?> €
+                            </td>
+                            <td><?php echo e($label->order->updated_at->format('d/m/Y H:i')); ?></td>
+                            <td class="text-center">
+                                <form action="<?php echo e(route('admin.labels.mark-recovered', $label->id)); ?>" method="POST" 
+                                      onsubmit="return confirm('Confirmez-vous avoir reçu le remboursement de la part du transporteur ?');">
+                                    <?php echo csrf_field(); ?>
+                                    <?php echo method_field('PATCH'); ?>
+                                    <button type="submit" class="btn btn-sm btn-success shadow-sm">
+                                        <i class="bi bi-cash-stack me-1"></i> Recouvré
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                        <?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?>
+                    </tbody>
+                </table>
+            </div>
+        <?php endif; ?>
+    </div>
+</div>
+    
     <div class="card shadow-sm mb-5 border-0">
         <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
             <h2 class="card-title h5 mb-0"><i class="bi bi-people me-2"></i> Gestion des Utilisateurs</h2>
@@ -208,49 +455,71 @@
                                 <span class="badge text-bg-secondary">Non</span>
                                 <?php endif; ?>
                             </td>
-                            <td>
-                                <?php if($user->restricted_until && now()->lessThan($user->restricted_until)): ?>
-                                    <span class="badge text-bg-danger">Restreint</span>
-                                <?php else: ?>
-                                    <span class="badge text-bg-success">Actif</span>
-                                <?php endif; ?>
-                            </td>
-                            <td class="text-center">
-                                <div class="d-flex justify-content-center gap-2">
-                                    <a href="<?php echo e(route('users.show', $user->id)); ?>" class="btn btn-sm btn-outline-info" title="Voir le profil">
-                                        <i class="bi bi-eye"></i>
-                                    </a>
+                        <td>
+    <?php if($user->is_banned): ?>
+        <span class="badge text-bg-dark">Banni</span>
+    <?php elseif($user->restricted_until && now()->lessThan($user->restricted_until)): ?>
+        <span class="badge text-bg-danger">Restreint</span>
+    <?php else: ?>
+        <span class="badge text-bg-success">Actif</span>
+    <?php endif; ?>
+</td>
+                         <td class="text-center">
+    <div class="d-flex justify-content-center gap-2">
+        <a href="<?php echo e(route('users.show', $user->id)); ?>" class="btn btn-sm btn-outline-info" title="Voir le profil">
+            <i class="bi bi-eye"></i>
+        </a>
 
-                                    <?php if($user->restricted_until && now()->lessThan($user->restricted_until)): ?>
-                                        <button type="button" class="btn btn-sm btn-outline-success unrestrict-btn"
-                                            data-user-id="<?php echo e($user->id); ?>"
-                                            data-user-name="<?php echo e($user->name); ?>"
-                                            data-bs-toggle="modal"
-                                            data-bs-target="#unrestrictModal"
-                                            title="Lever la restriction">
-                                            <i class="bi bi-unlock"></i>
-                                        </button>
-                                    <?php else: ?>
-                                        <button type="button" class="btn btn-sm btn-outline-warning restrict-btn"
-                                            data-user-id="<?php echo e($user->id); ?>"
-                                            data-user-name="<?php echo e($user->name); ?>"
-                                            data-bs-toggle="modal"
-                                            data-bs-target="#restrictModal"
-                                            title="Restreindre l'utilisateur">
-                                            <i class="bi bi-lock"></i>
-                                        </button>
-                                    <?php endif; ?>
+        <?php if($user->restricted_until && now()->lessThan($user->restricted_until)): ?>
+            <button type="button" class="btn btn-sm btn-success unrestrict-btn"
+                data-user-id="<?php echo e($user->id); ?>"
+                data-user-name="<?php echo e($user->name); ?>"
+                data-bs-toggle="modal"
+                data-bs-target="#unrestrictModal"
+                title="Lever la restriction">
+                <i class="bi bi-unlock-fill"></i>
+            </button>
+        <?php else: ?>
+            <button type="button" class="btn btn-sm btn-warning restrict-btn"
+                data-user-id="<?php echo e($user->id); ?>"
+                data-user-name="<?php echo e($user->name); ?>"
+                data-bs-toggle="modal"
+                data-bs-target="#restrictModal"
+                title="Restreindre l'utilisateur">
+                <i class="bi bi-lock-fill"></i>
+            </button>
+        <?php endif; ?>
 
-                                    <button type="button" class="btn btn-sm btn-outline-danger"
-                                        data-bs-toggle="modal"
-                                        data-bs-target="#deleteUserModal"
-                                        data-user-id="<?php echo e($user->id); ?>"
-                                        data-user-name="<?php echo e($user->name); ?>"
-                                        title="Supprimer l'utilisateur">
-                                        <i class="bi bi-trash"></i>
-                                    </button>
-                                </div>
-                            </td>
+        <?php if($user->is_banned): ?>
+            
+            <form action="<?php echo e(route('admin.users.unban', $user->id)); ?>" method="POST" class="d-inline">
+                <?php echo csrf_field(); ?> <?php echo method_field('PUT'); ?>
+                <button type="submit" class="btn btn-sm btn-success shadow-sm" title="Lever le bannissement">
+                    <i class="bi bi-person-check-fill"></i>
+                </button>
+            </form>
+        <?php else: ?>
+            
+            <button type="button" class="btn btn-sm btn-danger shadow-sm ban-btn" 
+                    data-user-id="<?php echo e($user->id); ?>" 
+                    data-user-name="<?php echo e($user->name); ?>"
+                    data-bs-toggle="modal" 
+                    data-bs-target="#banModal" 
+                    title="Bannir définitivement">
+                <i class="bi bi-slash-circle-fill"></i>
+            </button>
+        <?php endif; ?>
+
+        <button type="button" class="btn btn-sm btn-outline-danger"
+            data-bs-toggle="modal"
+            data-bs-target="#deleteUserModal"
+            data-user-id="<?php echo e($user->id); ?>"
+            data-user-name="<?php echo e($user->name); ?>"
+            title="Supprimer l'utilisateur">
+            <i class="bi bi-trash-fill"></i>
+        </button>
+    </div>
+</td>
                         </tr>
                         <?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?>
                     </tbody>
@@ -519,6 +788,41 @@
         </div>
     </div>
 </div>
+<div class="modal fade" id="banModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form method="POST" id="banForm">
+            <?php echo csrf_field(); ?>
+            <?php echo method_field('PUT'); ?>
+            <div class="modal-content border-0 shadow">
+                <div class="modal-header bg-dark text-white">
+                    <h5 class="modal-title"><i class="bi bi-slash-circle me-2"></i> Bannir définitivement</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <p>Bannir <strong id="banUserName"></strong> ? Cette action est définitive.</p>
+                    
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Motifs fréquents :</label>
+                        <div class="d-flex flex-wrap gap-2 mb-3">
+                            <button type="button" class="btn btn-sm btn-outline-secondary reason-suggestion">Vente d'animaux interdite</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary reason-suggestion">Tentative d'arnaque / Scam</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary reason-suggestion">Contenu inapproprié</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary reason-suggestion">Comportement toxique</button>
+                        </div>
+
+                        <label for="banned_reason" class="form-label fw-bold">Motif final (affiché à l'utilisateur)</label>
+                        <input type="text" name="banned_reason" id="banned_reason_input" class="form-control" placeholder="Saisissez ou choisissez un motif ci-dessus" required>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
+                    <button type="submit" class="btn btn-dark">Confirmer le Bannissement</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
 
 <div class="modal fade" id="deleteUserModal" tabindex="-1" aria-labelledby="deleteUserModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
@@ -566,11 +870,12 @@
         </form>
     </div>
 </div>
-
 <?php $__env->stopSection(); ?>
+
 <?php $__env->startPush('scripts'); ?>
+
 <script>
-     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css"> 
+    
 document.addEventListener('DOMContentLoaded', function () {
     // Événement pour la modale de restriction
     const restrictModal = document.getElementById('restrictModal');
@@ -642,6 +947,52 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 });
+   // Gestion des suggestions de motifs
+    document.querySelectorAll('.reason-suggestion').forEach(button => {
+        button.addEventListener('click', function() {
+            document.getElementById('banned_reason_input').value = this.innerText;
+        });
+    });
+
+    // Mise à jour de l'URL du formulaire au clic sur le bouton d'ouverture
+    document.querySelectorAll('.ban-btn').forEach(btn => {
+        btn.addEventListener('click', function() {
+            const id = this.getAttribute('data-user-id');
+            const name = this.getAttribute('data-user-name');
+            document.getElementById('banUserName').innerText = name;
+            // Assure-toi que cette route correspond à ton web.php
+            document.getElementById('banForm').action = `/admin/users/${id}/ban`; 
+        });
+    });
+    document.addEventListener('DOMContentLoaded', function() {
+    const filterButtons = document.querySelectorAll('#logFilters button');
+    const rows = document.querySelectorAll('.log-row');
+
+    filterButtons.forEach(button => {
+        button.addEventListener('click', function() {
+            const filter = this.getAttribute('data-filter');
+
+            // Mise à jour de l'apparence des boutons
+            filterButtons.forEach(btn => btn.classList.remove('active'));
+            this.classList.add('active');
+
+            // Filtrage des lignes
+            rows.forEach(row => {
+                const action = row.getAttribute('data-action');
+                
+                if (filter === 'all') {
+                    row.style.display = '';
+                } else if (filter === 'un') {
+                    // Filtre spécial pour regrouper 'unban' et 'unrestrict'
+                    row.style.display = action.startsWith('un') ? '' : 'none';
+                } else {
+                    row.style.display = action === filter ? '' : 'none';
+                }
+            });
+        });
+    });
+});
+
 </script>
 <?php $__env->stopPush(); ?>
 

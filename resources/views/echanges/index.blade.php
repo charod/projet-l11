@@ -4,58 +4,106 @@
                 @php
     use App\Enums\EchangeStatus;
 @endphp
-<div class="container py-4">
-    <h1 class="mb-4 text-center text-primary">Découvrez nos échanges</h1>
-
-    @if(session('success'))
-        <div class="alert alert-success alert-dismissible fade show" role="alert">
-            {{ session('success') }}
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+<div class="py-4">
+  <div class="px-3">
+        <h1 class="mb-4 text-center text-primary">Découvrez nos échanges</h1>
+    </div>
+@if(session('success'))
+        <div class="container"> {{-- On peut garder 'container' juste pour l'alerte pour qu'elle soit centrée --}}
+            <div class="alert alert-success alert-dismissible fade show" role="alert">
+                {{ session('success') }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+            </div>
         </div>
     @endif
 
-    <form action="{{ route('echanges.search') }}" method="GET" class="mb-5 p-3 p-md-4 bg-light rounded-3 shadow-sm search-form">
-        <div class="row g-2 g-md-3 align-items-center">
-            <div class="col-12 col-lg-5">
-                <label for="searchQuery" class="form-label visually-hidden">Rechercher un échange</label>
-                <div class="input-group input-group-lg border-0 shadow-sm rounded-pill overflow-hidden">
-                    <input type="text" name="query" id="searchQuery" class="form-control border-0 px-3 search-input" placeholder="Que recherchez-vous ?" value="{{ request('query') }}">
-                    @if(request('query'))
-                        <button type="button" class="btn btn-sm btn-clear-search" title="Effacer la recherche">
-                            <i class="bi bi-x-circle-fill"></i>
-                        </button>
-                    @endif
-                    <button type="submit" class="btn btn-primary search-btn flex-shrink-0 d-flex align-items-center justify-content-center">
-                        <i class="bi bi-search me-0 me-md-2"></i> <span class="d-none d-md-inline">Rechercher</span>
-                    </button>
-                </div>
-            </div>
+  @php 
+    $hasQuery = request()->has('query') && filled(request('query')); 
+    $currentCategoryId = request('category_id');
+@endphp
 
-            <div class="col-12 col-lg-7">
-                <div class="row g-2 g-md-3">
-                    <div class="col-6 col-md-4">
-                        <label for="categorySelect" class="form-label visually-hidden">Catégorie</label>
-                        <select name="category_id" id="categorySelect" class="form-select form-select-lg rounded-pill px-3 py-2 border-0 shadow-sm category-select">
-                            <option value="">Toutes catégories</option>
-                            @foreach($categories as $category)
-                                <option value="{{ $category->id }}" {{ request('category_id') == $category->id ? 'selected' : '' }}>
-                                    {{ $category->name }}
-                                </option>
-                            @endforeach
-                        </select>
-                    </div>
+<form action="{{ route('echanges.search') }}" method="GET" class="mb-5 search-form-container">
+    <div class="row justify-content-center">
+        {{-- BARRE DE RECHERCHE PRINCIPALE --}}
+        <div class="col-12 col-lg-8 position-relative" style="z-index: 1050;">
+            <div class="input-group input-group-lg border-0 shadow-lg rounded-pill overflow-hidden bg-white">
+                <input type="text" name="query" id="searchQuery" class="form-control border-0 px-4 search-input" 
+                       placeholder="Que recherchez-vous en échange ?" value="{{ request('query') }}">
+                
+                {{-- BOUTON FILTRES (Visible seulement si une recherche est lancée ou si on veut forcer l'affichage) --}}
+                <button class="btn btn-link text-decoration-none border-start px-3 py-0" type="button" data-bs-toggle="collapse" data-bs-target="#filterCollapse">
+                    <i class="bi bi-sliders2 text-primary"></i>
+                    <span class="ms-2 d-none d-md-inline text-dark fw-medium">Filtres</span>
+                </button>
 
-                    <div class="col-6 col-md-4">
-                        <button type="button" class="btn btn-outline-secondary btn-lg w-100 rounded-pill py-2 shadow-sm proximity-btn" data-bs-toggle="modal" data-bs-target="#nearbyModal">
-                            <i class="bi bi-geo-alt-fill me-0 me-md-2"></i> <span class="d-none d-md-inline">Localisation</span>
-                        </button>
-                    </div>
-
-      
-                </div>
+                <button type="submit" class="btn btn-primary search-btn flex-shrink-0 d-flex align-items-center justify-content-center px-4">
+                    <i class="bi bi-search me-0 me-md-2"></i> <span class="d-none d-md-inline">Rechercher</span>
+                </button>
             </div>
         </div>
-    </form>
+
+        {{-- OPTIONS DE FILTRAGE (COLLAPSE) --}}
+        <div class="collapse {{ $hasQuery || request('category_id') ? 'show' : '' }} mt-3" id="filterCollapse">
+            <div class="d-flex flex-wrap gap-2 align-items-center justify-content-center py-2">
+                
+                {{-- Pill: Catégories --}}
+                <div class="dropdown">
+                    <button class="btn btn-filter-pill dropdown-toggle {{ $currentCategoryId ? 'active-pill' : '' }}" type="button" data-bs-toggle="dropdown">
+                        <i class="bi bi-tag me-1"></i> 
+                        {{ $categories->firstWhere('id', $currentCategoryId)->name ?? 'Toutes catégories' }}
+                    </button>
+                    <ul class="dropdown-menu shadow-lg border-0 rounded-4 p-2">
+                        <li><a class="dropdown-item rounded-3" href="{{ request()->fullUrlWithQuery(['category_id' => '']) }}">Toutes</a></li>
+                        @foreach($categories as $category)
+                            <li>
+                                <a class="dropdown-item rounded-3 {{ $currentCategoryId == $category->id ? 'active' : '' }}" 
+                                   href="{{ request()->fullUrlWithQuery(['category_id' => $category->id]) }}">
+                                   {{ $category->name }}
+                                </a>
+                            </li>
+                        @endforeach
+                    </ul>
+                </div>
+
+                {{-- Pill: Localisation (Ouvre votre modale existante) --}}
+                <button type="button" class="btn btn-filter-pill {{ request('radius') ? 'active-pill' : '' }}" data-bs-toggle="modal" data-bs-target="#nearbyModal">
+                    <i class="bi bi-geo-alt me-1"></i> 
+                    {{ request('radius') ? 'Rayon: '.request('radius').'km' : 'Autour de moi' }}
+                </button>
+
+                {{-- Pill: Statut de l'échange --}}
+                <div class="dropdown">
+                    <button class="btn btn-filter-pill dropdown-toggle {{ request('status') ? 'active-pill' : '' }}" type="button" data-bs-toggle="dropdown">
+                        <i class="bi bi-info-circle me-1"></i> Statut
+                    </button>
+                    <ul class="dropdown-menu shadow-lg border-0 rounded-4 p-2">
+                        <li><a class="dropdown-item rounded-3" href="{{ request()->fullUrlWithQuery(['status' => '']) }}">Tous les statuts</a></li>
+                        <li><a class="dropdown-item rounded-3" href="{{ request()->fullUrlWithQuery(['status' => 'available']) }}">Disponible</a></li>
+                        <li><a class="dropdown-item rounded-3" href="{{ request()->fullUrlWithQuery(['status' => 'reserved']) }}">Réservé</a></li>
+                    </ul>
+                </div>
+
+                {{-- Pill: Trier par --}}
+                <div class="dropdown">
+                    <button class="btn btn-filter-pill dropdown-toggle" type="button" data-bs-toggle="dropdown">
+                        <i class="bi bi-sort-down me-1"></i> Trier
+                    </button>
+                    <ul class="dropdown-menu shadow-lg border-0 rounded-4 p-2">
+                        <li><a class="dropdown-item rounded-3" href="{{ request()->fullUrlWithQuery(['sort' => 'newest']) }}">Plus récents</a></li>
+                        <li><a class="dropdown-item rounded-3" href="{{ request()->fullUrlWithQuery(['sort' => 'distance']) }}">Les plus proches</a></li>
+                    </ul>
+                </div>
+
+                {{-- Bouton réinitialiser (Visible si des filtres sont actifs) --}}
+                @if($currentCategoryId || request('radius') || request('status'))
+                    <a href="{{ route('echanges.index') }}" class="btn btn-sm btn-link text-danger text-decoration-none fw-bold">
+                        Effacer tout
+                    </a>
+                @endif
+            </div>
+        </div>
+    </div>
+</form>
 
     <div class="modal fade" id="nearbyModal" tabindex="-1" aria-labelledby="nearbyModalLabel" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
@@ -109,7 +157,9 @@
             </div>
         </div>
     </div>
-
+@if($isSearch)
+        {{-- AFFICHAGE RÉSULTATS DE RECHERCHE (Ta grille actuelle) --}}
+        <h3 class="mb-4 fw-bold">Résultats de la recherche</h3>
     <div class="row row-cols-2 row-cols-lg-4 g-4">
         @forelse($echanges as $echange)
     
@@ -121,22 +171,17 @@
                     
 
                     <div class="position-absolute top-0 end-0 p-2" onclick="event.stopPropagation()">
-                        @auth
-                            <form id="favorite-form-{{ $echange->id }}" action="{{ route('echanges.favorite', $echange) }}" method="POST" class="d-inline">
-    @csrf
-    @if(auth()->user()->favoriteEchanges->contains($echange))
-        @method('DELETE')
-        <button type="submit" class="btn btn-sm btn-light rounded-circle p-1 shadow-sm btn-favorite">
-            <i class="bi bi-heart-fill text-danger fs-5"></i>
-        </button>
-    @else
-        <button type="submit" class="btn btn-sm btn-light rounded-circle p-1 shadow-sm btn-favorite">
-            <i class="bi bi-heart text-muted fs-5"></i>
-        </button>
-    @endif
-</form>
-
-                        @endauth
+                    @auth
+    <div class="position-absolute top-0 end-0 p-2" style="z-index: 3;" onclick="event.stopPropagation()">
+        <form action="{{ route('echanges.favorite', $echange) }}" method="POST" class="favorite-form-echange">
+            @csrf
+            @php $isFavorite = auth()->user()->favoriteEchanges->contains($echange); @endphp
+            <button type="submit" class="btn btn-white btn-sm rounded-circle shadow-sm border-0 d-flex align-items-center justify-content-center" style="width:32px; height:32px; transition: transform 0.2s ease;">
+                <i class="bi {{ $isFavorite ? 'bi-heart-fill text-danger' : 'bi-heart text-muted' }}"></i>
+            </button>
+        </form>
+    </div>
+    @endauth
                     </div>
 
                     @if($echange->photos->count() > 1)
@@ -219,6 +264,7 @@
                             <i class="bi bi-clock"></i> {{ $echange->created_at->diffForHumans() }}
                         </small>
                         @auth
+                        @canany(['update', 'delete'], $echange)
                         <div>
                             <div class="dropdown">
                                 <button class="btn btn-sm btn-outline-secondary dropdown-toggle-no-caret" type="button" id="dropdownMenuButton-{{ $echange->id }}" data-bs-toggle="dropdown" aria-expanded="false" onclick="event.stopPropagation()">
@@ -242,6 +288,7 @@
                                 @method('DELETE')
                             </form>
                         </div>
+                        @endcanany
                         @endauth
                     </div>
                 </div>
@@ -258,7 +305,248 @@
         </div>
         @endforelse
     </div>
+@else
 
+{{-- -Affichage des recentes visites --}}
+    @if(!$isSearch && $recentlyViewed->isNotEmpty())
+    <div class="category-section mb-5 p-4 rounded-4" > 
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h4 class="fw-800 text-indigo-night mb-0">
+                <i class="bi bi-clock-history text-primary-indigo me-2"></i>Vos échanges consultés
+            </h4>
+        
+        </div>
+
+    <div class="horizontal-scroll" id="scrollContainer">
+    @foreach($recentlyViewed as $echange)
+        @php
+            $firstPhoto = $echange->photos->first();
+            $imageSrc = $firstPhoto ? ($firstPhoto->url ?? asset('storage/' . $firstPhoto->path)) : asset('images/default.jpg');
+            
+            // Palette de couleurs pour les avatars
+          $avatarColors = ['#4f46e5', '#0ea5e9', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#6366f1'];
+    $userName = $echange->user->name ?? 'Utilisateur';
+    $userColor = $avatarColors[crc32($userName) % count($avatarColors)];
+    
+    // 2. Logique d'image : on utilise l'avatar du vendeur (pas auth()->user() sinon tu verras ta propre photo partout !)
+    $userAvatar = ($echange->user && $echange->user->avatar) 
+        ? asset('storage/avatars/' . $echange->user->avatar) 
+        : null;
+        @endphp
+        
+ <div class="scroll-item">
+            <div class="product-item-container clickable-card" data-href="{{ route('echanges.show', $echange->id) }}">
+                
+                {{-- 1. Infos Vendeur avec Couleur Dynamique --}}
+                <div class="d-flex align-items-center mb-2 px-1">
+                  <div class="rounded-circle me-2 d-flex align-items-center justify-content-center shadow-sm overflow-hidden" 
+         style="width: 22px; height: 22px; background-color: {{ $userColor }}; border: 1px solid rgba(0,0,0,0.05);">
+        
+        @if($userAvatar)
+            {{-- Si l'utilisateur a une photo --}}
+            <img src="{{ $userAvatar }}" 
+                 alt="{{ $userName }}" 
+                 style="width: 100%; height: 100%; object-fit: cover;">
+        @else
+            {{-- Si pas de photo, on affiche l'initiale sur le fond coloré fixe --}}
+            <span class="text-white fw-bold" style="font-size: 9px;">
+                {{ strtoupper(substr($userName, 0, 1)) }}
+            </span>
+        @endif
+
+    </div>
+                    <div class="d-flex align-items-center gap-1">
+                        <span class="fw-700 text-dark small text-truncate" style="max-width: 80px;">{{ $echange->user->name ?? 'Utilisateur' }}</span>
+                        <span class="text-warning small d-flex align-items-center" style="font-size: 10px;">
+                            <i class="bi bi-star-fill"></i>
+                            <b class="ms-1 text-dark">{{ $echange->user ? number_format($echange->user->moyenneAvis(), 1) : '0.0' }}</b>
+                        </span>
+                    </div>
+                </div>
+
+                 {{-- 2. Image de l'article --}}
+                <div class="position-relative rounded-4 overflow-hidden mb-2 shadow-sm-hover" style="height: 190px; background: #f8f9fa;">
+                    @auth
+                   <div class="position-absolute top-0 end-0 p-2" style="z-index: 3;" onclick="event.stopPropagation()">
+    <form action="{{ route('echanges.favorite', $echange) }}" method="POST" class="favorite-form-echange">
+        @csrf
+        @php $isFavorite = auth()->user()->favoriteEchanges->contains($echange); @endphp
+        <button type="submit" class="btn-fav-premium {{ $isFavorite ? 'active' : '' }}">
+            <i class="bi {{ $isFavorite ? 'bi-heart-fill' : 'bi-heart' }}"></i>
+        </button>
+    </form>
+</div>
+                    @endauth
+
+                    <img src="{{ $imageSrc }}" class="w-100 h-100 object-fit-cover" alt="{{ $echange->name }}">
+                    
+                    <span class="position-absolute top-0 start-0 m-2 badge bg-warning text-dark rounded-pill px-2 py-1 shadow-sm" style="font-size: 0.7rem; z-index: 2;">
+                        <i class="bi bi-arrow-left-right me-1"></i>Échange
+                    </span>
+                </div>
+
+                {{-- 3. Infos Texte --}}
+                <div class="px-1">
+                    <h6 class="fw-600 text-dark mb-1 text-truncate" style="font-size: 0.95rem;">{{ $echange->name }}</h6>
+
+                    <div class="text-muted mb-1" style="font-size: 12px;">
+                        <i class="bi bi-hand-index-thumb me-1"></i> Remise en main propre
+                    </div>
+
+                    <div class="text-muted d-flex justify-content-between align-items-center" style="font-size: 11px;">
+                        <span class="text-truncate" style="max-width: 60%;">
+                            {{ $echange->city->name ?? 'France' }}
+                        </span>
+                        <span>{{ $echange->created_at->diffForHumans() }}</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    @endforeach
+</div>
+    </div>
+    @endif
+    @php 
+        
+     $categoryIcons = [
+            'Mode & Accessoires' => 'bi bi-shirt',
+            'Électronique' => 'bi bi-phone',
+            'Informatique & High-Tech' => 'bi bi-laptop',
+            'Cuisine & Art de la table' => 'bi bi-cup-straw',
+            'Santé & Bien-être' => 'bi bi-heart-pulse',
+            'Beauté & Cosmétique' => 'bi bi-stars',
+            'Voyage & Loisirs' => 'bi bi-umbrella',
+            'Finance & Investissements' => 'bi bi-piggy-bank',
+            'Immobilier' => 'bi bi-building',
+            'Automobile & Motos' => 'bi bi-car-front',
+            'Divertissement' => 'bi bi-tv',
+            'Meubles' => 'bi bi-cup-straw',
+            'Éducation & Formations' => 'bi bi-book',
+            'Bricolage & Outillage' => 'bi bi-tools',
+            'Jeux vidéo & Gaming' => 'bi bi-controller',
+            'Jardinage & Paysagisme' => 'bi bi-tree',
+            'Musique & Instruments' => 'bi bi-music-note',
+            'Animaux & Animalerie' => 'bi bi-bug',
+            'Service & Prestation' => 'bi bi-briefcase',
+            'Sport & Fitness' => 'bi bi-basketball',
+            'Maison & Déco' => 'bi bi-house',
+            'Entreprise & B2B' => 'bi bi-building',
+            'Art & Design' => 'bi bi-palette',
+            'Enfants & Périculture' => 'bi bi-emoji-smile',
+            'Autres' => 'bi bi-grid-fill'
+         ];
+   
+    @endphp
+{{-- AFFICHAGE PAR CATÉGORIE --}}
+     @foreach($categoriesWithEchanges as $category)
+     @php
+      $catName = $category->name; 
+            $iconClass = $categoryIcons[$catName] ?? 'bi bi-grid-fill';
+            @endphp
+    <div class="mb-5">
+        {{-- En-tête de catégorie stylisé --}}
+        <div class="d-flex justify-content-between align-items-center mb-4">
+          <h4 class="fw-bold mb-0 text-indigo-night d-flex align-items-center">
+                        {{-- Affichage de l'icône dynamique --}}
+                        <i class="{{ $iconClass }} text-primary me-2 fs-4"></i>
+                        {{ $catName }}
+                    </h4>
+          <a href="{{ route('explorer.echanges.category', ['categoryName' => $category->name]) }}" 
+    class="badge bg-white text-primary border fw-700 shadow-sm text-decoration-none px-3 py-2 rounded-pill d-flex align-items-center gap-1 hover-lift">
+        Voir plus
+        <i class="bi bi-arrow-right fs-6"></i>
+</a>
+        </div>
+
+           <div class="horizontal-scroll" id="scrollContainer">
+          @foreach($category->echanges as $echange)
+        @php
+            // 1. Image de l'échange
+            $firstPhoto = $echange->photos->first();
+            $imageSrc = $firstPhoto ? ($firstPhoto->url ?? asset('storage/' . $firstPhoto->path)) : asset('images/default.jpg');
+            
+            // 2. Infos Utilisateur & Avatar (LA CORRECTION EST ICI)
+            $userName = $echange->user->name ?? 'Utilisateur';
+            $userAvatar = ($echange->user && $echange->user->avatar) 
+                ? asset('storage/avatars/' . $echange->user->avatar) 
+                : null;
+
+            // 3. Palette de couleurs pour les initiales
+            $avatarColors = ['#4f46e5', '#0ea5e9', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#6366f1'];
+            $userColor = $avatarColors[crc32($userName) % count($avatarColors)];
+     
+       
+        @endphp
+          <div class="scroll-item">
+            <div class="product-item-container clickable-card" data-href="{{ route('echanges.show', $echange->id) }}">
+                
+                {{-- 1. Infos Vendeur --}}
+                <div class="d-flex align-items-center mb-2 px-1">
+                    <div class="rounded-circle me-2 d-flex align-items-center justify-content-center shadow-sm overflow-hidden" 
+                         style="width: 22px; height: 22px; background-color: {{ $userAvatar ? '#f8f9fa' : $userColor }}; border: 1px solid rgba(0,0,0,0.05);">
+                        
+                        @if($userAvatar)
+                            <img src="{{ $userAvatar }}" 
+                                 alt="{{ $userName }}" 
+                                 style="width: 100%; height: 100%; object-fit: cover;">
+                        @else
+                            <span class="text-white fw-bold" style="font-size: 9px;">
+                                {{ strtoupper(substr($userName, 0, 1)) }}
+                            </span>
+                        @endif
+                    </div>
+
+                    <div class="d-flex align-items-center gap-1">
+                        <span class="fw-700 text-dark small text-truncate" style="max-width: 80px;">{{ $userName }}</span>
+                        <span class="text-warning small d-flex align-items-center" style="font-size: 10px;">
+                            <i class="bi bi-star-fill"></i>
+                            <b class="ms-1 text-dark">{{ $echange->user ? number_format($echange->user->moyenneAvis(), 1) : '0.0' }}</b>
+                        </span>
+                    </div>
+                </div>
+
+                {{-- 2. Image de l'article --}}
+                <div class="position-relative rounded-4 overflow-hidden mb-2 shadow-sm-hover" style="height: 190px; background: #f8f9fa;">
+                    @auth
+                <div class="position-absolute top-0 end-0 p-2" style="z-index: 3;" onclick="event.stopPropagation()">
+    <form action="{{ route('echanges.favorite', $echange) }}" method="POST" class="favorite-form-echange">
+        @csrf
+        @php $isFavorite = auth()->user()->favoriteEchanges->contains($echange); @endphp
+        <button type="submit" class="btn-fav-premium {{ $isFavorite ? 'active' : '' }}">
+            <i class="bi {{ $isFavorite ? 'bi-heart-fill' : 'bi-heart' }}"></i>
+        </button>
+    </form>
+</div>
+                    @endauth
+
+                    <img src="{{ $imageSrc }}" class="w-100 h-100 object-fit-cover" alt="{{ $echange->name }}">
+                    
+                    <span class="position-absolute top-0 start-0 m-2 badge bg-warning text-dark rounded-pill px-2 py-1 shadow-sm" style="font-size: 0.7rem; z-index: 2;">
+                        <i class="bi bi-arrow-left-right me-1"></i>Échange
+                    </span>
+                </div>
+
+                {{-- 3. Infos Texte --}}
+                <div class="px-1">
+                    <h6 class="fw-600 text-dark mb-1 text-truncate" style="font-size: 0.95rem;">{{ $echange->name }}</h6>
+                    <div class="text-muted mb-1" style="font-size: 12px;">
+                        <i class="bi bi-hand-index-thumb me-1"></i> Main propre
+                    </div>
+                    <div class="text-muted d-flex justify-content-between align-items-center" style="font-size: 11px;">
+                        <span class="text-truncate" style="max-width: 60%;">
+                            {{ $echange->city->name ?? 'France' }}
+                        </span>
+                        <span>{{ $echange->created_at->diffForHumans() }}</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+            @endforeach
+        </div>
+    </div>
+@endforeach
+    @endif
+</div>
     <div class="mt-5 d-flex justify-content-center">
         {{ $echanges->appends(request()->query())->links() }}
     </div>
@@ -270,19 +558,67 @@
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css"/>
-
 <script>
-document.addEventListener('DOMContentLoaded', function () {
+const slider = document.getElementById('scrollContainer');
 
-    // --- Redirection de carte au clic (hors boutons spécifiques) ---
-    document.querySelectorAll('.clickable-card').forEach(card => {
+let isDown = false;
+let startX;
+let scrollLeft;
+
+slider.addEventListener('mousedown', (e) => {
+    isDown = true;
+    slider.classList.add('dragging');
+    startX = e.pageX - slider.offsetLeft;
+    scrollLeft = slider.scrollLeft;
+});
+
+slider.addEventListener('mouseleave', () => {
+    isDown = false;
+    slider.classList.remove('dragging');
+});
+
+slider.addEventListener('mouseup', () => {
+    isDown = false;
+    slider.classList.remove('dragging');
+});
+
+slider.addEventListener('mousemove', (e) => {
+    if (!isDown) return;
+    e.preventDefault();
+
+    const x = e.pageX - slider.offsetLeft;
+    const walk = (x - startX) * 1.5; // vitesse du drag
+    slider.scrollLeft = scrollLeft - walk;
+});
+</script>
+<script>
+let startTouchX = 0;
+let scrollStart = 0;
+
+slider.addEventListener('touchstart', (e) => {
+    startTouchX = e.touches[0].pageX;
+    scrollStart = slider.scrollLeft;
+});
+
+slider.addEventListener('touchmove', (e) => {
+    const x = e.touches[0].pageX;
+    const walk = (x - startTouchX) * 1.5;
+    slider.scrollLeft = scrollStart - walk;
+});
+</script>
+<script>
+ document.querySelectorAll('.clickable-card').forEach(card => {
         card.addEventListener('click', function(event) {
-            // Vérifie si le clic n'est pas sur un bouton ou un lien à l'intérieur de la carte
-            if (!event.target.closest('button') && !event.target.closest('a') && !event.target.closest('.dropdown-toggle-no-caret')) {
+            if (
+                !event.target.closest('button') &&
+                !event.target.closest('a') &&
+                !event.target.closest('.dropdown-toggle-no-caret')
+            ) {
                 window.location.href = this.dataset.href;
             }
         });
     });
+    
 
     // --- Suppression avec confirmation SweetAlert ---
     window.confirmDelete = function(event, echangeId) {
@@ -431,59 +767,54 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
-    // --- Favoris AJAX ---
-    document.querySelectorAll('form[id^="favorite-form-"]').forEach(form => {
+   document.querySelectorAll('.favorite-form-echange').forEach(form => {
     form.addEventListener('submit', function(e) {
         e.preventDefault();
-        const url = this.action;
-        let methodInput = this.querySelector('input[name="_method"]');
-        const isDelete = methodInput && methodInput.value === 'DELETE';
-        const fetchMethod = isDelete ? 'DELETE' : 'POST';
+        
+        const button = form.querySelector('button');
+        if (button.disabled) return;
+        button.disabled = true;
 
-        fetch(url, {
-            method: fetchMethod,
+        const actionUrl = form.action;
+        
+        fetch(actionUrl, {
+            method: 'POST',
             headers: {
                 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
                 'Accept': 'application/json',
-                'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({})
-        })
-        .then(res => res.json())
-        .then(data => {
-            if (data.success) {
-                const icon = form.querySelector('i');
-                if (isDelete) {
-                    // On vient d'enlever des favoris => cœur vide
-                    icon.classList.remove('bi-heart-fill', 'text-danger');
-                    icon.classList.add('bi-heart', 'text-muted');
-                    if (methodInput) methodInput.remove();
-                } else {
-                    // On vient d'ajouter aux favoris => cœur plein
-                    icon.classList.remove('bi-heart', 'text-muted');
-                    icon.classList.add('bi-heart-fill', 'text-danger');
-                    if (!methodInput) {
-                        methodInput = document.createElement('input');
-                        methodInput.type = 'hidden';
-                        methodInput.name = '_method';
-                        methodInput.value = 'DELETE';
-                        form.appendChild(methodInput);
-                    }
-                }
-                const btn = form.querySelector('button');
-                btn.classList.add('animate__animated', 'animate__pulse');
-                setTimeout(() => {
-                    btn.classList.remove('animate__animated', 'animate__pulse');
-                }, 1000);
+                'X-HTTP-Method-Override': 'POST'
             }
         })
-        .catch(error => {
-            console.error('Erreur AJAX Favori:', error);
+        .then(r => r.json())
+        .then(data => {
+            // Synchronisation de tous les boutons d'échange ayant la même URL
+            const allRelatedForms = document.querySelectorAll(`.favorite-form-echange[action="${actionUrl}"]`);
+            
+            allRelatedForms.forEach(relatedForm => {
+                const icon = relatedForm.querySelector('i');
+                const btn = relatedForm.querySelector('button');
+
+                if (data.is_favorite) {
+                    icon.classList.remove('bi-heart', 'text-muted');
+                    icon.classList.add('bi-heart-fill', 'text-danger');
+                } else {
+                    icon.classList.remove('bi-heart-fill', 'text-danger');
+                    icon.classList.add('bi-heart', 'text-muted');
+                }
+                
+                // Animation de confirmation
+                btn.style.transform = 'scale(1.2)';
+                setTimeout(() => btn.style.transform = 'scale(1)', 200);
+            });
+        })
+        .catch(error => console.error('Erreur:', error))
+        .finally(() => {
+            document.querySelectorAll(`.favorite-form-echange[action="${actionUrl}"] button`)
+                .forEach(b => b.disabled = false);
         });
     });
 });
 
-});
 
 </script>
 @endpush
@@ -495,10 +826,57 @@ document.addEventListener('DOMContentLoaded', function () {
 <link href="https://cdn.jsdelivr.net/npm/select2-bootstrap-5-theme@1.3.0/dist/select2-bootstrap-5-theme.min.css" rel="stylesheet" />
 
 <style>
+ .horizontal-scroll {
+    display: flex;
+    gap: 12px; /* Un peu moins d'espace pour gagner de la place */
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    padding-bottom: 15px;
+    -webkit-overflow-scrolling: touch; /* Défilement fluide iOS */
+    scrollbar-width: none; /* Cache scrollbar Firefox */
+}
+
+.horizontal-scroll::-webkit-scrollbar {
+    display: none; /* Cache scrollbar Chrome/Safari */
+}
+
+/* LA CLÉ : 2 images complètes + un bout de la 3ème (approx 42% par carte) */
+.scroll-item {
+    flex: 0 0 42%; 
+    min-width: 42%;
+    scroll-snap-align: start;
+}
+
+/* Format Image 4:5 Portrait */
+.photo-wrapper-portrait {
+    width: 100%;
+    padding-top: 125%; /* Ratio 4:5 (5/4 = 1.25) */
+    position: relative;
+    border-radius: 12px;
+    overflow: hidden;
+    background: #f8f9fa;
+}
+
+.photo-wrapper-portrait img {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+/* Ajustement pour tablettes */
+@media (min-width: 768px) {
+    .scroll-item {
+        flex: 0 0 22%; /* 4 images complètes + bout de la 5ème */
+    }
+}
     :root {
-        --primary-color: #d74e33; /* Couleur principale Leboncoin-like */
-        --primary-color-rgb: 215, 78, 51;
-        --secondary-color: #6c757d;
+          --primary-color: #e65c4f;       /* Indigo vibrant (Action principale) */
+        --primary-color-rgb: 79, 70, 229;
+        --secondary-color: #10b981;     /* Émeraude (Pour le Don / Succès) */
+        --accent-color: #f59e0b;        /* Ambre (Pour le Troc / Urgent) */
         --light-bg: #f8f9fa;
         --card-shadow: rgba(0, 0, 0, 0.08);
         --hover-shadow: rgba(0, 0, 0, 0.15);
@@ -537,7 +915,33 @@ document.addEventListener('DOMContentLoaded', function () {
         background-color: #f0f2f5; /* Fond léger pour l'input group */
         border: 1px solid #e2e8f0;
     }
+.btn-plus-rotate {
+    width: 38px;
+    height: 38px;
+    background-color: #4f46e5; /* Ton Indigo Main */
+    color: white !important;
+    border-radius: 50%;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
 
+/* L'icône + à l'intérieur */
+.btn-plus-rotate i {
+    font-size: 1.5rem;
+    line-height: 0;
+    transition: transform 0.4s ease-in-out;
+}
+
+/* Effet au survol du bouton */
+.btn-plus-rotate:hover {
+    background-color: #4338ca; /* Indigo un poil plus foncé */
+    transform: scale(1.1); /* Légère expansion du bouton */
+    box-shadow: 0 4px 12px rgba(79, 70, 229, 0.3);
+}
+
+/* La rotation du + au survol */
+.btn-plus-rotate:hover i {
+    transform: rotate(90deg); /* Tourne d'un quart de tour */
+}
     .search-input {
         flex-grow: 1; /* Prend l'espace disponible */
         background-color: transparent !important;
@@ -645,20 +1049,47 @@ document.addEventListener('DOMContentLoaded', function () {
         border-radius: 0.35rem;
     }
 
-    /* Bouton favori */
-    .btn-favorite {
-        background-color: white !important;
-        color: #dc3545; /* Couleur du cœur rempli */
-        border: none;
-        box-shadow: 0 2px 8px rgba(0,0,0,0.1);
-        transition: transform 0.2s ease;
-        z-index: 10; /* S'assure que le bouton est au-dessus de l'image */
-    }
-    .btn-favorite:hover {
-        transform: scale(1.1);
-        color: #c82333;
-    }
+   .btn-fav-premium {
+    width: 34px;
+    height: 34px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    border: none;
+    /* Effet de verre pour la visibilité sur fond clair */
+    background: rgba(255, 255, 255, 0.8) !important;
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    
+    /* Ombre portée douce pour détacher du fond */
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.15);
+    transition: all 0.3s ease;
+    cursor: pointer;
+}
 
+/* État non-liké (Cœur vide) */
+.btn-fav-premium i {
+    color: #2d3748; /* Un gris très foncé/anthracite presque noir */
+    font-size: 1.1rem;
+    transition: transform 0.2s ease;
+}
+
+/* État liké (Cœur rempli) */
+.btn-fav-premium.active i {
+    color: #ef4444 !important; /* Rouge vif */
+}
+
+/* Hover effect */
+.btn-fav-premium:hover {
+    transform: scale(1.1);
+    background: rgba(255, 255, 255, 1) !important;
+    box-shadow: 0 6px 15px rgba(0, 0, 0, 0.2);
+}
+
+.btn-fav-premium:active {
+    transform: scale(0.9);
+}
     /* Styles pour les Select2 */
     .select2-container--bootstrap-5 .select2-selection--single {
         border-radius: 2rem !important; /* Arrondi comme les autres inputs */

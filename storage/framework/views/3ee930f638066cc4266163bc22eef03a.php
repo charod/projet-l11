@@ -4,50 +4,44 @@
 <div class="container py-4 py-md-5">
 
  
-<div class="d-flex flex-column flex-md-row align-items-center justify-content-between mb-4 pb-3 border-bottom">
+<div class="d-flex flex-column flex-md-row align-items-center justify-content-between mb-4 pb-4 border-bottom">
     <div class="d-flex align-items-center">
-        
         <div class="me-4 position-relative">
-            <img class="rounded-circle border border-3 border-white shadow-sm" 
+            <img class="rounded-circle border border-4 border-white shadow" 
                  src="<?php echo e(auth()->user()->avatar ? asset('storage/avatars/'.auth()->user()->avatar) : asset('img/undraw_profile.svg')); ?>" 
                  alt="Photo de profil" 
-                 style="width: 80px; height: 80px; object-fit: cover;">
-            
-            
-            <span class="position-absolute bottom-0 end-0 p-2 bg-success border border-2 border-white rounded-circle"></span>
+                 style="width: 90px; height: 90px; object-fit: cover;">
+            <span class="position-absolute bottom-0 end-0 p-2 bg-success border border-3 border-white rounded-circle shadow-sm"></span>
         </div>
 
         <div>
-            <h2 class="mb-0 text-dark display-6 fw-bold">
-                Mon Espace Personnel
-            </h2>
-            <p class="text-muted mb-0">Bienvenue, <?php echo e(auth()->user()->name); ?></p>
+            <h2 class="mb-1 text-indigo-night fw-800">Mon Espace</h2>
+            <p class="text-muted mb-0">Ravi de vous revoir, <span class="fw-bold text-primary-indigo"><?php echo e(auth()->user()->name); ?></span></p>
         </div>
     </div>
 
-    
     <div class="mt-3 mt-md-0">
-        <a href="<?php echo e(route('users.edit', auth()->id())); ?>" class="btn btn-outline-primary btn-sm rounded-pill px-3">
+        <a href="<?php echo e(route('users.edit', auth()->id())); ?>" class="btn btn-edit-profile rounded-pill px-4">
             <i class="bi bi-pencil-square me-2"></i>Modifier le profil
         </a>
     </div>
 </div>
 
-    
-    <ul class="nav nav-tabs nav-justified mb-5" id="myMainTabs" role="tablist">
-        <li class="nav-item" role="presentation">
-            <button class="nav-link <?php if(!request()->has('exchange_tab')): ?> active <?php endif; ?> fs-5" id="articles-tab" data-bs-toggle="tab" data-bs-target="#articles-pane" type="button" role="tab" aria-controls="articles-pane" aria-selected="<?php if(!request()->has('exchange_tab')): ?> true <?php else: ?> false <?php endif; ?>">
-                <i class="bi bi-box-seam me-2"></i> Mes Annonces
-            </button>
-        </li>
-        <?php if(Auth::id() === $user->id): ?>
-        <li class="nav-item" role="presentation">
-            <button class="nav-link <?php if(request()->has('exchange_tab')): ?> active <?php endif; ?> fs-5" id="echanges-tab" data-bs-toggle="tab" data-bs-target="#echanges-pane" type="button" role="tab" aria-controls="echanges-pane" aria-selected="<?php if(request()->has('exchange_tab')): ?> true <?php else: ?> false <?php endif; ?>">
-                <i class="bi bi-arrow-left-right me-2"></i> Mes Échanges
-            </button>
-        </li>
-        <?php endif; ?>
-    </ul>
+
+<ul class="nav nav-tabs border-0 mb-4" id="myMainTabs" role="tablist">
+    <li class="nav-item">
+        <button class="nav-link <?php if(!request()->has('exchange_tab')): ?> active <?php endif; ?>" id="articles-tab" data-bs-toggle="tab" data-bs-target="#articles-pane" type="button">
+            <i class="bi bi-box-seam me-2"></i>Mes Annonces
+        </button>
+    </li>
+    <?php if(Auth::id() === $user->id): ?>
+    <li class="nav-item">
+        <button class="nav-link <?php if(request()->has('exchange_tab')): ?> active <?php endif; ?>" id="echanges-tab" data-bs-toggle="tab" data-bs-target="#echanges-pane" type="button">
+            <i class="bi bi-arrow-left-right me-2"></i>Mes Échanges
+        </button>
+    </li>
+    <?php endif; ?>
+</ul>
 
     
     <div class="tab-content" id="myMainTabContent">
@@ -60,25 +54,54 @@
                 </a>
             </div>
 
-            
-            <div class="mb-5 d-flex flex-wrap gap-2 justify-content-center justify-content-md-start">
-                <a href="<?php echo e(route('users.articles', $user->id)); ?>" class="btn btn-outline-primary rounded-pill px-4 py-2 <?php echo e(!$status ? 'active' : ''); ?>">
-                    Toutes <span class="badge <?php echo e(!$status ? 'bg-primary' : 'bg-secondary'); ?> ms-2"><?php echo e($allArticlesCount); ?></span>
-                </a>
-                <a href="<?php echo e(route('users.articles', ['id' => $user->id, 'status' => 'available'])); ?>" class="btn btn-outline-success rounded-pill px-4 py-2 <?php echo e($status === 'available' ? 'active' : ''); ?>">
-                    Disponibles <span class="badge <?php echo e($status === 'available' ? 'bg-success' : 'bg-secondary'); ?> ms-2"><?php echo e($availableArticlesCount); ?></span>
-                </a>
+    
+<div class="mb-4 d-flex justify-content-center justify-content-md-start">
+    <div class="dropdown">
+        <button class="btn btn-white shadow-sm border rounded-pill px-4 py-2 d-flex align-items-center dropdown-toggle" 
+                type="button" 
+                id="filterDropdown" 
+                data-bs-toggle="dropdown" 
+                aria-expanded="false">
+            <i class="bi bi-funnel me-2 text-primary"></i> 
+            <span class="fw-bold">Filtrer les annonces :</span>
+            <span class="ms-2 text-muted small">
+                <?php if(!$status): ?> Toutes <?php elseif($status === 'available'): ?> Disponibles <?php elseif($status === 'sold'): ?> Vendues <?php else: ?> Expédiées <?php endif; ?>
+            </span>
+        </button>
 
-                
-                <a href="<?php echo e(route('users.articles', ['id' => $user->id, 'status' => 'sold'])); ?>" class="btn btn-outline-secondary rounded-pill px-4 py-2 <?php echo e($status === 'sold' ? 'active' : ''); ?>">
-                    Vendues <span class="badge <?php echo e($status === 'sold' ? 'bg-secondary' : 'bg-dark'); ?> ms-2"><?php echo e($allSoldArticlesCount); ?></span>
+        <ul class="dropdown-menu dropdown-menu-end shadow border-0 rounded-3 mt-2" aria-labelledby="filterDropdown">
+            <li>
+                <a class="dropdown-item py-2 d-flex align-items-center justify-content-between <?php echo e(!$status ? 'active' : ''); ?>" 
+                   href="<?php echo e(route('users.articles', $user->id)); ?>">
+                    <span><i class="bi bi-grid-fill me-2 opacity-50"></i> Toutes</span>
+                    <span class="badge bg-light text-dark ms-3"><?php echo e($allArticlesCount); ?></span>
                 </a>
-
-                
-                <a href="<?php echo e(route('users.articles', ['id' => $user->id, 'status' => 'shipped'])); ?>" class="btn btn-outline-info rounded-pill px-4 py-2 <?php echo e($status === 'shipped' ? 'active' : ''); ?>">
-                    Expédiées <span class="badge <?php echo e($status === 'shipped' ? 'bg-info' : 'bg-dark'); ?> ms-2"><?php echo e($shippedArticlesCount ?? 0); ?></span>
+            </li>
+            <li><hr class="dropdown-divider opacity-50"></li>
+            <li>
+                <a class="dropdown-item py-2 d-flex align-items-center justify-content-between <?php echo e($status === 'available' ? 'active' : ''); ?>" 
+                   href="<?php echo e(route('users.articles', ['id' => $user->id, 'status' => 'available'])); ?>">
+                    <span><i class="bi bi-check-circle-fill me-2 text-success"></i> Disponibles</span>
+                    <span class="badge bg-success-subtle text-success ms-3"><?php echo e($availableArticlesCount); ?></span>
                 </a>
-            </div>
+            </li>
+            <li>
+                <a class="dropdown-item py-2 d-flex align-items-center justify-content-between <?php echo e($status === 'sold' ? 'active' : ''); ?>" 
+                   href="<?php echo e(route('users.articles', ['id' => $user->id, 'status' => 'sold'])); ?>">
+                    <span><i class="bi bi-bag-check-fill me-2 text-secondary"></i> Vendues</span>
+                    <span class="badge bg-secondary-subtle text-secondary ms-3"><?php echo e($allSoldArticlesCount); ?></span>
+                </a>
+            </li>
+            <li>
+                <a class="dropdown-item py-2 d-flex align-items-center justify-content-between <?php echo e($status === 'shipped' ? 'active' : ''); ?>" 
+                   href="<?php echo e(route('users.articles', ['id' => $user->id, 'status' => 'shipped'])); ?>">
+                    <span><i class="bi bi-truck me-2 text-info"></i> Expédiées</span>
+                    <span class="badge bg-info-subtle text-info ms-3"><?php echo e($shippedArticlesCount ?? 0); ?></span>
+                </a>
+            </li>
+        </ul>
+    </div>
+</div>
 
             <?php if($articles->isEmpty()): ?>
                 <div class="alert alert-info text-center p-4" role="alert">
@@ -89,94 +112,120 @@
                 </div>
             <?php else: ?>
                 <div class="row row-cols-2 row-cols-md-2 row-cols-lg-4 g-4">
-                    <?php $__currentLoopData = $articles; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $article): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?>
-                        <div class="col">
-                            <div class="card h-100 shadow-sm border-0 rounded-4 article-card position-relative">
+<?php $__currentLoopData = $articles; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $article): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?>
+    <div class="col">
+        <div class="card border-0 bg-transparent h-100 shadow-sm-hover transition-all article-card mobile-touch-area position-relative"
+             data-article-id="<?php echo e($article->id); ?>">
 
-                                
-                                <?php if($article->is_sold): ?>
-                                    <div class="sold-ribbon">VENDU</div>
-                                <?php endif; ?>
+            <!-- HEADER : Utilisateur + Menu (visible seulement sur desktop) -->
+            <div class="d-flex align-items-center mb-2 px-1">
+                <div class="rounded-circle d-flex align-items-center justify-content-center text-white fw-bold shadow-sm"
+                     style="width: 24px; height: 24px; background-color: <?php echo e('#' . substr(md5($article->user->name), 0, 6)); ?>; font-size: 0.7rem;">
+                    <?php echo e(strtoupper(substr($article->user->name, 0, 1))); ?>
 
-                                
-                                <?php if($article->is_featured): ?>
-                                    <span class="badge bg-warning text-dark position-absolute top-0 start-0 m-3 z-1 featured-badge">
-                                        <i class="bi bi-star-fill me-1"></i> Mis en avant
-                                    </span>
-                                <?php endif; ?>
-
-                                
-                                <div class="position-absolute top-0 end-0 m-3 dropdown z-2">
-                                    <button class="btn btn-sm btn-light rounded-circle shadow-sm" type="button" id="dropdownMenuButton<?php echo e($article->id); ?>" data-bs-toggle="dropdown" aria-expanded="false">
-                                        <i class="bi bi-three-dots-vertical"></i>
-                                    </button>
-                                    <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="dropdownMenuButton<?php echo e($article->id); ?>">
-                                        <li>
-                                            <a class="dropdown-item d-flex align-items-center" href="<?php echo e(route('articles.edit', $article->id)); ?>">
-                                                <i class="bi bi-pencil-square me-2"></i> Modifier
-                                            </a>
-                                        </li>
-                                        <li>
-                                            <button type="button" class="dropdown-item d-flex align-items-center text-danger" data-bs-toggle="modal" data-bs-target="#deleteArticleModal<?php echo e($article->id); ?>">
-                                                <i class="bi bi-trash me-2"></i> Supprimer
-                                            </button>
-                                        </li>
-                                    </ul>
-                                </div>
-
-                                <a href="<?php echo e(route('articles.show', $article->id)); ?>" class="text-decoration-none text-dark">
-                                    
-                                    <div class="article-image-wrapper">
-                                        <img src="<?php echo e($article->main_photo); ?>" class="card-img-top article-image" alt="<?php echo e($article->name); ?>">
-                                    </div>
-
-                                    
-                                    <div class="card-body d-flex flex-column p-4">
-                                        <h5 class="card-title fw-bold text-truncate mb-2"><?php echo e($article->name); ?></h5>
-                                        <p class="card-text text-muted small mb-3"><?php echo e(Str::limit($article->description, 70)); ?></p>
-
-                                        <div class="mt-auto pt-3 border-top">
-                                            <div class="d-flex justify-content-between align-items-center mb-2">
-                                                <span class="fs-4 fw-bold text-primary"><?php echo e(number_format($article->price, 2)); ?> €</span>
-                                                <small class="text-muted d-flex align-items-center">
-                                                    <i class="bi bi-geo-alt-fill me-1"></i><?php echo e($article->city->name ?? 'N/A'); ?>
-
-                                                </small>
-                                            </div>
-                                            <small class="text-muted d-block text-end">
-                                                Publié le <?php echo e($article->created_at->isoFormat('LL')); ?>
-
-                                            </small>
-                                        </div>
-                                    </div>
-                                </a>
-                            </div>
-                        </div>
-
-                        
-                        <div class="modal fade" id="deleteArticleModal<?php echo e($article->id); ?>" tabindex="-1" aria-labelledby="deleteArticleModalLabel<?php echo e($article->id); ?>" aria-hidden="true">
-                            <div class="modal-dialog modal-dialog-centered">
-                                <div class="modal-content">
-                                    <div class="modal-header bg-danger text-white">
-                                        <h5 class="modal-title" id="deleteArticleModalLabel<?php echo e($article->id); ?>"><i class="bi bi-exclamation-triangle-fill me-2"></i> Confirmer la suppression</h5>
-                                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
-                                    </div>
-                                    <div class="modal-body">
-                                        Êtes-vous sûr de vouloir supprimer l'annonce "<strong class="text-primary"><?php echo e($article->name); ?></strong>" ? Cette action est irréversible.
-                                    </div>
-                                    <div class="modal-footer">
-                                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
-                                        <form action="<?php echo e(route('articles.destroy', $article->id)); ?>" method="POST">
-                                            <?php echo csrf_field(); ?>
-                                            <?php echo method_field('DELETE'); ?>
-                                            <button type="submit" class="btn btn-danger">Supprimer définitivement</button>
-                                        </form>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    <?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?>
                 </div>
+                <span class="ms-2 fw-600 text-dark text-truncate" style="font-size: 0.8rem; max-width: 80px;"><?php echo e($article->user->name); ?></span>
+
+                <!-- MENU 3 POINTS : Visible seulement sur desktop (≥ 768px) -->
+                <div class="ms-auto position-relative d-none d-md-block" style="z-index: 1050;">
+                    <button class="btn btn-link text-muted p-0 trigger-menu"
+                            type="button"
+                            id="dropdownMenuButton<?php echo e($article->id); ?>"
+                            data-bs-toggle="dropdown"
+                            data-bs-auto-close="true"
+                            aria-expanded="false">
+                        <i class="bi bi-three-dots-vertical fs-5"></i>
+                    </button>
+
+                    <ul class="dropdown-menu dropdown-menu-end shadow border-0 rounded-3 mt-1"
+                        aria-labelledby="dropdownMenuButton<?php echo e($article->id); ?>">
+                        <li>
+                            <a class="dropdown-item py-2 d-flex align-items-center" href="<?php echo e(route('articles.edit', $article->id)); ?>">
+                                <i class="bi bi-pencil me-2 text-primary"></i> Modifier
+                            </a>
+                        </li>
+                        <li><hr class="dropdown-divider opacity-50"></li>
+                        <li>
+                            <button type="button" class="dropdown-item py-2 d-flex align-items-center text-danger"
+                                    data-bs-toggle="modal"
+                                    data-bs-target="#deleteArticleModal<?php echo e($article->id); ?>">
+                                <i class="bi bi-trash me-2"></i> Supprimer
+                            </button>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+
+            <!-- LIEN PRINCIPAL (Image + Infos) -->
+            <a href="<?php echo e(route('articles.show', $article->id)); ?>" class="text-decoration-none">
+                <!-- Image -->
+                <div class="position-relative rounded-4 overflow-hidden mb-2 shadow-sm" style="height: 180px; background: #f8f9fa;">
+                    <img src="<?php echo e($article->main_photo); ?>"
+                         class="w-100 h-100 object-fit-cover <?php echo e($article->is_sold ? 'grayscale' : ''); ?>"
+                         alt="<?php echo e($article->name); ?>">
+
+                    <!-- Badges -->
+                    <div class="position-absolute top-0 start-0 m-2 z-2">
+                        <?php if($article->is_sold): ?>
+                            <div class="sold-badge-pulse bg-danger text-white px-2 py-1 rounded shadow-sm fw-bold" style="font-size: 0.6rem;">VENDU</div>
+                        <?php elseif($article->is_featured && $article->featured_until && $article->featured_until->isFuture()): ?>
+                            <span class="badge bg-warning text-dark shadow-sm rounded-pill px-2 py-1" style="font-size: 0.6rem;">
+                                <i class="bi bi-star-fill me-1"></i>Boosté
+                            </span>
+                        <?php endif; ?>
+                    </div>
+                </div>
+
+                <!-- Infos -->
+                <div class="px-1">
+                    <h6 class="fw-500 text-dark mb-1 text-truncate" style="font-size: 0.9rem;"><?php echo e($article->name); ?></h6>
+                    <div class="fw-800 text-dark mb-1" style="font-size: 1.05rem;">
+                        <?php echo e(number_format((float) $article->price, 0, ',', ' ')); ?> €
+                    </div>
+                    <div class="text-muted d-flex align-items-center" style="font-size: 10px;">
+                        <span class="text-truncate"><?php echo e($article->city->name ?? 'France'); ?></span>
+                        <span class="mx-1">•</span>
+                        <span><?php echo e($article->created_at->diffForHumans()); ?></span>
+                    </div>
+                </div>
+            </a>
+
+            <!-- BOUTON BOOSTER -->
+            <?php if(!$article->is_sold && !($article->is_featured && $article->featured_until && $article->featured_until->isFuture())): ?>
+                <div class="mt-2 px-1" style="z-index: 10;">
+                    <form action="<?php echo e(route('premium.checkout')); ?>" method="POST" onclick="event.stopPropagation();">
+                        <?php echo csrf_field(); ?>
+                        <input type="hidden" name="type" value="article">
+                        <input type="hidden" name="article_id" value="<?php echo e($article->id); ?>">
+                        <button type="submit" class="btn btn-warning btn-sm w-100 py-1 rounded-pill shadow-sm fw-bold" style="font-size: 0.7rem;">
+                            <i class="bi bi-rocket-takeoff-fill me-1"></i> Booster
+                        </button>
+                    </form>
+                </div>
+            <?php endif; ?>
+        </div>
+    </div>
+
+    <!-- MODALE DE SUPPRESSION (unique par article) -->
+    <div class="modal fade" id="deleteArticleModal<?php echo e($article->id); ?>" tabindex="-1" aria-hidden="true" style="z-index: 2000;">
+        <div class="modal-dialog modal-dialog-centered modal-sm">
+            <div class="modal-content border-0 shadow rounded-4 text-center p-3">
+                <div class="text-danger mb-2"><i class="bi bi-exclamation-circle-fill fs-1"></i></div>
+                <h5 class="fw-bold">Supprimer ?</h5>
+                <p class="text-muted small">Voulez-vous vraiment supprimer "<strong><?php echo e($article->name); ?></strong>" ?</p>
+                <div class="d-grid gap-2">
+                    <form action="<?php echo e(route('articles.destroy', $article->id)); ?>" method="POST">
+                        <?php echo csrf_field(); ?> <?php echo method_field('DELETE'); ?>
+                        <button type="submit" class="btn btn-danger w-100 rounded-pill">Supprimer</button>
+                    </form>
+                    <button type="button" class="btn btn-light w-100 rounded-pill" data-bs-dismiss="modal">Annuler</button>
+                </div>
+            </div>
+        </div>
+    </div>
+<?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?>
+                </div>
+           </div>
 
                 
                 <div class="mt-5 d-flex justify-content-center">
@@ -464,176 +513,314 @@
 </div>
 <?php $__env->stopSection(); ?>
 <?php $__env->startSection('scripts'); ?>
-<?php echo \Illuminate\View\Factory::parentPlaceholder('scripts'); ?>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
 <script>
-    document.addEventListener('DOMContentLoaded', function() {
-        var urlParams = new URLSearchParams(window.location.search);
-        var exchangeTab = urlParams.get('exchange_tab');
-        var echangeSubTabs = new bootstrap.Tab(document.getElementById('echanges-tab'));
+document.addEventListener('DOMContentLoaded', function () {
+    const isMobile = window.innerWidth < 768;
 
-        if (exchangeTab) {
-            // Activer l'onglet principal "Mes Échanges"
-            echangeSubTabs.show();
+    // 1. Gestion des 3 points (uniquement sur desktop/tablette)
+    if (!isMobile) {
+        document.querySelectorAll('.trigger-menu').forEach(btn => {
+            btn.addEventListener('click', function(e) {
+                e.preventDefault();
+                e.stopPropagation();
 
-            // Activer le bon sous-onglet (reçues ou envoyées)
-            var targetSubTabId = exchangeTab + '-tab';
-            var targetSubTabElement = document.getElementById(targetSubTabId);
-            if (targetSubTabElement) {
-                var subTab = new bootstrap.Tab(targetSubTabElement);
-                subTab.show();
-            }
+                const dropdown = bootstrap.Dropdown.getOrCreateInstance(this);
+                dropdown.toggle();
+            });
+        });
+    }
+
+    // 2. Gestion mobile : appui long ou swipe pour ouvrir modale suppression
+    if (isMobile) {
+        document.querySelectorAll('.mobile-touch-area').forEach(card => {
+            let touchStartX = 0;
+            let pressTimer;
+
+            card.addEventListener('touchstart', e => {
+                touchStartX = e.changedTouches[0].screenX;
+                pressTimer = setTimeout(() => {
+                    const articleId = card.getAttribute('data-article-id');
+                    const modalElem = document.getElementById('deleteArticleModal' + articleId);
+                    if (modalElem) {
+                        const modal = new bootstrap.Modal(modalElem);
+                        modal.show();
+                        if (navigator.vibrate) navigator.vibrate(40);
+                    }
+                }, 700);
+            }, { passive: true });
+
+            card.addEventListener('touchend', e => {
+                clearTimeout(pressTimer);
+                const touchEndX = e.changedTouches[0].screenX;
+                if (touchStartX - touchEndX > 100) { // Swipe droite → gauche
+                    const articleId = card.getAttribute('data-article-id');
+                    const modalElem = document.getElementById('deleteArticleModal' + articleId);
+                    if (modalElem) {
+                        const modal = new bootstrap.Modal(modalElem);
+                        modal.show();
+                    }
+                }
+            }, { passive: true });
+
+            card.addEventListener('touchmove', () => clearTimeout(pressTimer), { passive: true });
+        });
+    }
+
+    // 3. Gestion onglets exchange (inchangé)
+    const urlParams = new URLSearchParams(window.location.search);
+    const exchangeTab = urlParams.get('exchange_tab');
+    const echangeSubTabsElem = document.getElementById('echanges-tab');
+
+    if (exchangeTab && echangeSubTabsElem) {
+        const echangeSubTabs = new bootstrap.Tab(echangeSubTabsElem);
+        echangeSubTabs.show();
+
+        const targetSubTabId = exchangeTab + '-tab';
+        const targetSubTabElement = document.getElementById(targetSubTabId);
+        if (targetSubTabElement) {
+            const subTab = new bootstrap.Tab(targetSubTabElement);
+            subTab.show();
         }
-    });
+    }
+});
 </script>
 <?php $__env->stopSection(); ?>
 
 <?php $__env->startSection('styles'); ?>
 <style>
-    /* Vos styles existants */
-    body { background-color: #f8f9fa; }
-    .container { max-width: 1200px; }
-    .display-6 { font-size: 2.5rem; }
-    .btn-lg { padding: 0.75rem 1.5rem; font-size: 1.1rem; }
+    /* --- VARIABLES GLOBALES --- */
+    :root {
+        --primary-indigo: #4f46e5;
+        --deep-indigo: #1e1b4b;
+        --secondary-emerald: #10b981;
+        --lb-gray: #64748b;
+        --soft-indigo: #eef2ff;
+        --soft-emerald: #ecfdf5;
+    }
 
-    /* Styles pour les nav-tabs principales */
+    body { background-color: #f8fafc; color: var(--deep-indigo); }
+    .display-6 { font-weight: 800; color: var(--deep-indigo); }
+
+    /* --- NAV TABS (Onglets Principaux : Ventes, Échanges, Dons) --- */
     .nav-tabs {
-        border-bottom: 2px solid #dee2e6; /* Ligne sous les onglets */
+        border-bottom: 2px solid #e2e8f0;
+        gap: 0.5rem;
     }
-    .nav-tabs .nav-item {
-        margin-bottom: -2px; /* Pour que l'onglet actif "morde" sur la ligne */
-    }
+
     .nav-tabs .nav-link {
-        color: #6c757d; /* Couleur du texte des onglets inactifs */
-        border: 2px solid transparent; /* Bordures transparentes par défaut */
-        border-bottom-color: #dee2e6; /* Ligne du bas visible */
-        border-radius: 0.5rem 0.5rem 0 0;
-        transition: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
-        padding: 0.75rem 1.25rem; /* Ajustement du padding */
+        color: var(--lb-gray);
+        border: none;
+        border-bottom: 3px solid transparent;
+        padding: 1rem 1.5rem;
+        font-weight: 600;
+        transition: all 0.3s ease;
     }
+.btn-white {
+        background: #fff;
+        transition: all 0.2s ease;
+    }
+    .btn-white:hover {
+        background: #f8f9fa;
+        border-color: #0d6efd !important;
+        transform: translateY(-1px);
+    }
+    .dropdown-item.active {
+        background-color: #f0f7ff !important;
+        color: #0d6efd !important;
+    }
+    /* État au survol */
     .nav-tabs .nav-link:hover:not(.active) {
-        border-color: #e9ecef #e9ecef #dee2e6;
-        color: var(--bs-primary);
-        background-color: #f8f9fa; /* Léger fond au survol */
+        color: var(--primary-indigo);
+        background-color: var(--soft-indigo);
+        border-radius: 0.75rem 0.75rem 0 0;
     }
+
+    /* Onglet Actif (Indigo) */
     .nav-tabs .nav-link.active {
-        color: var(--bs-primary); /* Couleur primaire pour l'onglet actif */
-        background-color: #fff;
-        border-color: var(--bs-primary) var(--bs-primary) #fff; /* Bordures colorées et fond blanc pour actif */
-        font-weight: bold;
-    }
-    .nav-tabs .nav-link i {
-        color: inherit; /* L'icône hérite de la couleur du texte de l'onglet */
+        color: var(--primary-indigo) !important;
+        background-color: transparent;
+        border-bottom: 3px solid var(--primary-indigo);
+        font-weight: 700;
     }
 
-    /* Styles pour les nav-pills (sous-onglets des échanges) */
-    .nav-pills .nav-link {
-        background-color: #e9ecef; /* Fond clair pour les pilules inactives */
-        color: #495057; /* Texte sombre */
-        margin-right: 0.5rem; /* Espace entre les pilules */
-        border-radius: 0.75rem; /* Bords arrondis */
-        transition: background-color 0.2s ease, color 0.2s ease;
-        font-weight: 500;
-        padding: 0.7rem 1.2rem;
-    }
-    .nav-pills .nav-link.active {
-        background-color: var(--bs-primary); /* Couleur primaire pour la pilule active */
-        color: white;
-        box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
-    }
-    .nav-pills .nav-link.active .badge {
-        background-color: rgba(255, 255, 255, 0.3) !important;
-        color: white !important;
-    }
-    .nav-pills .nav-link:hover:not(.active) {
-        background-color: #dee2e6;
-        color: var(--bs-primary);
-    }
-    /* Styles pour les badges dans les nav-pills */
-    .nav-pills .badge {
-        font-size: 0.7em; /* Taille légèrement plus petite */
-        padding: 0.3em 0.6em;
-        line-height: 1;
-        vertical-align: middle;
-        margin-left: 0.5em;
-        border-radius: 0.375rem;
-    }
-
-    /* Styles des filtres (existants) */
-    .btn-outline-primary.active,
-    .btn-outline-success.active,
-    .btn-outline-secondary.active {
-        background-color: var(--bs-primary);
-        color: white;
-        border-color: var(--bs-primary);
-    }
-    .btn-outline-primary.active .badge,
-    .btn-outline-success.active .badge,
-    .btn-outline-secondary.active .badge {
-        background-color: rgba(255, 255, 255, 0.3) !important;
-        color: white !important;
-    }
-
-    /* Styles des cartes d'annonce (existants) */
-    .article-card {
+    /* --- NAV PILLS (Sous-onglets : En cours, Terminés, etc.) --- */
+    .nav-pills {
+        background-color: #f1f5f9;
+        padding: 0.4rem;
         border-radius: 1rem;
-        overflow: hidden;
-        transition: transform 0.3s ease, box-shadow 0.3s ease;
-        background-color: #ffffff;
-        display: flex;
-        flex-direction: column;
+        display: inline-flex;
     }
+
+    .nav-pills .nav-link {
+        background-color: transparent;
+        color: var(--lb-gray);
+        border-radius: 0.75rem;
+        padding: 0.6rem 1.2rem;
+        font-size: 0.9rem;
+        font-weight: 600;
+        transition: all 0.2s ease;
+    }
+
+    /* Pilule Active (Indigo) */
+    .nav-pills .nav-link.active {
+        background-color: #ffffff !important;
+        color: var(--primary-indigo) !important;
+        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+    }
+
+    /* --- BADGES DANS LES ONGLETS --- */
+    .badge-count {
+        background-color: var(--soft-indigo);
+        color: var(--primary-indigo);
+        margin-left: 8px;
+        padding: 4px 8px;
+        border-radius: 6px;
+        font-size: 0.75rem;
+    }
+
+    .nav-link.active .badge-count {
+        background-color: var(--primary-indigo);
+        color: white;
+    }
+
+    /* --- CARTES D'ANNONCES --- */
+    .article-card {
+        border: 1px solid #e2e8f0;
+        border-radius: 1.25rem;
+        overflow: hidden;
+        transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        background-color: #ffffff;
+    }
+
     .article-card:hover {
         transform: translateY(-5px);
-        box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.1);
+        box-shadow: 0 10px 25px -5px rgba(30, 27, 75, 0.1);
+        border-color: var(--primary-indigo);
     }
+
     .article-image-wrapper {
-        height: 180px; /* Hauteur fixe pour l'image */
-        overflow: hidden;
+        height: 200px;
+        position: relative;
+        background-color: #f1f5f9;
+    }
+
+    /* Filtre pour articles vendus/indisponibles */
+    .grayscale-filter {
+        filter: grayscale(1) contrast(0.8) opacity(0.6) !important;
+    }
+
+    /* --- BADGE VENDU (Pulse) --- */
+    .sold-badge-pulse {
+        background-color: #ef4444 !important; /* Rouge moderne */
+        color: white !important;
+        padding: 6px 14px;
+        font-weight: 700;
+        font-size: 0.7rem;
+        border-radius: 50px;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.2);
+        animation: pulse-red 2s infinite;
+        border: 2px solid white !important;
+    }
+
+    @keyframes pulse-red {
+        0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.4); }
+        70% { transform: scale(1); box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); }
+        100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+    }
+
+    /* --- BOUTONS D'ACTION (Éditer, Supprimer) --- */
+.text-indigo-night { color: #1e1b4b; }
+    .fw-800 { font-weight: 800; }
+    
+    /* Bouton Modifier Profil */
+    .btn-edit-profile {
+        background-color: white;
+        border: 2px solid #e2e8f0;
+        color: var(--lb-gray);
+        font-weight: 600;
+        transition: all 0.2s;
+    }
+    .btn-edit-profile:hover {
+        border-color: var(--primary-indigo);
+        color: var(--primary-indigo);
+    }
+/* Animation Badge Vendu */
+.sold-badge-pulse {
+    animation: pulse-red 2s infinite;
+}
+
+@keyframes pulse-red {
+    0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(220, 53, 69, 0.7); }
+    70% { transform: scale(1); box-shadow: 0 0 0 10px rgba(220, 53, 69, 0); }
+    100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(220, 53, 69, 0); }
+}
+
+.grayscale {
+    filter: grayscale(100%);
+    opacity: 0.7;
+}
+
+/* Optimisation tactile */
+.mobile-touch-area {
+    touch-action: pan-y;
+    -webkit-user-drag: none;
+}
+    /* Bouton Émeraude (Créer) */
+    .btn-emerald {
+        background-color: var(--secondary-emerald);
+        color: white;
+        border: none;
+        font-weight: 700;
+        padding: 10px 20px;
+    }
+    .btn-emerald:hover {
+        background-color: #059669;
+        color: white;
+        transform: translateY(-2px);
+    }
+
+    /* Conteneur des filtres (Pilules) */
+    .nav-pills-container {
+        overflow-x: auto;
+        white-space: nowrap;
+        padding-bottom: 5px;
+    }
+
+    /* Style des Cartes dans l'espace perso */
+    .article-card {
+        transition: all 0.3s ease;
+        border: 1px solid #f1f5f9 !important;
+    }
+    
+    .article-card .card-title {
+        color: var(--deep-indigo);
+        font-size: 1rem;
+    }
+
+    /* Dropdown menu (3 points) */
+    .btn-light.rounded-circle {
+        width: 32px;
+        height: 32px;
+        padding: 0;
         display: flex;
         align-items: center;
         justify-content: center;
-        background-color: #f0f2f5;
-    }
-    .article-image {
-        width: 100%;
-        height: 100%;
-        object-fit: cover; /* Recadre l'image pour qu'elle couvre la zone */
-        transition: transform 0.3s ease;
-    }
-    .article-card:hover .article-image {
-        transform: scale(1.05);
+        background: white;
+        border: 1px solid #f1f5f9;
     }
 
-    /* Ruban "VENDU" */
-    .sold-ribbon {
-        position: absolute;
-        top: 15px;
-        left: -20px;
-        background-color: #dc3545; /* Couleur rouge Bootstrap */
-        color: white;
-        padding: 5px 20px;
-        font-weight: bold;
-        font-size: 0.85rem;
-        text-transform: uppercase;
-        transform: rotate(-45deg);
-        transform-origin: 0% 100%;
-        box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
-        z-index: 10;
-        width: 120px; /* Largeur du ruban */
-        text-align: center;
+    /* Booster Button */
+    .btn-warning {
+        background-color: #fffbeb !important;
+        color: #92400e !important;
+        border: 1px solid #fde68a !important;
     }
-
-    .featured-badge {
-        border-bottom-right-radius: 0;
-        border-top-left-radius: 0.75rem;
-        border-top-right-radius: 0.75rem;
-        padding: 0.5em 0.8em;
-    }
-
-    /* Styles spécifiques pour les filtres d'échange */
-    .btn.btn-sm.btn-primary .badge {
-        background-color: rgba(255, 255, 255, 0.3) !important;
-        color: white !important;
+    .btn-warning:hover {
+        background-color: #fef3c7 !important;
     }
 </style>
 <?php $__env->stopSection(); ?>

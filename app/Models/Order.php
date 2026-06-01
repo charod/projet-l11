@@ -17,11 +17,12 @@ class Order extends Model
         'status', // 'pending', 'paid', etc.
         'seller_id', // ID du vendeur (utilisateur qui a créé l'article)
         'article_id', // ID de l'article commandé
-        
+        'has_dispute', // Indique si une dispute a été ouverte pour cette commande
     ];
     protected $casts = [
      'status' => OrderStatus::class,
         'total_amount' => 'float', // Pour gérer les montants monétaires
+        'has_dispute' => 'boolean',
     ]; 
        public function user()
     {
@@ -43,6 +44,10 @@ public function buyer()
     return $this->belongsTo(User::class, 'user_id')->withDefault([
         'name' => 'Acheteur inconnu'
     ]);
+}
+public function conversation()
+{
+    return $this->belongsTo(\App\Models\Conversation::class, 'conversation_id');
 }
 public function article()
 {

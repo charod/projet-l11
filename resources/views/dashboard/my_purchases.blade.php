@@ -1,23 +1,39 @@
 @extends('layouts.app2')
 
 @section('content')
-<div class="container py-4">
-    <div class="d-flex justify-content-between align-items-center mb-4">
-        <h1 class="mb-0 fw-bold text-dark">Mes achats</h1>
+<div class="orders-v3-shell">
+
+    <div class="orders-v3-header">
+        <div>
+            <p class="orders-v3-kicker mb-1">Mon espace</p>
+            <h1 class="orders-v3-title mb-0">Mes achats</h1>
+        </div>
+
         <div class="dropdown">
-            <button class="btn btn-outline-secondary dropdown-toggle" type="button" id="filterDropdown" data-bs-toggle="dropdown" aria-expanded="false">
-                <i class="fas fa-filter"></i> Filtrer
+            <button class="orders-v3-filter-btn" type="button" id="filterDropdown" data-bs-toggle="dropdown" aria-expanded="false">
+                <i class="bi bi-funnel me-2"></i>Filtrer
             </button>
-            <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="filterDropdown">
-                <li><a class="dropdown-item {{ !$currentStatus ? 'active' : '' }}" href="{{ request()->fullUrlWithQuery(['status' => '']) }}">Tous</a></li>
+            <ul class="dropdown-menu dropdown-menu-end orders-v3-dropdown" aria-labelledby="filterDropdown">
+                <li>
+                    <a class="dropdown-item {{ !$currentStatus ? 'active' : '' }}"
+                       href="{{ request()->fullUrlWithQuery(['status' => '']) }}">
+                        Tous
+                    </a>
+                </li>
+
                 @foreach([
                     \App\Enums\OrderStatus::PAID,
                     \App\Enums\OrderStatus::SHIPPED,
                     \App\Enums\OrderStatus::COMPLETED,
-                    \App\Enums\OrderStatus::PROCESSING
+                    \App\Enums\OrderStatus::PROCESSING,
+                    \App\Enums\OrderStatus::PENDING_SCHEDULING,
+                    \App\Enums\OrderStatus::SCHEDULED,
+                    \App\Enums\OrderStatus::DELIVERED,
+                    \App\Enums\OrderStatus::CANCELLED,
+                    \App\Enums\OrderStatus::RESERVED
                 ] as $status)
                     <li>
-                        <a class="dropdown-item {{ $currentStatus === $status->value ? 'active' : '' }}" 
+                        <a class="dropdown-item {{ $currentStatus === $status->value ? 'active' : '' }}"
                            href="{{ request()->fullUrlWithQuery(['status' => $status->value]) }}">
                             {{ $status->label() }}
                         </a>
@@ -28,221 +44,329 @@
     </div>
 
     @if($orders->isEmpty())
-        <div class="card shadow-sm border-0">
-            <div class="card-body text-center py-5">
-                <i class="fas fa-shopping-basket fa-4x text-muted mb-3"></i>
-                <h3 class="text-muted">Aucune commande trouvée</h3>
-                <p class="text-muted">Découvrez des articles exceptionnels dès maintenant.</p>
-                <a href="{{ route('articles.index') }}" class="btn btn-primary mt-3">Voir les articles</a>
+        <div class="orders-v3-empty">
+            <div class="orders-v3-empty-icon">
+                <i class="bi bi-bag-x"></i>
             </div>
+            <h2 class="orders-v3-empty-title">Aucune commande trouvée</h2>
+            <p class="orders-v3-empty-text">
+                Vous n’avez pas encore d’achat affiché ici. Découvrez les articles disponibles dès maintenant.
+            </p>
+            <a href="{{ route('articles.index') }}" class="orders-v3-btn orders-v3-btn-primary">
+                Voir les articles
+            </a>
         </div>
     @else
-        <div class="accordion" id="ordersAccordion">
+        <div class="orders-v3-list">
             @foreach ($orders as $order)
-                <div class="card mb-3 shadow-sm border-0 rounded-3">
-                    <div class="card-header bg-white rounded-3 p-3" id="heading{{ $order->id }}">
-                        <div class="d-flex justify-content-between align-items-center">
-                            <button class="btn btn-link text-decoration-none text-start p-0 w-100" type="button" data-bs-toggle="collapse" data-bs-target="#collapse{{ $order->id }}" aria-expanded="true" aria-controls="collapse{{ $order->id }}">
-                                <div>
-                                    <h5 class="mb-1 text-dark fw-bold">Commande #{{ $order->id }}</h5>
-                                    <small class="text-muted">Passée le {{ $order->created_at->isoFormat('LL') }}</small>
-                                </div>
-                            </button>
-                            <div>
-                                <span class="badge bg-{{ $order->status->color() }} rounded-pill">{{ $order->status->label() }}</span>
+                <div class="orders-v3-card">
+
+                    {{-- Header commande --}}
+                    <div class="orders-v3-card-top">
+                        <button class="orders-v3-collapse-btn"
+                                type="button"
+                                data-bs-toggle="collapse"
+                                data-bs-target="#collapse{{ $order->id }}"
+                                aria-expanded="true"
+                                aria-controls="collapse{{ $order->id }}">
+                            <div class="orders-v3-card-top-left">
+                                <p class="orders-v3-order-number mb-1">Commande #{{ $order->id }}</p>
+                                <p class="orders-v3-order-date mb-0">
+                                    Passée le {{ $order->created_at->isoFormat('LL') }}
+                                </p>
                             </div>
-                        </div>
+
+                            <div class="orders-v3-card-top-right">
+                                <span class="orders-v3-status-badge orders-v3-status-{{ strtolower($order->status->value) }}">
+                                    {{ $order->status->label() }}
+                                </span>
+                                <i class="bi bi-chevron-down orders-v3-chevron"></i>
+                            </div>
+                        </button>
                     </div>
 
-                    <div id="collapse{{ $order->id }}" class="collapse show" aria-labelledby="heading{{ $order->id }}" data-bs-parent="#ordersAccordion">
-                        <div class="card-body p-4">
-                            <div class="table-responsive">
-                                <table class="table table-borderless mb-0">
-                                    <thead>
-                                        <tr>
-                                            <th>Article</th>
-                                            <th class="text-end">Prix unitaire</th>
-                                            <th class="text-end">Quantité</th>
-                                            <th class="text-end">Total</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        @foreach ($order->items as $item)
-                                            <tr>
-                                                <td>
-                                                    <div class="d-flex align-items-center">
-                                                        @if($item->article && $item->article->photos->isNotEmpty())
-                                                            <img src="{{ $item->article->photos->first()->url }}" class="rounded me-3 object-fit-cover" style="width: 80px; height: 80px;" alt="{{ $item->article->name }}">
-                                                        @else
-                                                            <div class="rounded me-3 bg-light d-flex align-items-center justify-content-center" style="width: 80px; height: 80px;">
-                                                                <i class="fas fa-image text-muted"></i>
-                                                            </div>
-                                                        @endif
-                                                        <div>
-                                                            @if($item->article)
-                                                                <div class="d-flex align-items-center">
-                                                                    <i class="fas fa-box-open text-primary me-2"></i>
-                                                                    <a href="{{ route('articles.show', $item->article) }}" class="text-decoration-none fw-bold text-dark" style="font-size: 1.1rem;">
-                                                                        {{ $item->article->name }}
-                                                                    </a>
-                                                                </div>
-                                                                @if($item->article->seller)
-                                                                    <div class="d-flex align-items-center mt-1">
-                                                                        <i class="fas fa-user-tie text-secondary me-2"></i>
-                                                                      <span class="text-muted" style="font-size: 1rem;">
-    Vendeur: 
-    <a href="{{ route('users.select', $item->article->seller->id) }}" class="text-decoration-none fw-bold text-primary">
-        {{ $item->article->seller->name }}
-    </a>
-</span>
-                                                                    </div>
-                                                                @endif
-                                                            @else
-                                                                <span class="text-muted">Article supprimé</span>
-                                                            @endif
-                                                        </div>
-                                                    </div>
-                                                </td>
-                                                <td class="text-end align-middle">{{ number_format($item->price ?? 0, 2, ',', ' ') }} €</td>
-                                                <td class="text-end align-middle">{{ $item->quantity ?? 1 }}</td>
-                                                <td class="text-end align-middle">{{ number_format(($item->price ?? 0) * ($item->quantity ?? 1), 2, ',', ' ') }} €</td>
-                                            </tr>
-                                        @endforeach
-                                    </tbody>
-                                </table>
-                            </div>
+                    {{-- Body --}}
+                    <div id="collapse{{ $order->id }}" class="collapse show">
+                        <div class="orders-v3-card-body">
 
-                            <div class="row mt-4">
-                                <div class="col-md-6 mb-3">
-                                    <div class="card bg-light border-0 h-100 rounded-3">
-                                        <div class="card-body">
-                                            <h6 class="card-title text-dark fw-bold mb-3"><i class="fas fa-shipping-fast me-2"></i>Adresse de livraison</h6>
-                                            <address class="mb-0 text-muted">
-                                                {{ $order->transaction->shipping_address ?? 'Non spécifiée' }}<br>
-                                                {{ $order->transaction->shipping_postal_code ?? '' }} {{ $order->transaction->shipping_city ?? '' }}<br>
-                                                {{ $order->transaction->shipping_country ?? '' }}
-                                            </address>
-                                            @if($order->shipping && $order->shipping->tracking_number)
-                                                <div class="mt-2">
-                                                    <strong>Numéro de suivi :</strong> {{ $order->shipping->tracking_number }}
+                            {{-- Items --}}
+                            <div class="orders-v3-items">
+                                @foreach ($order->items as $item)
+                                    <div class="orders-v3-item-row">
+                                        <div class="orders-v3-item-left">
+                                            @if($item->article && $item->article->photos->isNotEmpty())
+                                                <img src="{{ $item->article->photos->first()->url }}"
+                                                     class="orders-v3-item-image"
+                                                     alt="{{ $item->article->name }}">
+                                            @else
+                                                <div class="orders-v3-item-placeholder">
+                                                    <i class="bi bi-image"></i>
                                                 </div>
                                             @endif
+
+                                            <div class="orders-v3-item-info">
+                                                @if($item->article)
+                                                    <a href="{{ route('articles.show', $item->article) }}"
+                                                       class="orders-v3-item-name">
+                                                        {{ $item->article->name }}
+                                                    </a>
+
+                                                    @if($item->article->seller)
+                                                        <div class="orders-v3-seller">
+                                                            <span class="text-muted">Vendeur :</span>
+                                                            <a href="{{ route('users.select', $item->article->seller->id) }}"
+                                                               class="orders-v3-seller-link">
+                                                                {{ $item->article->seller->name }}
+                                                            </a>
+                                                        </div>
+                                                    @endif
+                                                @else
+                                                    <span class="text-muted">Article supprimé</span>
+                                                @endif
+                                            </div>
+                                        </div>
+
+                                        <div class="orders-v3-item-right">
+                                            <div class="orders-v3-price-line">
+                                                <span class="orders-v3-mini-label">Prix</span>
+                                                <strong>{{ number_format($item->price / 100 ?? 0, 2, ',', ' ')}} €</strong>
+                                            </div>
+                                            <div class="orders-v3-price-line">
+                                                <span class="orders-v3-mini-label">Qté</span>
+                                                <strong>{{ $item->quantity ?? 1 }}</strong>
+                                            </div>
+                                            <div class="orders-v3-price-line">
+                                                <span class="orders-v3-mini-label">Total</span>
+                                                <strong>{{ number_format(($item->price / 100 ?? 0) * ($item->quantity ?? 1), 2, ',', ' ') }} €</strong>
+                                            </div>
                                         </div>
                                     </div>
+                                @endforeach
+                            </div>
+
+                            {{-- Info cards --}}
+                            <div class="orders-v3-grid">
+                                <div class="orders-v3-info-card">
+                                    <div class="orders-v3-section-head">
+                                        <h3 class="orders-v3-section-title mb-0">
+                                            <i class="bi bi-geo-alt me-2"></i>Livraison
+                                        </h3>
+                                    </div>
+
+                                    <div class="orders-v3-info-block">
+                                        <p class="mb-0 fw-semibold">{{ $order->transaction->shipping_address ?? 'Non spécifiée' }}</p>
+                                        <p class="mb-0 text-muted">
+                                            {{ $order->transaction->shipping_postal_code ?? '' }} {{ $order->transaction->shipping_city ?? '' }}
+                                        </p>
+                                        <p class="mb-0 text-muted">{{ $order->transaction->shipping_country ?? '' }}</p>
+
+                                        @if($order->shipping && $order->shipping->tracking_number)
+                                            <div class="orders-v3-tracking-inline mt-3">
+                                                <span class="orders-v3-mini-label">Numéro de suivi</span>
+                                                <strong>{{ $order->shipping->tracking_number }}</strong>
+                                            </div>
+                                        @endif
+                                    </div>
                                 </div>
-                                <div class="col-md-6 mb-3">
-                                    <div class="card bg-light border-0 h-100 rounded-3">
-                                        <div class="card-body">
-                                            <h6 class="card-title text-dark fw-bold mb-3"><i class="fas fa-wallet me-2"></i>Détails de paiement</h6>
-                                            <div class="d-flex justify-content-between text-muted mb-2">
-                                                <span>Sous-total :</span>
-                                                <span>{{ number_format($order->items->sum(fn($item) => ($item->price ?? 0) * ($item->quantity ?? 1)), 2, ',', ' ') }} €</span>
-                                            </div>
-                                            <div class="d-flex justify-content-between text-muted mb-2">
-                                                <span>Livraison:</span>
-                                                <span>
-                                                    @php
-                                                        $shippingCost = 0;
-                                                        if ($order->shipping) {
-                                                            if ($order->shipping->shipping_method === 'express') $shippingCost = 10.00;
-                                                            elseif ($order->shipping->shipping_method === 'standard') $shippingCost = 5.00;
-                                                        }
-                                                    @endphp
-                                                    {{ number_format($shippingCost, 2, ',', ' ') }} €
-                                                </span>
-                                            </div>
-                                            <div class="d-flex justify-content-between text-muted mb-2">
-                                                <span>TVA (20%):</span>
-                                                <span>{{ number_format((($order->total_amount / 100) * 0.2), 2, ',', ' ') }} €</span>
-                                            </div>
-                                            <hr class="my-2">
-                                            <div class="d-flex justify-content-between fw-bold text-dark fs-5">
-                                                <span>Total:</span>
-                                                <span>{{ number_format(($order->total_amount / 100), 2, ',', ' ') }} €</span>
-                                            </div>
+
+                                <div class="orders-v3-info-card">
+                                    <div class="orders-v3-section-head">
+                                        <h3 class="orders-v3-section-title mb-0">
+                                            <i class="bi bi-credit-card me-2"></i>Paiement
+                                        </h3>
+                                    </div>
+
+                                    <div class="orders-v3-summary">
+                                        <div class="orders-v3-summary-row">
+                                            <span>Sous-total</span>
+                                            <strong>{{ number_format($order->items->sum(fn($item) => ($item->price ?? 0) * ($item->quantity ?? 1) /100), 2, ',', ' ') }} €</strong>
+                                        </div>
+
+                                        <div class="orders-v3-summary-row">
+                                            <span>Livraison</span>
+                                            <strong>
+                                                @php
+                                                    $shippingCost = 0;
+                                                    if ($order->shipping) {
+                                                        if ($order->shipping->shipping_method === 'express') $shippingCost = 10.00;
+                                                        elseif ($order->shipping->shipping_method === 'standard') $shippingCost = 5.00;
+                                                    }
+                                                @endphp
+                                                {{ number_format($shippingCost, 2, ',', ' ') }} €
+                                            </strong>
+                                        </div>
+
+                                        <div class="orders-v3-summary-row">
+                                            <span>TVA (20%)</span>
+                                            <strong>{{ number_format((($order->total_amount / 100) * 0.2), 2, ',', ' ') }} €</strong>
+                                        </div>
+
+                                        <div class="orders-v3-summary-line"></div>
+
+                                        <div class="orders-v3-summary-row total">
+                                            <span>Total</span>
+                                            <strong>{{ number_format(($order->total_amount / 100), 2, ',', ' ') }} €</strong>
                                         </div>
                                     </div>
                                 </div>
                             </div>
 
-                            <div class="d-flex justify-content-between align-items-center mt-3 flex-wrap gap-2">
-                                <div>
+                            {{-- Actions --}}
+                            <div class="orders-v3-actions-row">
+                                <div class="orders-v3-actions-left">
                                     @if ($order->dispute)
-                                        <a href="{{ route('disputes.show', $order->dispute->id) }}" class="btn btn-warning">
-                                            <i class="fas fa-comments me-1"></i> Voir le litige
-                                        </a>
-                                    @elseif (in_array($order->status->value, [\App\Enums\OrderStatus::PAID->value, \App\Enums\OrderStatus::PROCESSING->value]))
-                                        <div class="d-flex gap-2">
-                                            <form action="{{ route('orders.cancel', $order) }}" method="POST">
-                                                @csrf @method('PATCH')
-                                                <button type="submit" class="btn btn-outline-danger">
-                                                    <i class="fas fa-times me-1"></i> Annuler
-                                                </button>
-                                            </form>
-   <button type="button" 
-        class="btn btn-outline-warning" 
-        data-bs-toggle="modal" 
-        data-bs-target="#disputeModal" 
-        data-order-id="{{ $order->id }}">
-    <i class="fas fa-exclamation-triangle me-1"></i> Signaler un problème
-</button>
+                                        <div class="d-flex flex-wrap gap-2">
+                                            <a href="{{ route('disputes.show', $order->dispute->id) }}" class="orders-v3-btn orders-v3-btn-warning">
+                                                <i class="bi bi-chat-left-text me-2"></i>Voir le litige
+                                            </a>
+
+                                            @php
+                                                $statusMapping = [
+                                                    'open' => ['label' => 'Ouvert', 'class' => 'danger'],
+                                                    'pending' => ['label' => 'En cours', 'class' => 'info'],
+                                                    'resolved' => ['label' => 'Résolu', 'class' => 'success'],
+                                                    'closed' => ['label' => 'Fermé', 'class' => 'secondary'],
+                                                ];
+                                                $currentStatusBadge = $statusMapping[$order->dispute->status] ?? ['label' => $order->dispute->status, 'class' => 'dark'];
+                                            @endphp
+
+                                            <span class="orders-v3-inline-badge orders-v3-inline-badge-{{ $currentStatusBadge['class'] }}">
+                                                Statut : {{ $currentStatusBadge['label'] }}
+                                            </span>
                                         </div>
-                                    @elseif (in_array($order->status->value, [\App\Enums\OrderStatus::SHIPPED->value, \App\Enums\OrderStatus::DELIVERED->value, \App\Enums\OrderStatus::COMPLETED->value]))
-    <button type="button" 
-        class="btn btn-danger" 
-        data-bs-toggle="modal" 
-        data-bs-target="#disputeModal" 
-        data-order-id="{{ $order->id }}">
-    <i class="fas fa-gavel me-1"></i> Signaler un problème
-</button>
+
+                                    @elseif ($order->status->value === \App\Enums\OrderStatus::COMPLETED->value)
+                                        <span class="orders-v3-inline-badge orders-v3-inline-badge-success">
+                                            <i class="bi bi-check-circle me-1"></i>Transaction terminée
+                                        </span>
+
+                                    @elseif (in_array($order->status->value, [\App\Enums\OrderStatus::PAID->value, \App\Enums\OrderStatus::PROCESSING->value]))
+                                        <div class="d-flex flex-wrap gap-2">
+                                            <button type="button"
+                                                    class="orders-v3-btn orders-v3-btn-danger-outline"
+                                                    data-bs-toggle="modal"
+                                                    data-bs-target="#cancelModal{{ $order->id }}">
+                                                <i class="bi bi-x-circle me-2"></i>Annuler
+                                            </button>
+
+                                            <button type="button"
+                                                    class="orders-v3-btn orders-v3-btn-warning-outline"
+                                                    data-bs-toggle="modal"
+                                                    data-bs-target="#disputeModal"
+                                                    data-order-id="{{ $order->id }}">
+                                                <i class="bi bi-exclamation-triangle me-2"></i>Signaler un problème
+                                            </button>
+                                        </div>
+
+                                        {{-- Modal annulation --}}
+                                        <div class="modal fade" id="cancelModal{{ $order->id }}" tabindex="-1" aria-labelledby="cancelModalLabel{{ $order->id }}" aria-hidden="true">
+                                            <div class="modal-dialog modal-dialog-centered">
+                                                <div class="modal-content border-0 shadow rounded-4">
+                                                    <div class="modal-header border-0 pt-4 px-4">
+                                                        <h5 class="modal-title fw-bold" id="cancelModalLabel{{ $order->id }}">Confirmer l'annulation</h5>
+                                                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                                                    </div>
+
+                                                    <div class="modal-body px-4">
+                                                        @php
+                                                            $hasLabel = $order->shippingLabel && $order->shippingLabel->is_generated;
+                                                        @endphp
+
+                                                        @if($hasLabel)
+                                                            <div class="alert alert-warning border-0 rounded-4">
+                                                                <strong>Attention :</strong> une étiquette a déjà été générée. Les frais de port ne seront pas remboursés.
+                                                            </div>
+                                                        @else
+                                                            <p class="text-muted">Êtes-vous sûr de vouloir annuler cette commande ?</p>
+                                                        @endif
+
+                                                        <p class="mb-0">Vous allez annuler la commande <strong>#{{ $order->id }}</strong>.</p>
+                                                    </div>
+
+                                                    <div class="modal-footer border-0 px-4 pb-4">
+                                                        <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Retour</button>
+                                                        <form action="{{ route('orders.cancel', $order) }}" method="POST" class="d-inline">
+                                                            @csrf
+                                                            @method('PATCH')
+                                                            <button type="submit" class="btn btn-danger rounded-pill px-4">
+                                                                Confirmer
+                                                            </button>
+                                                        </form>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
                                     @endif
                                 </div>
 
-                                <div class="d-flex align-items-center gap-2">
+                                <div class="orders-v3-actions-right">
+                                 <a href="{{ route('orders.tracking', $order) }}" class="orders-v3-btn orders-v3-btn-track">
+    <i class="bi bi-box-seam me-2"></i>Suivre ma commande
+</a>
+
                                     @if ($order->shipping && $order->shipping->provider === 'mondialrelay')
-                                        <a href="{{ route('shippings.tracking', ['shipping' => $order->shipping->id]) }}" class="btn btn-outline-primary" target="_blank">
-                                            <i class="fas fa-truck me-1"></i> Suivi Mondial Relay
+                                        <a href="{{ route('shippings.tracking', ['shipping' => $order->shipping->id]) }}"
+                                           class="orders-v3-btn orders-v3-btn-secondary"
+                                           target="_blank">
+                                            <i class="bi bi-truck me-2"></i>Suivi Mondial Relay
                                         </a>
                                     @elseif ($order->shipping && $order->shipping->provider === 'main_propre')
-                                        <span class="badge bg-info text-dark p-2"><i class="fas fa-handshake me-1"></i> Main propre</span>
+                                        <span class="orders-v3-inline-badge orders-v3-inline-badge-info">
+                                            <i class="bi bi-hand-index-thumb me-1"></i>Main propre
+                                        </span>
                                     @endif
 
                                     @if($order->transaction && $order->transaction->validation_code)
-                                        <div class="dropdown">
-                                            <button class="btn btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="collapse" data-bs-target="#validationCodeCollapse{{ $order->id }}">
-                                                <i class="fas fa-key me-1"></i> Code
-                                            </button>
-                                        </div>
+                                        <button class="orders-v3-btn orders-v3-btn-code"
+                                                type="button"
+                                                data-bs-toggle="collapse"
+                                                data-bs-target="#validationCodeCollapse{{ $order->id }}">
+                                            <i class="bi bi-key me-2"></i>Code
+                                        </button>
                                     @endif
                                 </div>
                             </div>
 
+                            {{-- Code --}}
                             @if($order->transaction && $order->transaction->validation_code)
                                 <div class="collapse mt-3" id="validationCodeCollapse{{ $order->id }}">
-                                    <div class="card card-body bg-light border-0">
-                                        <div class="input-group input-group-sm" style="max-width: 300px;">
-                                            <input id="validationCodeInput{{ $order->id }}" type="text" value="{{ $order->transaction->validation_code }}" readonly class="form-control bg-white">
-                                            <button class="btn btn-primary" onclick="copyValidationCode({{ $order->id }})">Copier</button>
+                                    <div class="orders-v3-code-box">
+                                        <div class="orders-v3-code-row">
+                                            <input id="validationCodeInput{{ $order->id }}"
+                                                   type="text"
+                                                   value="{{ $order->transaction->validation_code }}"
+                                                   readonly
+                                                   class="orders-v3-code-input">
+
+                                            <button class="orders-v3-btn orders-v3-btn-primary"
+                                                    type="button"
+                                                    onclick="copyValidationCode({{ $order->id }})">
+                                                Copier
+                                            </button>
                                         </div>
-                                        <small class="text-muted mt-2">Présentez ce code au vendeur pour valider la transaction.</small>
+                                        <p class="orders-v3-code-help mb-0">
+                                            Présentez ce code au vendeur pour valider la transaction.
+                                        </p>
                                     </div>
                                 </div>
                             @endif
+
                         </div>
                     </div>
                 </div>
             @endforeach
         </div>
 
-        <div class="d-flex justify-content-center mt-4">
+        <div class="orders-v3-pagination">
             {{ $orders->appends(request()->query())->links() }}
         </div>
     @endif
 </div>
+
+{{-- MODALE LITIGE --}}
 <div class="modal fade" id="disputeModal" tabindex="-1" aria-labelledby="disputeModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-lg">
         <div class="modal-content rounded-4 shadow-xl border-0 overflow-hidden">
-            <!-- Header -->
             <div class="modal-header text-white position-relative" style="background: linear-gradient(135deg, #e74c3c, #c0392b);">
                 <div class="position-absolute top-0 end-0 opacity-20">
                     <i class="bi bi-exclamation-triangle-fill display-1"></i>
@@ -262,7 +386,6 @@
                 <input type="hidden" name="order_id" id="disputeOrderId">
 
                 <div class="modal-body p-5 pt-4">
-                    <!-- Commande concernée -->
                     <div class="bg-gradient-primary text-white rounded-4 p-4 mb-5 shadow-sm">
                         <div class="d-flex align-items-center gap-3">
                             <i class="bi bi-receipt fs-2 opacity-90"></i>
@@ -273,7 +396,6 @@
                         </div>
                     </div>
 
-                    <!-- Barre de progression -->
                     <div class="d-flex justify-content-between align-items-center mb-5 position-relative">
                         <div class="position-absolute top-50 start-0 end-0 translate-middle-y" style="height: 4px; background: #e9ecef; border-radius: 2px; z-index: 0;"></div>
                         <div class="position-absolute top-50 start-0 translate-middle-y h-100" id="progressBar" style="width: 25%; background: linear-gradient(90deg, #4361ee, #7950f2); border-radius: 2px; transition: width 0.6s ease; z-index: 1;"></div>
@@ -297,7 +419,6 @@
                         </div>
                     </div>
 
-                    <!-- Motif -->
                     <div class="mb-5">
                         <label class="form-label fw-bold fs-5 d-flex align-items-center mb-3">
                             <i class="bi bi-flag-fill text-danger me-3 fs-4"></i>
@@ -314,48 +435,48 @@
                         </select>
                     </div>
 
-                    <!-- Description -->
                     <div class="mb-5">
                         <label class="form-label fw-bold fs-5 d-flex align-items-center mb-3">
                             <i class="bi bi-chat-dots-fill text-danger me-3 fs-4"></i>
                             Décrivez le problème
                         </label>
-                        <textarea class="form-control rounded-4 shadow-sm border-0" 
-                                  id="disputeMessage" 
-                                  name="content" 
-                                  rows="6" 
-                                  required 
+                        <textarea class="form-control rounded-4 shadow-sm border-0"
+                                  id="disputeMessage"
+                                  name="content"
+                                  rows="6"
+                                  required
                                   placeholder="Expliquez précisément le problème : date de réception, état de l'article, échanges avec le vendeur..."></textarea>
                         <div class="text-end mt-2">
                             <small class="fw-bold" id="messageCharCount">0 / 1000</small>
                         </div>
                     </div>
 
-                    <!-- Upload de fichiers -->
                     <div class="mb-5">
                         <label class="form-label fw-bold fs-5 d-flex align-items-center mb-3">
                             <i class="bi bi-paperclip text-danger me-3 fs-4"></i>
                             Joindre des preuves (optionnel mais recommandé)
                         </label>
-                        <input type="file" class="form-control form-control-lg rounded-4 shadow-sm" 
-                               name="attachments[]" id="disputeAttachments" multiple accept="image/*,.pdf">
+                        <input type="file"
+                               class="form-control form-control-lg rounded-4 shadow-sm"
+                               name="attachments[]"
+                               id="disputeAttachments"
+                               multiple
+                               accept="image/*,.pdf">
                         <div class="form-text mt-2">
                             <i class="bi bi-info-circle me-1"></i>
                             Photos, captures d’écran, factures... (max 10 fichiers, 5 Mo par fichier)
                         </div>
 
-                        <!-- Prévisualisation des images -->
                         <div id="previewContainer" class="mt-4 row g-3 d-none"></div>
                     </div>
 
-                    <!-- Alerte -->
                     <div class="bg-gradient-info text-white rounded-4 p-4 shadow-sm">
                         <div class="d-flex align-items-start gap-3">
                             <i class="bi bi-shield-check-fill fs-2 mt-1 flex-shrink-0"></i>
                             <div>
-                                <strong class="d-block fs-5 mb-2">Traitement rapide garanti</strong>
+                                <strong class="d-block fs-5 mb-2">Traitement prioritaire</strong>
                                 <p class="mb-0 opacity-90">
-                                    Avec des preuves claires, votre litige sera traité en priorité sous <strong>24 heures</strong>.
+                                    Avec des preuves claires, votre litige pourra être traité plus rapidement.
                                 </p>
                             </div>
                         </div>
@@ -374,28 +495,635 @@
         </div>
     </div>
 </div>
-</div>
-<style>
-    .bg-gradient-primary {
-        background: linear-gradient(135deg, #4361ee, #7950f2) !important;
-    }
-    .bg-gradient-info {
-        background: linear-gradient(135deg, #0dcaf0, #0d6efd) !important;
-    }
-    .shadow-xl {
-        box-shadow: 0 20px 40px rgba(0,0,0,0.15) !important;
-    }
-    .form-select-lg, .form-control {
-        transition: all 0.3s ease;
-    }
-    .form-select-lg:focus, .form-control:focus {
-        transform: translateY(-2px);
-        box-shadow: 0 10px 25px rgba(78, 115, 223, 0.2) !important;
-    }
-</style>
 @endsection
+
+@push('styles')
+<style>
+:root {
+    --ov3-bg: #f6f8fc;
+    --ov3-surface: rgba(255,255,255,0.94);
+    --ov3-text: #0f172a;
+    --ov3-muted: #64748b;
+    --ov3-border: #e2e8f0;
+    --ov3-shadow: 0 12px 36px rgba(15, 23, 42, 0.06);
+    --ov3-shadow-soft: 0 4px 16px rgba(15, 23, 42, 0.05);
+    --ov3-radius-xl: 28px;
+    --ov3-radius-lg: 22px;
+    --ov3-radius-md: 16px;
+    --ov3-dark: #111827;
+    --ov3-green: #16a34a;
+    --ov3-green-soft: #dcfce7;
+    --ov3-blue: #2563eb;
+    --ov3-blue-soft: #dbeafe;
+    --ov3-orange: #ea580c;
+    --ov3-orange-soft: #ffedd5;
+    --ov3-red: #dc2626;
+    --ov3-red-soft: #fee2e2;
+}
+
+.orders-v3-shell {
+    min-height: 100vh;
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 20px 16px 32px;
+    background:
+        radial-gradient(circle at top right, rgba(37,99,235,0.08), transparent 24%),
+        radial-gradient(circle at top left, rgba(22,163,74,0.07), transparent 24%),
+        linear-gradient(180deg, #fbfcff 0%, var(--ov3-bg) 100%);
+}
+
+.orders-v3-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 20px;
+}
+
+.orders-v3-kicker {
+    font-size: 0.78rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--ov3-muted);
+    font-weight: 800;
+}
+
+.orders-v3-title {
+    font-size: 1.85rem;
+    font-weight: 900;
+    letter-spacing: -0.04em;
+    color: var(--ov3-text);
+}
+
+.orders-v3-filter-btn {
+    border: 1px solid var(--ov3-border);
+    background: rgba(255,255,255,0.88);
+    color: var(--ov3-text);
+    border-radius: 16px;
+    padding: 11px 14px;
+    font-weight: 700;
+    box-shadow: var(--ov3-shadow-soft);
+}
+
+.orders-v3-dropdown {
+    border: 1px solid var(--ov3-border);
+    border-radius: 16px;
+    padding: 8px;
+    box-shadow: var(--ov3-shadow);
+}
+
+.orders-v3-dropdown .dropdown-item {
+    border-radius: 12px;
+    padding: 10px 12px;
+    font-weight: 600;
+}
+
+.orders-v3-dropdown .dropdown-item.active {
+    background: var(--ov3-dark);
+    color: white;
+}
+
+.orders-v3-empty {
+    background: var(--ov3-surface);
+    border: 1px solid rgba(226,232,240,0.85);
+    border-radius: var(--ov3-radius-xl);
+    box-shadow: var(--ov3-shadow);
+    padding: 34px 22px;
+    text-align: center;
+}
+
+.orders-v3-empty-icon {
+    width: 76px;
+    height: 76px;
+    margin: 0 auto 16px;
+    border-radius: 24px;
+    background: #eef2ff;
+    color: #4f46e5;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.9rem;
+}
+
+.orders-v3-empty-title {
+    font-size: 1.3rem;
+    font-weight: 850;
+    margin-bottom: 8px;
+    color: var(--ov3-text);
+}
+
+.orders-v3-empty-text {
+    color: var(--ov3-muted);
+    line-height: 1.5;
+    margin-bottom: 18px;
+}
+
+.orders-v3-list {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.orders-v3-card {
+    background: var(--ov3-surface);
+    backdrop-filter: blur(12px);
+    border: 1px solid rgba(226,232,240,0.84);
+    border-radius: var(--ov3-radius-xl);
+    box-shadow: var(--ov3-shadow);
+    overflow: hidden;
+}
+
+.orders-v3-card-top {
+    padding: 16px 16px 0;
+}
+
+.orders-v3-collapse-btn {
+    width: 100%;
+    background: transparent;
+    border: 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    text-align: left;
+    padding: 0;
+}
+
+.orders-v3-card-top-left {
+    min-width: 0;
+}
+
+.orders-v3-order-number {
+    font-size: 1rem;
+    font-weight: 850;
+    color: var(--ov3-text);
+}
+
+.orders-v3-order-date {
+    color: var(--ov3-muted);
+    font-size: 0.9rem;
+}
+
+.orders-v3-card-top-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.orders-v3-chevron {
+    color: var(--ov3-muted);
+    font-size: 0.9rem;
+}
+
+.orders-v3-status-badge {
+    padding: 8px 12px;
+    border-radius: 999px;
+    font-size: 0.76rem;
+    font-weight: 800;
+    white-space: nowrap;
+}
+
+.orders-v3-status-paid,
+.orders-v3-status-processing {
+    background: var(--ov3-blue-soft);
+    color: var(--ov3-blue);
+}
+
+.orders-v3-status-completed {
+    background: var(--ov3-green-soft);
+    color: #15803d;
+}
+
+.orders-v3-status-shipped {
+    background: var(--ov3-orange-soft);
+    color: var(--ov3-orange);
+}
+
+.orders-v3-card-body {
+    padding: 16px;
+}
+
+.orders-v3-items {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.orders-v3-item-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    border: 1px solid var(--ov3-border);
+    background: #fbfdff;
+    border-radius: 20px;
+    padding: 14px;
+}
+
+.orders-v3-item-left {
+    display: flex;
+    gap: 12px;
+    min-width: 0;
+    flex: 1;
+}
+
+.orders-v3-item-image,
+.orders-v3-item-placeholder {
+    width: 82px;
+    height: 82px;
+    border-radius: 18px;
+    flex-shrink: 0;
+    object-fit: cover;
+}
+
+.orders-v3-item-placeholder {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #f1f5f9;
+    color: var(--ov3-muted);
+    font-size: 1.4rem;
+}
+
+.orders-v3-item-info {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+}
+
+.orders-v3-item-name {
+    color: var(--ov3-text);
+    text-decoration: none;
+    font-weight: 800;
+    font-size: 1rem;
+    line-height: 1.3;
+}
+
+.orders-v3-item-name:hover {
+    color: var(--ov3-text);
+}
+
+.orders-v3-seller {
+    margin-top: 6px;
+    font-size: 0.92rem;
+}
+
+.orders-v3-seller-link {
+    text-decoration: none;
+    font-weight: 700;
+    color: var(--ov3-blue);
+}
+
+.orders-v3-item-right {
+    min-width: 110px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    align-items: flex-end;
+    justify-content: center;
+}
+
+.orders-v3-price-line {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
+}
+
+.orders-v3-mini-label {
+    font-size: 0.75rem;
+    color: var(--ov3-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    font-weight: 700;
+}
+
+.orders-v3-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+    margin-top: 16px;
+}
+
+.orders-v3-info-card {
+    border: 1px solid var(--ov3-border);
+    background: #fbfdff;
+    border-radius: 22px;
+    padding: 16px;
+}
+
+.orders-v3-section-head {
+    margin-bottom: 12px;
+}
+
+.orders-v3-section-title {
+    font-size: 0.98rem;
+    font-weight: 850;
+    color: var(--ov3-text);
+}
+
+.orders-v3-info-block {
+    color: var(--ov3-text);
+    line-height: 1.5;
+    font-size: 0.95rem;
+}
+
+.orders-v3-tracking-inline {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.orders-v3-summary {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.orders-v3-summary-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    color: var(--ov3-muted);
+    font-size: 0.94rem;
+}
+
+.orders-v3-summary-row strong {
+    color: var(--ov3-text);
+    font-weight: 800;
+}
+
+.orders-v3-summary-line {
+    height: 1px;
+    background: linear-gradient(90deg, transparent, #e2e8f0, transparent);
+}
+
+.orders-v3-summary-row.total {
+    color: var(--ov3-text);
+    font-weight: 850;
+}
+
+.orders-v3-summary-row.total strong {
+    font-size: 1.06rem;
+}
+
+.orders-v3-actions-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-top: 18px;
+}
+
+.orders-v3-actions-left,
+.orders-v3-actions-right {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+}
+
+.orders-v3-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-decoration: none;
+    border-radius: 16px;
+    padding: 11px 14px;
+    font-weight: 800;
+    font-size: 0.9rem;
+    border: none;
+    transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.orders-v3-btn:hover {
+    transform: translateY(-1px);
+}
+
+.orders-v3-btn-primary {
+    background: linear-gradient(135deg, #111827 0%, #1f2937 100%);
+    color: white;
+    box-shadow: 0 10px 24px rgba(17,24,39,0.15);
+}
+
+.orders-v3-btn-primary:hover {
+    color: white;
+}
+
+.orders-v3-btn-secondary {
+    background: white;
+    color: var(--ov3-text);
+    border: 1px solid var(--ov3-border);
+    box-shadow: var(--ov3-shadow-soft);
+}
+
+.orders-v3-btn-secondary:hover {
+    color: var(--ov3-text);
+}
+
+.orders-v3-btn-track {
+    background: #ecfeff;
+    color: #0f766e;
+    border: 1px solid #bae6fd;
+}
+
+.orders-v3-btn-track:hover {
+    color: #0f766e;
+}
+
+.orders-v3-btn-code {
+    background: #f8fafc;
+    color: var(--ov3-text);
+    border: 1px solid var(--ov3-border);
+}
+
+.orders-v3-btn-danger-outline {
+    background: white;
+    color: var(--ov3-red);
+    border: 1px solid #fecaca;
+}
+
+.orders-v3-btn-warning {
+    background: #fef3c7;
+    color: #92400e;
+    border: 1px solid #fde68a;
+}
+
+.orders-v3-btn-warning-outline {
+    background: white;
+    color: #b45309;
+    border: 1px solid #fcd34d;
+}
+
+.orders-v3-inline-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 9px 12px;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    font-weight: 800;
+}
+
+.orders-v3-inline-badge-success {
+    background: var(--ov3-green-soft);
+    color: #15803d;
+}
+
+.orders-v3-inline-badge-danger {
+    background: #fee2e2;
+    color: #b91c1c;
+}
+
+.orders-v3-inline-badge-info {
+    background: #dbeafe;
+    color: #1d4ed8;
+}
+
+.orders-v3-inline-badge-secondary {
+    background: #e5e7eb;
+    color: #374151;
+}
+
+.orders-v3-inline-badge-dark {
+    background: #e5e7eb;
+    color: #111827;
+}
+
+.orders-v3-code-box {
+    background: #f8fafc;
+    border: 1px solid var(--ov3-border);
+    border-radius: 20px;
+    padding: 14px;
+}
+
+.orders-v3-code-row {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.orders-v3-code-input {
+    flex: 1;
+    min-width: 180px;
+    border: 1px solid var(--ov3-border);
+    background: white;
+    border-radius: 14px;
+    padding: 12px 14px;
+    font-weight: 800;
+    color: var(--ov3-text);
+}
+
+.orders-v3-code-help {
+    margin-top: 10px;
+    color: var(--ov3-muted);
+    font-size: 0.88rem;
+    line-height: 1.45;
+}
+
+.orders-v3-pagination {
+    margin-top: 22px;
+    display: flex;
+    justify-content: center;
+}
+
+/* styles modale litige gardés et compatibles */
+.bg-gradient-primary {
+    background: linear-gradient(135deg, #4361ee, #7950f2) !important;
+}
+.bg-gradient-info {
+    background: linear-gradient(135deg, #0dcaf0, #0d6efd) !important;
+}
+.shadow-xl {
+    box-shadow: 0 20px 40px rgba(0,0,0,0.15) !important;
+}
+.form-select-lg, .form-control {
+    transition: all 0.3s ease;
+}
+.form-select-lg:focus, .form-control:focus {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 25px rgba(78, 115, 223, 0.2) !important;
+}
+
+@media (max-width: 768px) {
+    .orders-v3-shell {
+        padding: 16px 12px 24px;
+    }
+
+    .orders-v3-header {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .orders-v3-title {
+        font-size: 1.55rem;
+    }
+
+    .orders-v3-item-row {
+        flex-direction: column;
+    }
+
+    .orders-v3-item-right {
+        align-items: flex-start;
+        min-width: 100%;
+        flex-direction: row;
+        justify-content: space-between;
+        flex-wrap: wrap;
+    }
+
+    .orders-v3-price-line {
+        align-items: flex-start;
+    }
+
+    .orders-v3-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .orders-v3-actions-row {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .orders-v3-actions-left,
+    .orders-v3-actions-right {
+        width: 100%;
+    }
+
+    .orders-v3-btn,
+    .orders-v3-inline-badge {
+        width: 100%;
+        justify-content: center;
+    }
+
+    .orders-v3-code-row {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .orders-v3-code-input {
+        width: 100%;
+    }
+}
+</style>
+@endpush
+
 @push('scripts')
 <script>
+function copyValidationCode(orderId) {
+    const input = document.getElementById('validationCodeInput' + orderId);
+    if (!input) return;
+
+    input.select();
+    input.setSelectionRange(0, 99999);
+
+    try {
+        navigator.clipboard.writeText(input.value);
+    } catch (e) {
+        document.execCommand('copy');
+    }
+}
+
 document.addEventListener('DOMContentLoaded', function () {
     const modal = document.getElementById('disputeModal');
     if (!modal) return;
@@ -434,7 +1162,6 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
-    // Prévisualisation des fichiers
     if (fileInput) {
         fileInput.addEventListener('change', function () {
             previewContainer.innerHTML = '';
@@ -459,11 +1186,11 @@ document.addEventListener('DOMContentLoaded', function () {
                     reader.readAsDataURL(file);
                 }
             });
+
             updateProgress();
         });
     }
 
-    // Événements modale
     modal.addEventListener('show.bs.modal', function (event) {
         const button = event.relatedTarget;
         const orderId = button?.getAttribute('data-order-id');
@@ -478,8 +1205,8 @@ document.addEventListener('DOMContentLoaded', function () {
         updateProgress();
     });
 
-    // Événements champs
     if (reasonsSelect) reasonsSelect.addEventListener('change', updateProgress);
+
     if (textarea) {
         textarea.addEventListener('input', function () {
             const len = this.value.length;
@@ -488,7 +1215,6 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
-    // Loader submit
     const form = document.getElementById('disputeForm');
     if (form) {
         form.addEventListener('submit', function () {
@@ -500,210 +1226,3 @@ document.addEventListener('DOMContentLoaded', function () {
 });
 </script>
 @endpush
-@section('styles')
-<style>
-
-    .card-header {
-        cursor: pointer;
-    }
-    .accordion .card {
-        border-radius: 0.75rem !important;
-        overflow: hidden;
-    }
-    .badge {
-        font-size: 0.85rem;
-        padding: 0.35em 0.65em;
-    }
-    .table th {
-        font-weight: 500;
-        color: #6c757d;
-    }
-    .object-fit-cover {
-        object-fit: cover;
-        object-position: center;
-    }
-    .disabled {
-        pointer-events: none;
-        opacity: 0.6;
-    }
-    .dropdown-item.active {
-        background-color: #0d6efd;
-        color: white;
-    }
-    .btn-link {
-        color: inherit;
-    }
-     :root {
-            --primary-color: #4e73df;
-            --danger-color: #e74a3b;
-            --danger-gradient: linear-gradient(135deg, #e74a3b 0%, #c23525 100%);
-            --success-color: #1cc88a;
-            --light-bg: #f8f9fc;
-            --card-shadow: 0 0.15rem 1.75rem 0 rgba(58, 59, 69, 0.15);
-        }
-        
-        body {
-            background-color: #f8f9fc;
-            font-family: 'Nunito', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-        }
-        
-        .dispute-modal .modal-content {
-            border: none;
-            border-radius: 1rem;
-            overflow: hidden;
-            box-shadow: var(--card-shadow);
-        }
-        
-        .modal-header-danger {
-            background: var(--danger-gradient);
-            border-bottom: none;
-            padding: 1.5rem;
-        }
-        
-        .modal-title {
-            font-weight: 700;
-            font-size: 1.5rem;
-        }
-        
-        .modal-body {
-            padding: 2rem;
-        }
-        
-        .form-label {
-            font-weight: 600;
-            color: #5a5c69;
-            margin-bottom: 0.5rem;
-        }
-        
-        .form-control, .form-select {
-            border-radius: 0.5rem;
-            padding: 0.75rem 1rem;
-            border: 1px solid #d1d3e2;
-            transition: all 0.2s;
-        }
-        
-        .form-control:focus, .form-select:focus {
-            border-color: var(--primary-color);
-            box-shadow: 0 0 0 0.2rem rgba(78, 115, 223, 0.25);
-        }
-        
-        .form-text {
-            font-size: 0.85rem;
-            color: #858796;
-        }
-        
-        .btn-rounded {
-            border-radius: 2rem;
-            padding: 0.75rem 1.5rem;
-            font-weight: 600;
-            transition: all 0.2s;
-        }
-        
-        .btn-danger {
-            background: var(--danger-gradient);
-            border: none;
-        }
-        
-        .btn-danger:hover {
-            background: linear-gradient(135deg, #c23525 0%, #a82a1b 100%);
-            transform: translateY(-1px);
-        }
-        
-        .btn-secondary {
-            background-color: #858796;
-            border: none;
-        }
-        
-        .btn-secondary:hover {
-            background-color: #717384;
-            transform: translateY(-1px);
-        }
-        
-        .dispute-icon {
-            font-size: 1.5rem;
-            margin-right: 0.5rem;
-        }
-        
-        .step-indicator {
-            display: flex;
-            justify-content: space-between;
-            margin-bottom: 2rem;
-            position: relative;
-        }
-        
-        .step-indicator::before {
-            content: '';
-            position: absolute;
-            top: 50%;
-            left: 0;
-            right: 0;
-            height: 2px;
-            background-color: #e3e6f0;
-            transform: translateY(-50%);
-            z-index: 1;
-        }
-        
-        .step {
-            width: 30px;
-            height: 30px;
-            border-radius: 50%;
-            background-color: white;
-            border: 2px solid #e3e6f0;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-weight: 600;
-            color: #b7b9cc;
-            position: relative;
-            z-index: 2;
-        }
-        
-        .step.active {
-            background-color: var(--danger-color);
-            border-color: var(--danger-color);
-            color: white;
-        }
-        
-        .step-label {
-            position: absolute;
-            top: 100%;
-            left: 50%;
-            transform: translateX(-50%);
-            margin-top: 0.5rem;
-            font-size: 0.75rem;
-            color: #858796;
-            white-space: nowrap;
-        }
-        
-        .step-1, .step-2, .step-3 {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-        }
-        
-        @media (max-width: 576px) {
-            .modal-body {
-                padding: 1.5rem;
-            }
-            
-            .step-label {
-                font-size: 0.7rem;
-            }
-        }
-        
-        .character-count {
-            font-size: 0.8rem;
-            color: #858796;
-            text-align: right;
-            margin-top: 0.25rem;
-        }
-        
-        .character-count.warning {
-            color: #f6c23e;
-        }
-        
-        .character-count.danger {
-            color: var(--danger-color);
-        }
-</style>
-@endsection

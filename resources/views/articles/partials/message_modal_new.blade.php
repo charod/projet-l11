@@ -10,13 +10,38 @@
                     <h5 class="modal-title"><i class="bi bi-chat-dots me-2"></i> Envoyer un message à {{ $article->user->name }}</h5>
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
-                <div class="modal-body p-4">
-                    <div class="mb-3">
-                        <label for="messageContent" class="form-label fw-bold">Votre message</label>
-                        <textarea class="form-control" id="messageContent" name="content" rows="6" required
-                                 placeholder="Bonjour, je suis intéressé par votre article '{{ $article->name }}'. Est-il toujours disponible ?"></textarea>
-                    </div>
-                </div>
+               <div class="modal-body p-4">
+    <div class="mb-3">
+        <label class="form-label fw-bold mb-2">Suggestions rapides</label>
+        <div class="d-flex flex-wrap gap-2 mb-3">
+            <button type="button" class="btn btn-outline-primary btn-sm rounded-pill quick-msg" 
+                data-msg="Bonjour, cet article est-il toujours disponible ?">
+                📦 Disponibilité ?
+            </button>
+            <button type="button" class="btn btn-outline-primary btn-sm rounded-pill quick-msg" 
+                data-msg="Bonjour, quel est votre dernier prix pour cet article ?">
+                💰 Dernier prix ?
+            </button>
+            <button type="button" class="btn btn-outline-primary btn-sm rounded-pill quick-msg" 
+                data-msg="Bonjour, est-il possible d'avoir des photos supplémentaires ?">
+                📸 Plus de photos ?
+            </button>
+            <button type="button" class="btn btn-outline-primary btn-sm rounded-pill quick-msg" 
+                data-msg="Bonjour, pouvez-vous me donner plus de détails sur l'état de l'article ?">
+                🛠️ Détails sur l'état ?
+            </button>
+            <button type="button" class="btn btn-outline-primary btn-sm rounded-pill quick-msg" 
+                data-msg="Bonjour, le prix de l'article est-il négociable ?">
+                🤝 Negociable ?
+            </button>
+
+        </div>
+
+        <label for="messageContent" class="form-label fw-bold">Votre message</label>
+        <textarea class="form-control" id="messageContent" name="content" rows="6" required
+                  placeholder="Écrivez votre message ici..."></textarea>
+    </div>
+</div>
                 <div class="modal-footer justify-content-between p-3">
                     <button type="button" class="btn btn-secondary rounded-pill" data-bs-dismiss="modal">Annuler</button>
                     <button type="submit" class="btn btn-primary rounded-pill">
@@ -27,3 +52,22 @@
         </div>
     </div>
 </div>
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const quickButtons = document.querySelectorAll('.quick-msg');
+    const textarea = document.getElementById('messageContent');
+
+    quickButtons.forEach(button => {
+        button.addEventListener('click', function() {
+            // On récupère le message du bouton
+            const msg = this.getAttribute('data-msg');
+            
+            // On l'injecte dans le textarea
+            textarea.value = msg;
+            
+            // On met le focus sur le textarea pour l'utilisateur
+            textarea.focus();
+        });
+    });
+});
+</script>

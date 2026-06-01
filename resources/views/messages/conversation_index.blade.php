@@ -1,420 +1,514 @@
 @extends('layouts.app2')
 
 @section('content')
-<div class="conversation-container">
+<div class="msg-container">
 
-    <div class="conversation-header bg-primary text-white p-3 rounded-top">
-        <div class="d-flex align-items-center">
-            <a href="{{ url()->previous() }}" class="text-white me-3">
-                <i class="bi bi-arrow-left fs-4"></i>
-            </a>
-            <h1 class="h5 mb-0 fw-bold">Mes conversations</h1>
-        </div>
+  {{-- Header --}}
+  <div class="msg-header">
+    <div class="msg-header-icon">
+      <i class="bi bi-chat-left-dots"></i>
     </div>
+    <span class="msg-header-title">Mes messages</span>
+  </div>
 
-    <ul class="nav nav-tabs nav-fill bg-light">
-        <li class="nav-item">
-            <a class="nav-link @if($activeTab === 'article') active @endif" 
-               href="{{ route('messages.index', ['tab' => 'article']) }}">
-                Articles
-            </a>
-        </li>
-        <li class="nav-item">
-            <a class="nav-link @if($activeTab === 'echange') active @endif" 
-               href="{{ route('messages.index', ['tab' => 'echange']) }}">
-                Échanges & Dons
-            </a>
-        </li>
-    </ul>
+  {{-- Tabs --}}
+  <div class="msg-tabs" id="conversationTabs">
+    <a id="articles-tab"
+       class="msg-tab @if($activeTab === 'article') active @endif"
+       href="{{ route('messages.index', ['tab' => 'article']) }}">
+      Articles
+    </a>
+    <a id="echanges-tab"
+       class="msg-tab @if($activeTab === 'echange') active @endif"
+       href="{{ route('messages.index', ['tab' => 'echange']) }}">
+      Échanges &amp; Dons
+    </a>
+  </div>
 
-    <div class="tab-content">
+  {{-- Swipe container --}}
+  <div class="msg-swipe-wrap" id="conversationTabContent">
+    <div class="msg-swipe-inner">
 
-        <!-- ARTICLES -->
-        <div class="tab-pane fade @if($activeTab === 'article') show active @endif">
-            @forelse($articleConversations as $conv)
-                @php $item = $conv->item; if (!$item) continue; @endphp
-              <div class="conversation-wrapper">
-            <a href="{{ route('messages.show_conversation', $conv->id) }}" 
-               class="conversation-item d-flex align-items-center p-3 text-decoration-none {{ $conv->unread_count > 0 ? 'bg-light' : '' }}">
-                
-                <div class="me-3 position-relative">
-                    <img src="{{ $item->photos->first()?->url ?? asset('images/default.png') }}"
-                         class="rounded-circle border" style="width: 70px; height: 70px; object-fit: cover;">
-                    @if($conv->unread_count > 0)
-                        <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger">
-                            {{ $conv->unread_count }}
-                        </span>
+      {{-- ARTICLES --}}
+      <div class="msg-pane" id="articles">
+        @forelse($articleConversations as $conv)
+          @if($conv->item)
+            <a href="{{ route('messages.show_conversation', $conv->id) }}"
+               class="conv-item @if($conv->unread_count > 0) unread @endif">
+
+              <div class="conv-avatar-wrap">
+                <img src="{{ $conv->item->photos->first()?->url ?? asset('images/default.png') }}"
+                     class="conv-avatar" alt="">
+                @if($conv->unread_count > 0)
+                  <span class="conv-badge">{{ $conv->unread_count }}</span>
+                @endif
+                <span class="conv-status-dot {{ $conv->interlocutor->is_online ? 'online' : 'offline' }}"></span>
+              </div>
+
+              <div class="conv-body">
+                <div class="conv-row">
+                  <span class="conv-title @if($conv->unread_count > 0) bold @endif">
+                    <i class="bi bi-tags-fill text-success" style="font-size:11px"></i>
+                    {{ $conv->item->name }}
+                  </span>
+                  <span class="conv-time">{{ $conv->latest_message?->created_at->diffForHumans() }}</span>
+                </div>
+                <div class="conv-row">
+                  <span class="conv-interlocutor">{{ $conv->interlocutor->name }}</span>
+                  <span class="conv-online">
+                    <span class="dot {{ $conv->interlocutor->is_online ? 'dot-green' : 'dot-gray' }}"></span>
+                    @if($conv->interlocutor->is_online)
+                      En ligne
+                    @else
+                      {{ $conv->interlocutor->last_seen?->diffForHumans() ?? 'Hors-ligne' }}
                     @endif
+                  </span>
                 </div>
-
-                <div class="flex-grow-1">
-                    <div class="d-flex justify-content-between align-items-center mb-1">
-                        <h6 class="mb-0 text-dark {{ $conv->unread_count > 0 ? 'fw-bold' : '' }}">
-                            <i class="bi bi-tags-fill text-success small me-1"></i>
-                            {{ $item->name }}
-                        </h6>
-                        <small class="text-muted">
-                            {{ $conv->latest_message?->created_at->diffForHumans() }}
-                        </small>
-                    </div>
-                    {{-- Ligne ajoutée pour la dernière connexion --}}
- <div class="d-flex justify-content-between align-items-center mb-1">
-        <p class="mb-0 small">
-            <span class="text-primary fw-medium">{{ $conv->interlocutor->name }}</span>
-        </p>
-        
-        <small class="text-muted" style="font-size: 0.7rem;">
-            <i class="bi bi-circle-fill {{ $conv->interlocutor->is_online ? 'text-success' : 'text-secondary' }}" style="font-size: 0.45rem;"></i>
-            @if($conv->interlocutor->is_online)
-                En ligne
-            @else
-                {{ $conv->interlocutor->last_seen ? $conv->interlocutor->last_seen->diffForHumans() : 'Hors-ligne' }}
-            @endif
-        </small>
-    </div>
-
-    {{-- Ligne 3 : Dernier message --}}
-    <p class="mb-0 {{ $conv->unread_count > 0 ? 'text-dark fw-medium unread-shimmer' : 'text-muted' }} small">
-        {{ Str::limit($conv->latest_message?->content ?? 'Aucun message...', 50) }}
-    </p>
-                </div>
+                <p class="conv-preview @if($conv->unread_count > 0) unread-text @endif">
+                  {{ Str::limit($conv->latest_message?->content ?? 'Aucun message…', 55) }}
+                </p>
+              </div>
             </a>
-            <hr class="my-0 opacity-25">
-        </div>
-    @empty
-        <div class="text-center py-5 text-muted">
-            <i class="bi bi-inbox fs-1"></i>
+          @endif
+        @empty
+          <div class="conv-empty">
+            <i class="bi bi-inbox"></i>
             <p>Aucune conversation d'article</p>
-        </div>
-    @endforelse
-</div>
+          </div>
+        @endforelse
+      </div>
 
-        <!-- ÉCHANGES + DONS -->
-<div class="tab-pane fade @if($activeTab === 'echange') show active @endif">
-    @forelse($exchangeDonConversations as $conv)
-        @php 
-            $item = $conv->item; 
-            if (!$item) continue; 
-            $route = $conv->item_type === 'donation' 
-                ? 'messages.show_donation' 
+      {{-- ÉCHANGES & DONS --}}
+      <div class="msg-pane" id="echanges">
+        @forelse($exchangeDonConversations as $conv)
+          @if($conv->item)
+            @php
+              $route = $conv->item_type === 'donation'
+                ? 'messages.show_donation'
                 : 'messages.show_exchange_conversation';
-        @endphp
-        <div class="conversation-wrapper">
-            <a href="{{ route($route, $conv->id) }}" 
-               class="conversation-item d-flex align-items-center p-3 text-decoration-none {{ $conv->unread_count > 0 ? 'bg-light' : '' }}">
-                
-                <div class="me-3 position-relative">
-                    <img src="{{ $item->photos->first()?->url ?? asset('images/default.png') }}"
-                         class="rounded-circle border" style="width: 70px; height: 70px; object-fit: cover;">
-                    @if($conv->unread_count > 0)
-                        <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger">
-                            {{ $conv->unread_count }}
-                        </span>
+            @endphp
+            <a href="{{ route($route, $conv->id) }}"
+               class="conv-item @if($conv->unread_count > 0) unread @endif">
+
+              <div class="conv-avatar-wrap">
+                <img src="{{ $conv->item->photos->first()?->url ?? asset('images/default.png') }}"
+                     class="conv-avatar" alt="">
+                @if($conv->unread_count > 0)
+                  <span class="conv-badge">{{ $conv->unread_count }}</span>
+                @endif
+                <span class="conv-status-dot {{ $conv->interlocutor->is_online ? 'online' : 'offline' }}"></span>
+              </div>
+
+              <div class="conv-body">
+                <div class="conv-row">
+                  <span class="conv-title @if($conv->unread_count > 0) bold @endif">
+                    @if($conv->item_type === 'donation')
+                      <i class="bi bi-gift-fill text-danger" style="font-size:11px"></i>
+                    @else
+                      <i class="bi bi-arrow-repeat text-warning" style="font-size:11px"></i>
                     @endif
+                    {{ $conv->item->name }}
+                  </span>
+                  <span class="conv-time">{{ $conv->latest_message?->created_at->diffForHumans() }}</span>
                 </div>
-
-                <div class="flex-grow-1">
-                    {{-- Ligne 1 : Titre et Heure du message --}}
-                    <div class="d-flex justify-content-between align-items-center mb-1">
-                        <h6 class="mb-0 text-dark {{ $conv->unread_count > 0 ? 'fw-bold' : '' }}">
-                            @if($conv->item_type === 'donation')
-                                <i class="bi bi-gift-fill text-danger small me-1"></i>
-                            @else
-                                <i class="bi bi-arrow-repeat text-warning small me-1"></i>
-                            @endif
-                            {{ $item->name }}
-                        </h6>
-                        <small class="text-muted" style="font-size: 0.7rem;">
-                            {{ $conv->latest_message?->created_at->diffForHumans() }}
-                        </small>
-                    </div>
-
-                    {{-- Ligne 2 : Nom de l'interlocuteur et Statut En ligne à DROITE --}}
-                    <div class="d-flex justify-content-between align-items-center mb-1">
-                        <span class="text-primary small fw-medium">{{ $conv->interlocutor->name }}</span>
-                        
-                        <small class="text-muted" style="font-size: 0.7rem;">
-                            <i class="bi bi-circle-fill {{ $conv->interlocutor->is_online ? 'text-success' : 'text-secondary' }}" style="font-size: 0.45rem;"></i>
-                            @if($conv->interlocutor->is_online)
-                                En ligne
-                            @else
-                                {{ $conv->interlocutor->last_seen ? $conv->interlocutor->last_seen->diffForHumans() : '' }}
-                            @endif
-                        </small>
-                    </div>
-                    
-                    {{-- Ligne 3 : Aperçu du message --}}
-                    <p class="mb-0 {{ $conv->unread_count > 0 ? 'text-dark fw-medium unread-shimmer' : 'text-muted' }} small">
-                        {{ Str::limit($conv->latest_message?->content ?? '...', 40) }}
-                    </p>
+                <div class="conv-row">
+                  <span class="conv-interlocutor">{{ $conv->interlocutor->name }}</span>
+                  <span class="conv-online">
+                    <span class="dot {{ $conv->interlocutor->is_online ? 'dot-green' : 'dot-gray' }}"></span>
+                    @if($conv->interlocutor->is_online)
+                      En ligne
+                    @else
+                      {{ $conv->interlocutor->last_seen?->diffForHumans() ?? '' }}
+                    @endif
+                  </span>
                 </div>
+                <p class="conv-preview @if($conv->unread_count > 0) unread-text @endif">
+                  {{ Str::limit($conv->latest_message?->content ?? '…', 55) }}
+                </p>
+              </div>
             </a>
-            <hr class="my-0 opacity-25">
-        </div>
-    @empty
-        <div class="text-center py-5 text-muted">
-            <i class="bi bi-gift fs-1"></i>
+          @endif
+        @empty
+          <div class="conv-empty">
+            <i class="bi bi-gift"></i>
             <p>Aucune conversation Échange ou Don</p>
-        </div>
-    @endforelse
-</div>
+          </div>
+        @endforelse
+      </div>
 
-    </div>
+    </div>{{-- /.msg-swipe-inner --}}
+  </div>{{-- /#conversationTabContent --}}
+
 </div>
 @endsection
+
 @push('styles')
 <style>
-    /* Animation de brillance pour les messages non lus */
-.unread-shimmer {
-    position: relative;
-    display: inline-block; /* Important pour l'alignement du dégradé */
-    background: linear-gradient(
-        to right, 
-        #212529 0%,    /* Couleur du texte (sombre) */
-        #212529 40%,   /* Couleur du texte */
-        #e60303 50%,   /* Le reflet brillant (blanc) */
-        #212529 60%,   /* Retour à la couleur du texte */
-        #212529 100%
-    );
-    background-size: 200% auto;
-    background-clip: text;
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    animation: shimmer-text 3s linear infinite;
+:root {
+  --primary: #4f46e5;
+  --primary-soft: rgba(79,70,229,0.07);
+  --danger: #e24b4a;
+  --success: #1d9e75;
+  --muted: #888780;
 }
 
-@keyframes shimmer-text {
-    0% { background-position: 100% 0; }
-    100% { background-position: -100% 0; }
+/* ── Container ── */
+.msg-container {
+  max-width: 680px;
+  margin: 0 auto;
+  background: var(--card-bg) !important;
+  color: var(--text-primary) !important;
+  border: 1px solid var(--border-color);
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 2px 20px rgba(0,0,0,0.07);
 }
 
-/* Optionnel : On accentue le fond pour les non-lus */
-.conversation-item.bg-light {
-    border-left: 4px solid #d90f0f; /* Petite barre à gauche pour marquer le non-lu */
-    background-color: rgba(214, 6, 6, 0.03) !important;
-}
-.badge.bg-danger {
-    animation: pulse-red 2s infinite;
-    box-shadow: 0 0 0 0 rgba(242, 9, 32, 0.7);
+[data-theme="dark"] .msg-container {
+  box-shadow: 0 2px 24px rgba(0,0,0,0.35);
 }
 
-@keyframes pulse-red {
-    0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(220, 53, 69, 0.7); }
-    70% { transform: scale(1); box-shadow: 0 0 0 10px rgba(218, 5, 27, 0); }
-    100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(177, 7, 24, 0); }
+/* ── Header ── */
+.msg-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  background: var(--card-bg) !important;
+  border-bottom: 1px solid var(--border-color);
 }
-    /* Vos styles existants */
-    .conversation-container { 
-        max-width: 700px; 
-        margin: 0 auto; 
-        box-shadow: 0 2px 15px rgba(0,0,0,0.1); 
-        border-radius: 10px; 
-        overflow: hidden; 
-    }
 
-    .conversation-avatar-link {
-        position: relative; 
-        display: block; 
-    }
+.msg-header-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: rgba(79,70,229,0.10);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--primary);
+  font-size: 15px;
+}
 
-    .online-badge {
-        width: 14px;  /* Taille du badge */
-        height: 14px; /* Taille du badge */
-        border: 2px solid #fff !important; /* Bordure blanche pour contraste */
-        box-shadow: 0 0 0 1px rgba(0,0,0,0.2); /* Légère ombre pour le faire ressortir */
-        z-index: 10; /* S'assurer qu'il est au-dessus d'autres éléments */
-        bottom: 0px; /* Positionnement par rapport au coin inférieur droit de l'avatar */
-        right: 0px; 
-    }
+[data-theme="dark"] .msg-header-icon {
+  background: rgba(129,140,248,0.16);
+  color: var(--primary-indigo);
+}
 
-    /* Styles spécifiques pour le glissement (swipe) */
-    .conversation-swipe-container {
-        overflow: hidden; /* Cache les éléments qui dépassent horizontalement */
-        position: relative;
-        height: auto; 
-        min-height: 400px; /* Hauteur minimale pour éviter le collapse */
-    }
+.msg-header-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-primary) !important;
+}
 
-    .conversation-swipe-inner {
-        display: flex; /* Permet aux panneaux d'être côte à côte */
-        width: 200%; /* Contient 2 panneaux de 100% */
-        transition: transform 0.3s ease-in-out; /* Pour l'animation de glissement */
-    }
+/* ── Tabs ── */
+.msg-tabs {
+  display: flex;
+  border-bottom: 1px solid var(--border-color);
+  background: var(--bg-secondary) !important;
+}
 
-    .conversation-list-pane {
-        flex: 0 0 50%; /* Chaque panneau prend 50% de la largeur du .conversation-swipe-inner */
-        max-width: 50%;
-        width: 50%;
-        padding-top: 15px; 
-        background-color: #fff; 
-        overflow-y: auto; 
-        max-height: calc(100vh - 200px); 
-        /* Retiré les styles de positionnement absolu et d'opacité gérés par JS */
-    }
-    
-    .empty-state {
-        padding: 30px; 
-        background-color: #f8f9fa; 
-        border-radius: 8px;
-        margin-top: 20px; 
-        color: #6c757d;
-    }
-    .empty-state i {
-        color: #adb5bd;
-    }
-    .empty-state p {
-        margin-bottom: 15px;
-    }
+.msg-tab {
+  flex: 1;
+  padding: 12px 0;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary) !important;
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+  transition: color 0.2s, border-color 0.2s, background-color .2s;
+}
 
-    @media (max-width: 576px) {
-        .nav-tabs .nav-link {
-            font-size: 0.85rem;
-            padding: 0.75rem 0.5rem;
-        }
-    }
+.msg-tab.active {
+  color: var(--primary-indigo) !important;
+  border-bottom-color: var(--primary-indigo);
+  background: var(--card-bg) !important;
+}
+
+/* ── Swipe ── */
+.msg-swipe-wrap {
+  overflow: hidden;
+  background: var(--card-bg) !important;
+}
+
+.msg-swipe-inner {
+  display: flex;
+  transition: transform 0.3s ease;
+}
+
+.msg-pane {
+  flex: 0 0 100%;
+  min-width: 100%;
+  background: var(--card-bg) !important;
+}
+
+/* ── Conversation item ── */
+.conv-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  text-decoration: none;
+  border-bottom: 1px solid var(--border-color);
+  transition: background 0.15s;
+  position: relative;
+  background: var(--card-bg) !important;
+  color: var(--text-primary) !important;
+}
+
+.conv-item:hover {
+  background: var(--bg-secondary) !important;
+}
+
+.conv-item.unread {
+  border-left: 3px solid var(--danger);
+  background: rgba(226,75,74,0.04) !important;
+}
+
+.conv-item.unread:hover {
+  background: rgba(226,75,74,0.08) !important;
+}
+
+/* ── Avatar ── */
+.conv-avatar-wrap {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.conv-avatar {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid var(--border-color);
+  display: block;
+  background: var(--bg-secondary);
+}
+
+.conv-badge {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  min-width: 18px;
+  height: 18px;
+  border-radius: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 4px;
+  border: 2px solid var(--card-bg);
+  animation: pulse-badge 2s infinite;
+}
+
+@keyframes pulse-badge {
+  0%,100% { box-shadow: 0 0 0 0 rgba(226,75,74,0.4); }
+  70% { box-shadow: 0 0 0 6px rgba(226,75,74,0); }
+}
+
+.conv-status-dot {
+  position: absolute;
+  bottom: 1px;
+  right: 1px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid var(--card-bg);
+}
+
+.conv-status-dot.online {
+  background: var(--success);
+}
+
+.conv-status-dot.offline {
+  background: var(--text-secondary);
+}
+
+/* ── Body ── */
+.conv-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.conv-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 3px;
+  gap: 8px;
+}
+
+.conv-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-primary) !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.conv-title.bold {
+  font-weight: 700;
+}
+
+.conv-time {
+  font-size: 11px;
+  color: var(--text-secondary) !important;
+  flex-shrink: 0;
+}
+
+.conv-interlocutor {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--primary-indigo) !important;
+}
+
+.conv-online {
+  font-size: 11px;
+  color: var(--text-secondary) !important;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.dot-green {
+  background: var(--success);
+}
+
+.dot-gray {
+  background: var(--text-secondary);
+}
+
+.conv-preview {
+  font-size: 12px;
+  color: var(--text-secondary) !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin: 0;
+}
+
+.conv-preview.unread-text {
+  color: var(--text-primary) !important;
+  font-weight: 600;
+}
+
+/* ── Empty state ── */
+.conv-empty {
+  padding: 48px 16px;
+  text-align: center;
+  color: var(--text-secondary) !important;
+  font-size: 14px;
+  background: var(--card-bg) !important;
+}
+
+.conv-empty i {
+  font-size: 32px;
+  display: block;
+  margin-bottom: 10px;
+}
+
+/* ── Dark mode sécurité ── */
+[data-theme="dark"] .msg-container,
+[data-theme="dark"] .msg-header,
+[data-theme="dark"] .msg-tabs,
+[data-theme="dark"] .msg-swipe-wrap,
+[data-theme="dark"] .msg-pane,
+[data-theme="dark"] .conv-item,
+[data-theme="dark"] .conv-empty {
+  background-color: var(--card-bg) !important;
+  color: var(--text-primary) !important;
+  border-color: var(--border-color) !important;
+}
+
+[data-theme="dark"] .msg-tab.active {
+  background-color: #263449 !important;
+}
+
+[data-theme="dark"] .conv-item:hover {
+  background-color: #263449 !important;
+}
+
+/* ── Mobile ── */
+@media (max-width: 576px) {
+  .msg-container {
+    border-radius: 0;
+    box-shadow: none;
+    border-left: none;
+    border-right: none;
+  }
+
+  .msg-tab {
+    font-size: 12px;
+    padding: 11px 0;
+  }
+
+  .conv-avatar {
+    width: 48px;
+    height: 48px;
+  }
+}
 </style>
 @endpush
 
 @push('scripts')
 <script>
-    document.addEventListener('DOMContentLoaded', function() {
-        // Animation des conversations (votre code existant)
-        const conversationWrappers = document.querySelectorAll('.conversation-wrapper');
-        
-        conversationWrappers.forEach(wrapper => {
-            wrapper.addEventListener('mouseenter', function() {
-                this.querySelector('.conversation-item').style.transform = 'translateX(5px)';
-                this.querySelector('.conversation-avatar').style.boxShadow = '0 4px 10px rgba(0,0,0,0.15)';
-            });
-            
-            wrapper.addEventListener('mouseleave', function() {
-                this.querySelector('.conversation-item').style.transform = 'translateX(0)';
-                this.querySelector('.conversation-avatar').style.boxShadow = '0 2px 5px rgba(0,0,0,0.1)';
-            });
+document.addEventListener('DOMContentLoaded', function () {
+  const inner   = document.querySelector('.msg-swipe-inner');
+  const panes   = [...document.querySelectorAll('.msg-pane')];
+  const tabLinks = [...document.querySelectorAll('.msg-tab')];
+  let activeIdx = {{ $activeTab === 'article' ? 0 : 1 }};
+  let startX;
 
-            wrapper.addEventListener('mousedown', function() {
-                this.style.transform = 'scale(0.98)';
-            });
-            
-            wrapper.addEventListener('mouseup', function() {
-                this.style.transform = 'scale(1)';
-            });
-        });
+  function goTo(idx, animate = true) {
+    activeIdx = idx;
+    inner.style.transition = animate ? 'transform 0.3s ease' : 'none';
+    inner.style.transform  = `translateX(-${activeIdx * 100}%)`;
+    tabLinks.forEach((t, i) => t.classList.toggle('active', i === activeIdx));
+    const newUrl = activeIdx === 0
+      ? "{{ route('messages.index', ['tab' => 'article']) }}"
+      : "{{ route('messages.index', ['tab' => 'echange']) }}";
+    window.history.replaceState({}, '', newUrl);
+  }
 
-        // --- Logique de Swipe pour les onglets ---
-        const conversationTabContent = document.getElementById('conversationTabContent');
-        const conversationSwipeInner = conversationTabContent.querySelector('.conversation-swipe-inner'); // Obtenez le conteneur interne
-        const articleTabPane = document.getElementById('articles');
-        const exchangeTabPane = document.getElementById('echanges');
+  goTo(activeIdx, false);
 
-        let startX;
-        let activeTabIndex = "{{ $activeTab }}" === 'article' ? 0 : 1;
-        const panes = [articleTabPane, exchangeTabPane];
+  tabLinks.forEach((tab, i) => {
+    tab.addEventListener('click', e => { e.preventDefault(); goTo(i); });
+  });
 
-        function setTransform(animate = true) {
-            if (animate) {
-                conversationSwipeInner.style.transition = 'transform 0.3s ease-in-out';
-            } else {
-                conversationSwipeInner.style.transition = 'none';
-            }
-            conversationSwipeInner.style.transform = `translateX(${-activeTabIndex * 50}%)`; // 50% car 2 panneaux dans 200%
-            updateActiveTabClasses(); // Assurez-vous que les classes actives sont à jour
-        }
-
-        // Fonction pour mettre à jour les classes 'active' sur les liens d'onglets
-        function updateActiveTabLinks(index) {
-            document.querySelectorAll('#conversationTabs .nav-link').forEach((link, i) => {
-                if (i === index) {
-                    link.classList.add('active');
-                    link.setAttribute('aria-selected', 'true');
-                } else {
-                    link.classList.remove('active');
-                    link.setAttribute('aria-selected', 'false');
-                }
-            });
-        }
-        
-        // Fonction pour mettre à jour les classes 'active' sur les panneaux
-        function updateActiveTabClasses() {
-            panes.forEach((pane, i) => {
-                if (i === activeTabIndex) {
-                    pane.classList.add('show', 'active');
-                } else {
-                    pane.classList.remove('show', 'active');
-                }
-            });
-        }
-
-        // Initialisation de la position et des classes
-        setTransform(false); // Pas d'animation au chargement
-        updateActiveTabLinks(activeTabIndex); // Mettre à jour les onglets de navigation
-
-        // Fonction pour activer un onglet
-        function activateTab(index) {
-            activeTabIndex = index;
-            setTransform(); 
-            updateActiveTabLinks(index);
-            updateUrlForActiveTab();
-        }
-
-        // Écouteurs de clic sur les onglets
-        document.getElementById('articles-tab').addEventListener('click', function(e) {
-            e.preventDefault();
-            activateTab(0);
-        });
-
-        document.getElementById('echanges-tab').addEventListener('click', function(e) {
-            e.preventDefault();
-            activateTab(1);
-        });
-
-        // Gestion du swipe tactile
-        conversationSwipeInner.addEventListener('touchstart', (e) => {
-            startX = e.touches[0].clientX;
-            conversationSwipeInner.style.transition = 'none'; // Désactiver la transition pendant le glisser
-        });
-
-        conversationSwipeInner.addEventListener('touchmove', (e) => {
-            if (startX === undefined) return;
-            const currentX = e.touches[0].clientX;
-            const diffX = currentX - startX;
-            
-            let newTranslate = -activeTabIndex * 50 + (diffX / conversationTabContent.offsetWidth) * 50;
-
-            if (newTranslate > 0) newTranslate = 0; 
-            if (newTranslate < -(panes.length -1) * 50) newTranslate = -(panes.length -1) * 50; 
-            
-            conversationSwipeInner.style.transform = `translateX(${newTranslate}%)`;
-        });
-
-        conversationSwipeInner.addEventListener('touchend', (e) => {
-            if (startX === undefined) return;
-            const endX = e.changedTouches[0].clientX;
-            const diffX = endX - startX;
-            startX = undefined;
-            conversationSwipeInner.style.transition = 'transform 0.3s ease-in-out'; // Réactiver la transition
-
-            const threshold = 50; // Distance en pixels pour déclencher le changement d'onglet
-
-            if (diffX > threshold && activeTabIndex > 0) { // Swipe vers la droite
-                activateTab(activeTabIndex - 1);
-            } else if (diffX < -threshold && activeTabIndex < panes.length - 1) { // Swipe vers la gauche
-                activateTab(activeTabIndex + 1);
-            } else {
-                setTransform(); // Retour à la position de l'onglet actif si pas assez swipé
-            }
-        });
-
-        // Met à jour l'URL sans recharger la page
-        function updateUrlForActiveTab() {
-            let newUrl;
-            if (activeTabIndex === 0) {
-                newUrl = "{{ route('messages.index', ['tab' => 'article']) }}";
-            } else {
-                newUrl = "{{ route('messages.index', ['tab' => 'echange']) }}";
-            }
-            window.history.pushState({}, '', newUrl);
-        }
-    });
+  inner.addEventListener('touchstart', e => { startX = e.touches[0].clientX; });
+  inner.addEventListener('touchmove',  e => {
+    if (startX === undefined) return;
+    const dx = e.touches[0].clientX - startX;
+    const base = -activeIdx * 100;
+    const shift = (dx / inner.parentElement.offsetWidth) * 100;
+    const clamped = Math.max(-(panes.length - 1) * 100, Math.min(0, base + shift));
+    inner.style.transition = 'none';
+    inner.style.transform  = `translateX(${clamped}%)`;
+  });
+  inner.addEventListener('touchend', e => {
+    const dx = e.changedTouches[0].clientX - startX;
+    startX = undefined;
+    if (dx < -50 && activeIdx < panes.length - 1) goTo(activeIdx + 1);
+    else if (dx > 50 && activeIdx > 0) goTo(activeIdx - 1);
+    else goTo(activeIdx);
+  });
+});
 </script>
 @endpush

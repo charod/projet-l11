@@ -2,25 +2,51 @@
 <html lang="fr">
 
 <head>
-    <meta charset="utf-8">
-    <meta http-equiv="X-UA-Compatible" content="IE=edge">
-    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
-    <meta name="description" content="">
-    <meta name="author" content="">
-    <meta name="csrf-token" content="{{ csrf_token() }}">
+        @cookieconsentscripts 
+  <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
 
-@section('meta_tags')
-    @if(isset($article))
-        <meta property="og:title" content="{{ $article->title }}" />
-        <meta property="og:description" content="{{ Str::limit($article->description, 150) }}" />
-        <meta property="og:url" content="{{ url()->current() }}" />
-        @if($article->photos->isNotEmpty())
-            <meta property="og:image" content="{{ asset('storage/' . $article->photos->first()->url) }}" />
-        @else
-            <meta property="og:image" content="{{ asset('images/default-placeholder.jpg') }}" />
-        @endif
-    @endif
-@endsection
+<meta name="description" content="L'OkazDuCoin - Le coin des bonnes affaires, ventes, échanges et dons près de chez vous.">
+<meta name="author" content="">
+<meta name="csrf-token" content="{{ csrf_token() }}">
+@php
+    $defaultTitle = "L'OkazDuCoin";
+    $defaultDescription = "L'OkazDuCoin - Le coin des bonnes affaires, ventes, échanges et dons près de chez vous.";
+    $defaultImage = url('assets/images/1.png');
+
+    $metaTitle = trim($__env->yieldContent('meta_title')) ?: $defaultTitle;
+    $metaDescription = trim($__env->yieldContent('meta_description')) ?: $defaultDescription;
+    $metaImage = trim($__env->yieldContent('meta_image')) ?: $defaultImage;
+    $metaUrl = trim($__env->yieldContent('meta_url')) ?: url()->current();
+@endphp
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+
+<meta name="description" content="{{ $metaDescription }}">
+<meta name="author" content="">
+<meta name="csrf-token" content="{{ csrf_token() }}">
+
+<title>{{ $metaTitle }}</title>
+
+<link rel="icon" type="image/png" sizes="32x32" href="{{ $defaultImage }}">
+<link rel="shortcut icon" href="{{ $defaultImage }}">
+<link rel="apple-touch-icon" sizes="180x180" href="{{ $defaultImage }}">
+
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="L'OkazDuCoin">
+<meta property="og:title" content="{{ $metaTitle }}">
+<meta property="og:description" content="{{ $metaDescription }}">
+<meta property="og:url" content="{{ $metaUrl }}">
+<meta property="og:image" content="{{ $metaImage }}">
+<meta property="og:image:secure_url" content="{{ $metaImage }}">
+<meta property="og:image:alt" content="{{ $metaTitle }}">
+
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{{ $metaTitle }}">
+<meta name="twitter:description" content="{{ $metaDescription }}">
+<meta name="twitter:image" content="{{ $metaImage }}">
+<meta name="twitter:image:alt" content="{{ $metaTitle }}">
 
     <link href="https://fonts.googleapis.com/css?family=Poppins:100,200,300,400,500,600,700,800,900&display=swap" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -46,72 +72,551 @@
     <link href="{{ asset('assets/css/font-awesome.css') }}" rel="stylesheet">
     <link href="{{ asset('assets/css/templatemo-klassy-cafe.css') }}" rel="stylesheet">
     <link href="{{ asset('css/sb-admin-2.min.css') }}" rel="stylesheet">
+<style>
+    /* --- VARIABLES GLOBALES --- */
+    :root {
+        --primary-indigo: #4f46e5;      /* Indigo principal */
+        --deep-indigo: #e65c4f;         /* Indigo nuit (Textes & Headers) */
+        --secondary-emerald: #10b981;   /* Émeraude (Actions positives) */
+        --lb-gray: #64748b;             /* Gris ardoise (Textes secondaires) */
+        --light-bg: #ffffff;
+    }
 
-    <style>
-        .site-footer {
-            background-color: #e74545;
-            color: #fff;
-            padding: 20px 0;
-            margin-top: auto;
-        }
-        .site-footer .logo img {
-            max-height: 40px;
-        }
-        #map-container {
-            margin-top: 2rem;
-        }
-        #map {
-            height: 400px;
-            width: 100%;
-            border-radius: 0 0 0.75rem 0.75rem;
-            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
-        }
-        /* Début : Styles pour le nouveau menu du bas */
-        .fixed-bottom-nav {
-            position: fixed;
-            bottom: 0;
-            left: 0;
-            width: 100%;
-            background-color: rgb(255, 255, 255);
-            box-shadow: 0 -2px 10px rgba(0,0,0,0.1);
-            z-index: 1000;
-            display: flex;
-            justify-content: space-around;
-            padding: 10px 0;
-        }
-        .fixed-bottom-nav .nav-item {
-            text-align: center;
-            width: 33.33%;
-        }
-        .fixed-bottom-nav .nav-link {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            color: #c20303;
-            text-decoration: none;
-            font-size: 0.8rem;
-        }
-        .fixed-bottom-nav .nav-link .icon {
-            font-size: 1.5rem;
-            margin-bottom: 5px;
-        }
-        /* Augmenter le padding du body pour que le contenu ne soit pas masqué par le menu fixe */
-        body {
-            padding-bottom: 70px; /* Ajustez cette valeur si nécessaire */
-        }
-        /* Fin : Styles pour le nouveau menu du bas */
- .custom-arrow-icon {
-    font-size: 2rem; /* Rend l'icône plus grosse */
-    border: 2px solid rgb(186, 66, 66); /* Ajoute une bordure carrée */
-    padding: 5px; /* Ajoute de l'espace autour de l'icône */
-    border-radius: 5px; /* Ajoute des coins légèrement arrondis */
+    /* BARRE DE NAVIGATION BASSE */
+    .fixed-bottom-nav {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        width: 100%;
+        height: 75px;
+        z-index: 1040;
+        background-color: var(--light-bg) !important;
+        box-shadow: 0 -4px 15px rgba(30, 27, 75, 0.08); 
+        border-top: 1px solid #f1f5f9;
+        padding: 10px 0;
+    }
+
+    .nav-item {
+        flex: 1;
+        text-align: center;
+    }
+
+    /* Liens et Icônes */
+    .fixed-bottom-nav .nav-link {
+        color: var(--lb-gray) !important; /* Gris par défaut pour le repos visuel */
+        text-decoration: none;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        transition: all 0.2s ease;
+    }
+
+    .fixed-bottom-nav .nav-link i {
+        font-size: 1.3rem;
+        margin-bottom: 2px;
+    }
+
+    /* État actif ou survolé : Indigo */
+    .fixed-bottom-nav .nav-link:hover,
+    .fixed-bottom-nav .nav-link.active {
+        color: var(--primary-indigo) !important;
+        transform: translateY(-2px);
+    }
+
+    .nav-label {
+        font-size: 0.7rem;
+        font-weight: 600;
+        display: block;
+    }
+
+    /* BOUTON VENDRE (Cercle Émeraude) */
+    .publish-circle {
+        width: 50px;
+        height: 50px;
+        background-color: var(--secondary-emerald) !important;
+        border-radius: 50%;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        margin-top: -30px; /* Effet flottant */
+        border: 4px solid white;
+        box-shadow: 0 4px 12px rgba(16, 185, 129, 0.3);
+        transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    }
+
+    .publish-circle i {
+        color: white !important;
+        font-size: 1.3rem !important;
+        margin-bottom: 0 !important; /* Reset du margin des autres icônes */
+    }
+.app-premium-icon-btn {
+    width: 42px;
+    height: 42px;
+    border-radius: 15px;
+    background: var(--card-bg);
+    color: var(--text-primary);
+    border: 1px solid var(--border-color) !important;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+    .publish-circle:hover {
+        transform: scale(1.1) rotate(90deg);
+    }
+
+    .publish-label {
+        color: var(--secondary-emerald) !important;
+        font-size: 0.7rem;
+        font-weight: 700;
+        margin-top: 4px;
+        display: block;
+    }
+
+    /* Bordure active Avatar */
+    .border-active {
+        border: 2px solid var(--primary-indigo) !important;
+    }
+
+    /* FOOTER & AUTRES ÉLÉMENTS DU TEMPLATE */
+    .site-footer {
+        background-color: #f8fafc;
+        color: var(--deep-indigo);
+        padding: 40px 0 20px 0;
+        border-top: 1px solid #e2e8f0;
+    }
+
+    .site-footer ul li a:hover {
+        color: var(--primary-indigo) !important;
+        text-decoration: underline !important;
+    }
+
+    body {
+        padding-bottom: 85px; /* Espace pour la barre */
+     background-color: var(--bg-primary);
+    }
+   .rounded-top-5 { border-radius: 2.5rem 2.5rem 0 0 !important; }
+
+/* Barre de drag */
+.drag-handle-container {
+    padding: 12px 0;
+    display: flex;
+    justify-content: center;
+}
+.drag-handle {
+    width: 45px;
+    height: 5px;
+    background: #e2e8f0;
+    border-radius: 10px;
 }
 
-.back-arrow-link {
-    color: rgb(242, 9, 9); /* S'assure que la flèche et le carré sont noirs */
-    text-decoration: none;
+/* Grille et Cartes */
+.explorer-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
 }
-    </style>
+
+.explorer-card {
+    display: flex;
+    align-items: center;
+    padding: 16px;
+    background: #f8fafc;
+    border-radius: 20px;
+    text-decoration: none !important;
+    transition: all 0.3s ease;
+    border: 1px solid transparent;
+}
+
+.explorer-card:hover, .explorer-card:active {
+    background: #ffffff;
+    border-color: #e2e8f0;
+    transform: scale(0.98);
+    box-shadow: 0 10px 20px rgba(0,0,0,0.05);
+}
+
+/* Icones avec ombres colorées */
+.explorer-icon-wrapper {
+    width: 52px;
+    height: 52px;
+    border-radius: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.3rem;
+    color: white;
+    margin-right: 16px;
+}
+
+.shadow-indigo { box-shadow: 0 8px 15px rgba(79, 70, 229, 0.25); }
+.shadow-warning { box-shadow: 0 8px 15px rgba(255, 193, 7, 0.25); }
+.shadow-success { box-shadow: 0 8px 15px rgba(25, 135, 84, 0.25); }
+
+/* Texte */
+.explorer-content {
+    display: flex;
+    flex-direction: column;
+}
+
+.explorer-title {
+    color: var(--indigo-night);
+    font-weight: 700;
+    font-size: 1.1rem;
+    line-height: 1.2;
+}
+
+.explorer-desc {
+    color: #64748b;
+    font-size: 0.85rem;
+}
+
+.explorer-arrow {
+    margin-left: auto;
+    color: #cbd5e1;
+    font-size: 1.2rem;
+}
+
+/* Bouton fermer personnalisé */
+.btn-close-custom {
+    border: none;
+    background: #f1f5f9;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #64748b;
+    font-size: 0.8rem;
+    transition: all 0.2s;
+}
+.btn-close-custom:hover { background: #e2e8f0; }
+
+html, body {
+    margin: 0;
+    padding: 0;
+}
+
+#top {
+    margin-top: 0 !important;
+    padding-top: 0 !important;
+}
+
+#top .container-fluid,
+#top .row,
+#top .col-lg-4,
+#top .left-content,
+#top .inner-content {
+    margin-top: 0 !important;
+    padding-top: 0 !important;
+}
+
+#top .left-content {
+    min-height: 220px; /* desktop */
+    padding: 30px 20px !important;
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
+}
+#top .left-content .inner-content {
+    position: static !important;
+    transform: none !important;
+}
+/* HERO MODERNE */
+.hero-modern {
+    width: 100%;
+    padding: 40px 20px 30px;
+    background: linear-gradient(135deg, #fb6356 0%, #f87171 100%);
+    position: relative;
+    overflow: hidden;
+}
+.hero-modern {
+    border-radius: 0 0 30px 30px;
+}
+/* effet léger premium */
+.hero-modern::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle at 80% 20%, rgba(255,255,255,0.15), transparent 40%);
+}
+
+/* contenu centré */
+.hero-content {
+    max-width: 600px;
+    margin: 0 auto;
+    text-align: center;
+    position: relative;
+    z-index: 2;
+}
+
+/* titre */
+.hero-title {
+    font-family: 'Dancing Script', cursive;
+    font-size: 42px;
+    color: white;
+    margin-bottom: 8px;
+    font-weight: 700;
+}
+
+/* sous titre */
+.hero-subtitle {
+    font-size: 14px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: rgba(255,255,255,0.85);
+    margin: 0;
+}
+@media (max-width: 768px) {
+    .hero-modern {
+        padding: 30px 15px 25px;
+    }
+
+    .hero-title {
+        font-size: 32px;
+    }
+
+    .hero-subtitle {
+        font-size: 12px;
+    }
+}
+/* Theme sombre */
+:root {
+    --bg-primary: #ffffff;
+    --bg-secondary: #f8fafc;
+
+    --text-primary: #0f172a;
+    --text-secondary: #64748b;
+
+    --card-bg: #ffffff;
+
+    --border-color: #e2e8f0;
+
+    --primary-indigo: #4f46e5;
+}
+
+[data-theme="dark"] {
+
+    --bg-primary: #0f172a;
+    --bg-secondary: #111827;
+
+    --text-primary: #f8fafc;
+    --text-secondary: #94a3b8;
+
+    --card-bg: #1e293b;
+
+    --border-color: #334155;
+
+    --primary-indigo: #818cf8;
+}
+
+/* GLOBAL */
+
+body {
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    transition:
+        background 0.25s ease,
+        color 0.25s ease;
+}
+
+.card {
+    background: var(--card-bg);
+    border-color: var(--border-color);
+}
+
+.text-muted {
+    color: var(--text-secondary) !important;
+}
+* {
+    transition:
+        background-color .25s ease,
+        color .25s ease,
+        border-color .25s ease;
+}
+/* DARK MODE FIX GLOBAL */
+[data-theme="dark"] body,
+[data-theme="dark"] .main-content {
+    background: var(--bg-primary) !important;
+    color: var(--text-primary) !important;
+}
+
+[data-theme="dark"] .container,
+[data-theme="dark"] .container-fluid {
+    background: transparent !important;
+}
+
+/* Corrige les blocs blancs Bootstrap */
+[data-theme="dark"] .bg-white,
+[data-theme="dark"] .bg-light,
+[data-theme="dark"] .site-footer,
+[data-theme="dark"] footer {
+    background: var(--bg-secondary) !important;
+    color: var(--text-primary) !important;
+}
+
+/* Cards articles / partial_card */
+[data-theme="dark"] .card,
+[data-theme="dark"] .article-card,
+[data-theme="dark"] .product-card,
+[data-theme="dark"] .listing-card,
+[data-theme="dark"] .partial-card {
+    background: var(--card-bg) !important;
+    color: var(--text-primary) !important;
+    border-color: var(--border-color) !important;
+}
+
+/* Textes dans les cards */
+[data-theme="dark"] .card *,
+[data-theme="dark"] .article-card *,
+[data-theme="dark"] .product-card *,
+[data-theme="dark"] .listing-card * {
+    color: inherit;
+}
+
+[data-theme="dark"] .text-dark,
+[data-theme="dark"] .fw-bold,
+[data-theme="dark"] h1,
+[data-theme="dark"] h2,
+[data-theme="dark"] h3,
+[data-theme="dark"] h4,
+[data-theme="dark"] h5,
+[data-theme="dark"] h6 {
+    color: var(--text-primary) !important;
+}
+
+[data-theme="dark"] .text-muted {
+    color: var(--text-secondary) !important;
+}
+
+/* Images : ne pas appliquer de fond blanc autour */
+[data-theme="dark"] img {
+    background: transparent !important;
+}
+
+/* Footer bas */
+[data-theme="dark"] .fixed-bottom-nav {
+    background: #111827 !important;
+    border-top-color: var(--border-color) !important;
+}
+
+[data-theme="dark"] .fixed-bottom-nav .nav-link {
+    color: var(--text-secondary) !important;
+}
+
+[data-theme="dark"] .fixed-bottom-nav .nav-link.active {
+    color: var(--primary-indigo) !important;
+}
+.bg-surface {
+    background: var(--card-bg) !important;
+}
+
+.text-primary-theme {
+    color: var(--text-primary) !important;
+}
+
+.border-theme {
+    border-color: var(--border-color) !important;
+}
+/* DARK MODE - OVERRIDE FINAL */
+[data-theme="dark"] body,
+[data-theme="dark"] main,
+[data-theme="dark"] .main-content {
+    background: var(--bg-primary) !important;
+    color: var(--text-primary) !important;
+}
+
+/* Header / navbar */
+[data-theme="dark"] header,
+[data-theme="dark"] .navbar,
+[data-theme="dark"] .bg-white {
+    background: var(--bg-secondary) !important;
+    color: var(--text-primary) !important;
+    border-color: var(--border-color) !important;
+}
+
+/* Barre du bas */
+[data-theme="dark"] .fixed-bottom-nav {
+    background: var(--bg-secondary) !important;
+    border-top-color: var(--border-color) !important;
+}
+
+/* Bouton vendre cercle */
+[data-theme="dark"] .publish-circle {
+    border-color: var(--bg-secondary) !important;
+}
+
+/* Footer */
+[data-theme="dark"] .site-footer,
+[data-theme="dark"] footer {
+    background: var(--bg-secondary) !important;
+    color: var(--text-primary) !important;
+    border-color: var(--border-color) !important;
+}
+
+/* Cartes / blocs blancs */
+[data-theme="dark"] .card,
+[data-theme="dark"] .explorer-card,
+[data-theme="dark"] .product-item-container,
+[data-theme="dark"] .dropdown-menu,
+[data-theme="dark"] .modal-content,
+[data-theme="dark"] .list-group-item,
+[data-theme="dark"] .chat-v2-panel {
+    background: var(--card-bg) !important;
+    color: var(--text-primary) !important;
+    border-color: var(--border-color) !important;
+}
+
+/* Hover explorer */
+[data-theme="dark"] .explorer-card:hover,
+[data-theme="dark"] .explorer-card:active {
+    background: #263449 !important;
+    border-color: var(--border-color) !important;
+}
+
+/* Textes */
+[data-theme="dark"] .text-dark,
+[data-theme="dark"] .explorer-title,
+[data-theme="dark"] .dropdown-item,
+[data-theme="dark"] .nav-link {
+    color: var(--text-primary) !important;
+}
+
+[data-theme="dark"] .text-muted,
+[data-theme="dark"] .explorer-desc {
+    color: var(--text-secondary) !important;
+}
+
+/* Inputs */
+[data-theme="dark"] input,
+[data-theme="dark"] textarea,
+[data-theme="dark"] select,
+[data-theme="dark"] .form-control,
+[data-theme="dark"] .form-select,
+[data-theme="dark"] .input-group-text {
+    background: #111827 !important;
+    color: var(--text-primary) !important;
+    border-color: var(--border-color) !important;
+}
+
+[data-theme="dark"] input::placeholder,
+[data-theme="dark"] textarea::placeholder {
+    color: #94a3b8 !important;
+}
+
+/* Boutons gris/blancs */
+[data-theme="dark"] .btn-light,
+[data-theme="dark"] .btn-white,
+[data-theme="dark"] .btn-close-custom {
+    background: #1e293b !important;
+    color: var(--text-primary) !important;
+    border-color: var(--border-color) !important;
+}
+
+/* Images */
+[data-theme="dark"] img {
+    background: transparent !important;
+}
+</style>
 
     <title>@yield('title', 'L\'okazcoin - Le coin des bonnes affaires')</title>
 
@@ -119,352 +624,412 @@
 </head>
 
 <body class="d-flex flex-column min-vh-100">
-<header class="header-area header-sticky">
-    @if (session('success'))
-    <div class="alert alert-success alert-dismissible fade show" role="alert">
-        {{ session('success') }}
-        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-    </div>
-@endif
+<header class="navbar fixed-top bg-white shadow-sm border-bottom"
+        style="z-index: 1030;">
 
-@if (session('info'))
-    <div class="alert alert-info alert-dismissible fade show" role="alert">
-        {{ session('info') }}
-        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-    </div>
-@endif
+    <div class="container px-2 px-md-4 py-2">
+        <div class="d-grid align-items-center w-100"
+             style="grid-template-columns: 48px 1fr 48px;">
 
-@if (session('warning'))
-    <div class="alert alert-warning alert-dismissible fade show" role="alert">
-        {{ session('warning') }}
-        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-    </div>
-@endif
-
-@if (session('error'))
-    <div class="alert alert-danger alert-dismissible fade show" role="alert">
-        {{ session('error') }}
-        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-    </div>
-@endif
-
-{{-- Pour les erreurs de validation de formulaire Laravel --}}
-@if ($errors->any())
-    <div class="alert alert-danger alert-dismissible fade show" role="alert">
-        <ul>
-            @foreach ($errors->all() as $error)
-                <li>{{ $error }}</li>
-            @endforeach
-        </ul>
-        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-    </div>
-@endif
-     <a href="javascript:history.back()" class="back-arrow-link d-flex align-items-center me-3">
-                      <i class="bi bi-arrow-left custom-arrow-icon"></i>
-                    </a>
-     <div class="container">
-        <div class="row">
-            <div class="col-12">
- <nav class="navbar navbar-expand-lg navbar-light bg-light main-nav">
-    <div class="container-fluid">
-        <a class="navbar-brand logo" href="{{ url('/') }}">
-            <img src="{{ asset('assets/images/okazcoin.png') }}"
-                 alt="Logo Okazcoin"
-                 style="width: 200px; height: auto; background-color: white; padding: 2px;">
-        </a>
-
-        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
-            <span class="navbar-toggler-icon"></span>
-        </button>
-
-        <div class="collapse navbar-collapse justify-content-end" id="navbarNav">
-            <ul class="navbar-nav d-flex align-items-center">
-                @auth
-                <li class="nav-item dropdown no-arrow mx-1">
-                    <a class="nav-link dropdown-toggle" href="#" id="alertsDropdown" role="button" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
-                        <i class="fas fa-bell fa-fw"></i>
-                        @if(isset($navbarNotifications) && $navbarNotifications->count() > 0)
-                            <span class="badge badge-danger badge-counter">{{ $navbarNotifications->count() }}</span>
-                        @endif
-                    </a>
-                    <div class="dropdown-list dropdown-menu dropdown-menu-right shadow animated--grow-in" aria-labelledby="alertsDropdown">
-                        <h6 class="dropdown-header">Centre d'alertes</h6>
-                        @forelse ($navbarNotifications as $notification)
-                            @php
-                                $route = '#';
-                                $icon = 'fas fa-info-circle';
-                                $message = 'Nouvelle notification';
-                                $bgColor = 'bg-primary';
-
-                                $data = $notification->data;
-                                $conversationId = $data['conversation_id'] ?? null;
-                                $conversationRouteName = $data['conversation_route_name'] ?? 'messages.show_conversation';
-
-                                if ($notification->type === 'App\Notifications\MessageReceived') {
-                                    if (isset($data['type'])) {
-                                        if ($data['type'] === 'article_message') {
-                                            $route = $conversationId ? route($conversationRouteName, ['conversation' => $conversationId]) : '#';
-                                            $icon = 'fas fa-comment-alt';
-                                            $message = 'Nouveau message de ' . ($data['sender_name'] ?? 'Inconnu') . ' concernant l\'article : ' . ($data['article_name'] ?? 'N/A');
-                                        } elseif ($data['type'] === 'echange_message') {
-                                            $route = $conversationId ? route($conversationRouteName, ['conversation' => $conversationId]) : '#';
-                                            $icon = 'fas fa-exchange-alt';
-                                            $message = 'Nouveau message de ' . ($data['sender_name'] ?? 'Inconnu') . ' concernant l\'échange : ' . ($data['echange_name'] ?? 'N/A');
-                                            $bgColor = 'bg-info';
-                                        } else {
-                                            $route = $conversationId ? route($conversationRouteName, ['conversation' => $conversationId]) : '#';
-                                            $icon = 'fas fa-envelope';
-                                            $message = 'Nouveau message de ' . ($data['sender_name'] ?? 'Inconnu');
-                                        }
-                                    }
-                                } elseif ($notification->type === 'App\Notifications\NewDisputeNotification') {
-                                    $route = route('disputes.show', $data['dispute_id']);
-                                    $icon = 'fas fa-exclamation-triangle';
-                                    $bgColor = 'bg-warning';
-                                    $message = 'Nouveau litige créé';
-                                } elseif ($notification->type === 'App\Notifications\DisputeResolvedNotification') {
-                                    $route = route('disputes.show', $data['dispute_id']);
-                                    $icon = 'fas fa-check-circle';
-                                    $bgColor = 'bg-success';
-                                    $message = 'Litige résolu';
-                                }
-                            @endphp
-                            <a class="dropdown-item d-flex align-items-center" href="{{ $route }}">
-                                <div class="mr-3">
-                                    <div class="icon-circle {{ $bgColor }}">
-                                        <i class="{{ $icon }} text-white"></i>
-                                    </div>
-                                </div>
-                                <div>
-                                    <div class="small text-gray-500">{{ \Carbon\Carbon::parse($notification->created_at)->translatedFormat('d F Y') }}</div>
-                                    <span class="font-weight-bold">{{ $message }}</span>
-                                </div>
-                            </a>
-                        @empty
-                            <a class="dropdown-item text-center small text-gray-500">Aucune notification</a>
-                        @endforelse
-                        <a class="dropdown-item text-center small text-gray-500" href="{{ route('notifications.index') }}">Voir toutes les alertes</a>
-                    </div>
-                </li>
-                @endauth
-                {{-- <li class="nav-item">
-                    <a class="nav-link" href="/mon-compte">Mon Compte</a>
-                </li> --}}
-            </ul>
-        </div>
-    </div>
-</nav>
+            {{-- GAUCHE : DARK MODE --}}
+            <div class="d-flex justify-content-start">
+                <button id="theme-toggle"
+                        class="app-premium-icon-btn border-0"
+                        type="button">
+                    <i class="bi bi-moon-stars-fill"></i>
+                </button>
             </div>
+
+            {{-- CENTRE : LOGO --}}
+            <div class="text-center">
+                <a href="{{ url('/') }}"
+                   class="text-decoration-none d-inline-block">
+
+                    <span style="
+                        font-size: 22px;
+                        font-weight: 900;
+                        letter-spacing: -1px;
+                        background: linear-gradient(90deg, #ff6a00, #ff3c3c);
+                        -webkit-background-clip: text;
+                        -webkit-text-fill-color: transparent;
+                    ">
+                        L'OkazDuCoin
+                    </span>
+
+                </a>
+            </div>
+
+            {{-- DROITE : CLOCHE --}}
+            <div class="d-flex justify-content-end">
+                @auth
+                    <div class="dropdown">
+
+                        <a class="nav-link p-0 position-relative"
+                           href="#"
+                           role="button"
+                           data-bs-toggle="dropdown"
+                           aria-expanded="false">
+
+                            <i class="bi bi-bell-fill fs-4 text-dark"></i>
+
+                            @if($notificationCount > 0)
+                                <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill"
+                                      style="font-size: 0.65rem; background-color: #ef4444;">
+                                    {{ $notificationCount > 99 ? '99+' : $notificationCount }}
+                                    <span class="visually-hidden">notifications non lues</span>
+                                </span>
+                            @endif
+                        </a>
+
+                        <div class="dropdown-menu dropdown-menu-end shadow-lg border-0 rounded-4 p-0 mt-3"
+                             style="
+                                width: 340px;
+                                max-height: 70vh;
+                                overflow-y: auto;
+                                background: var(--card-bg);
+                             ">
+
+                            <div class="dropdown-header text-white rounded-top-4 py-3 px-4"
+                                 style="background: linear-gradient(135deg, var(--primary-indigo), #6366f1);">
+
+                                <h6 class="mb-0 fw-bold">Notifications</h6>
+
+                                <small class="opacity-75">
+                                    {{ $notificationCount }} non lue{{ $notificationCount > 1 ? 's' : '' }}
+                                </small>
+                            </div>
+
+                            @forelse($navbarNotifications as $notification)
+                                @php
+                                    $icon = 'bi bi-info-circle';
+                                    $message = 'Nouvelle notification';
+                                    $bgColor = 'background-color:#eef2ff;color:#4f46e5;';
+
+                                    $data = $notification->data ?? [];
+
+                                    if ($notification->type === 'App\Notifications\MessageReceived') {
+                                        $icon = 'bi bi-chat-left-text';
+                                        $message = 'De ' . ($data['sender_name'] ?? 'Inconnu') . ' : ' . ($data['article_name'] ?? $data['echange_name'] ?? 'Message');
+                                    } elseif ($notification->type === 'App\Notifications\NewDisputeNotification') {
+                                        $icon = 'bi bi-exclamation-triangle';
+                                        $bgColor = 'background-color:#fff1f2;color:#e11d48;';
+                                        $message = 'Nouveau litige créé';
+                                    } elseif ($notification->type === 'App\Notifications\DisputeResolvedNotification') {
+                                        $icon = 'bi bi-check-circle';
+                                        $bgColor = 'background-color:#ecfdf5;color:#10b981;';
+                                        $message = 'Litige résolu';
+                                    }
+                                @endphp
+
+                                <a href="{{ route('notifications.read', $notification->id) }}"
+                                   class="dropdown-item d-flex align-items-start gap-3 py-3 border-bottom">
+
+                                    <div class="flex-shrink-0">
+                                        <div class="rounded-circle d-flex align-items-center justify-content-center"
+                                             style="width: 40px; height: 40px; {{ $bgColor }}">
+                                            <i class="{{ $icon }} fs-5"></i>
+                                        </div>
+                                    </div>
+
+                                    <div class="flex-grow-1">
+                                        <p class="mb-1 small fw-medium text-wrap"
+                                           style="color: var(--text-primary);">
+                                            {{ $message }}
+                                        </p>
+
+                                        <small class="text-muted small">
+                                            {{ $notification->created_at->diffForHumans() }}
+                                        </small>
+                                    </div>
+                                </a>
+                            @empty
+                                <div class="dropdown-item text-center py-5 text-muted">
+                                    <i class="bi bi-bell-slash fs-2 mb-2 d-block opacity-25"></i>
+                                    <p class="mb-0 small">Aucune notification</p>
+                                </div>
+                            @endforelse
+
+                            <a href="{{ route('notifications.index') }}"
+                               class="dropdown-item text-center py-3 border-top fw-bold small"
+                               style="color: var(--primary-indigo); background: var(--bg-secondary);">
+                                Voir toutes les notifications
+                            </a>
+
+                        </div>
+                    </div>
+                @endauth
+
+                @guest
+                    <a href="{{ route('login') }}"
+                       class="btn btn-outline-primary rounded-pill px-3">
+                        Connexion
+                    </a>
+                @endguest
+            </div>
+
         </div>
     </div>
 </header>
 
-    <div id="top">
-        <div class="container-fluid">
-            <div class="row">
-                <div class="col-lg-4">
-                    <div class="left-content">
-                        <div class="inner-content">
-                            <h4>L'OkazDuCoin</h4>
-                            <h6>Le Coin des bonnes Affaires</h6>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
+<div id="top" class="hero-modern">
+    <div class="hero-content">
+        <h1 class="hero-title">L'OkazDuCoin</h1>
+        <p class="hero-subtitle">Le coin des bonnes affaires</p>
     </div>
+</div>
 
-    <main class="main-content flex-grow-1 py-4">
-        <div class="container">
-            @yield('content')
+<main class="main-content flex-grow-1"> {{-- Retiré py-4 ici pour gérer l'espace dans les vues --}}
+    <div class="container-fluid px-0"> {{-- C'est la clé --}}
+        @yield('content')
+    </div>
+</main>
+
+
+@auth
+    @php
+        // On essaie de récupérer l'objet, qu'il s'appelle $echange ou $article
+        $item = $echange ?? $article ?? null;
+    @endphp
+
+    @if($item && Auth::id() !== $item->user_id)
+        @php
+            // On s'assure de comparer des valeurs brutes (string ou int) si l'Enum pose souci
+            $currentStatus = $item->status->value ?? $item->status;
             
+            $isAvailable = $currentStatus === \App\Enums\EchangeStatus::AVAILABLE->value;
+            $isReserved  = $currentStatus === \App\Enums\EchangeStatus::RESERVED->value;
+            $isPending   = $currentStatus === \App\Enums\EchangeStatus::PENDING->value;
+
+            $isFinalStatus = in_array($currentStatus, [
+                \App\Enums\EchangeStatus::EXCHANGED->value,
+                \App\Enums\EchangeStatus::SOLD->value,
+                \App\Enums\EchangeStatus::RETIRED->value,
+                \App\Enums\EchangeStatus::COMPLETED->value,
+            ]);
+
+            // Vérification des requêtes existantes
+            $userHasPendingReservationRequest = \App\Models\ReservationRequest::where('echange_id', $item->id)
+                ->where('requester_id', Auth::id())
+                ->where('status', \App\Enums\ReservationRequestStatus::PENDING->value)
+                ->exists();
+
+            $userHasPendingExchangeOffer = \App\Models\OffreEchange::where('echange_cible_id', $item->id)
+                ->where('proposeur_id', Auth::id())
+                ->where('status', \App\Enums\OffreEchangeStatus::PENDING->value)
+                ->exists();
+        @endphp
+
+<div class="fixed-bottom animate__animated animate__slideInUp d-flex gap-2 p-3 bg-white shadow-lg border-top" 
+             style="z-index: 1040; bottom: 70px; border-radius: 20px 20px 0 0;">
+           @if($isAvailable || $isPending)
+                @if(!$userHasPendingReservationRequest)
+                    <button class="btn btn-outline-indigo flex-grow-1 rounded-pill fw-bold" 
+                            style="border: 2px solid #4f46e5; color: #4f46e5; background-color: transparent;"
+                            data-bs-toggle="modal" data-bs-target="#requestReservationModal">
+                        Réserver
+                    </button>
+                @else
+                    <button class="btn btn-light flex-grow-1 rounded-pill fw-bold text-info border" disabled>
+                        En attente...
+                    </button>
+                @endif
+            @elseif($isReserved)
+                <button class="btn btn-light flex-grow-1 rounded-pill fw-bold text-warning border" disabled>
+                    Déjà réservé
+                </button>
+            @endif
+
+            {{-- OFFRE D'ÉCHANGE : Style Indigo Plein --}}
+            @if(!$isFinalStatus)
+                @if(!$userHasPendingExchangeOffer)
+                    <button class="btn text-white flex-grow-1 rounded-pill fw-bold shadow-sm border-0" 
+                            style="background-color: var(--primary-indigo);"
+                            data-bs-toggle="modal" data-bs-target="#proposeExchangeModal">
+                        Faire une offre
+                    </button>
+                @else
+                    <button class="btn btn-light flex-grow-1 rounded-pill fw-bold text-info border" disabled>
+                        Offre envoyée
+                    </button>
+                @endif
+            @else
+                <button class="btn btn-light flex-grow-1 rounded-pill fw-bold text-danger border" disabled>
+                    {{ $item->status->label() }}
+                </button>
+            @endif
         </div>
-    </main>
-@php
-    use App\Enums\ArticleStatus;
-@endphp
-{{-- DEBUG temporaire (retire-le après tests) --}}
-
-
-<nav class="fixed-bottom-nav">
-    {{-- Bouton Accueil - Toujours visible --}}
+    @endif
+@endauth
+{{-- NAVIGATION PRINCIPALE --}}
+<nav class="fixed-bottom-nav d-flex justify-content-around align-items-center shadow-lg" style="z-index: 1050;">
+    
+    {{-- 1. ACCUEIL --}}
     <div class="nav-item">
-        <a href="{{ route('articles.index') }}" class="nav-link">
-            <i class="fas fa-home icon"></i>
-            <span>Accueil</span>
+        <a href="{{ route('articles.index') }}" class="nav-link {{ request()->is('/') || request()->routeIs('articles.index') ? 'active' : '' }}">
+            <i class="fas fa-home"></i>
+            <span class="nav-label">Accueil</span>
         </a>
     </div>
 
+    {{-- 2. EXPLORER / ALERTES (Selon ton besoin, ici Explorer avec Offcanvas) --}}
+    <div class="nav-item">
+        <a href="#" class="nav-link {{ request()->routeIs('echanges.*') ? 'active' : '' }}" data-bs-toggle="offcanvas" data-bs-target="#explorerMenu">
+            <i class="fas fa-search"></i>
+            <span class="nav-label">Explorer</span>
+        </a>
+    </div>
+
+    {{-- 3. PUBLIER (Le bouton central Émeraude) --}}
     <div class="nav-item">
         <a href="{{ route('articles.create-selection') }}" class="nav-link">
-            <i class="fas fa-plus-circle icon"></i>
-            <span>Ajouter</span>
+            <div class="publish-circle shadow">
+                <i class="fas fa-plus"></i>
+            </div>
+            <span class="publish-label">Vendre</span>
         </a>
     </div>
 
-    {{-- Liens pour utilisateurs connectés uniquement --}}
-    @auth
-        {{-- Vérifie si $echange est défini (on est sur une page d'article) --}}
-        @if(isset($echange))
-            @php
-              
-
-                $isAvailable       = $echange->status === \App\Enums\EchangeStatus::AVAILABLE;
-                $isReserved        = $echange->status === \App\Enums\EchangeStatus::RESERVED;
-                $isExchanged       = $echange->status === \App\Enums\EchangeStatus::EXCHANGED;
-                $isSold            = $echange->status === \App\Enums\EchangeStatus::SOLD;
-                $isRetired         = $echange->status === \App\Enums\EchangeStatus::RETIRED;
-                $isPending         = $echange->status === \App\Enums\EchangeStatus::PENDING; // Assurez-vous d'avoir 'PENDING' dans votre Enum
-                $isFinalStatus     = $isExchanged || $isSold || $isRetired;
-
-                // Vérifier si l'utilisateur connecté a déjà une demande de réservation en attente pour cet article
-                $userHasPendingReservationRequest = \App\Models\ReservationRequest::where('echange_id', $echange->id)
-                                                                                  ->where('requester_id', Auth::id())
-                                                                                  ->where('status', \App\Enums\ReservationRequestStatus::PENDING->value)
-                                                                                  ->exists();
-
-                // Vérifier si l'utilisateur connecté a déjà une offre d'échange en attente pour cet article
-                $userHasPendingExchangeOffer = \App\Models\OffreEchange::where('echange_cible_id', $echange->id)
-                                                                        ->where('proposeur_id', Auth::id())
-                                                                        ->where('status', \App\Enums\OffreEchangeStatus::PENDING->value)
-                                                                        ->exists();
-            @endphp
-
-            {{-- Si CE N'EST PAS l'article du user connecté --}}
-            @if(Auth::id() !== $echange->user_id)
-                {{-- Boutons pour article non-propriétaire --}}
-
-                {{-- Bloc de la demande de réservation --}}
-                @if($isAvailable || $isPending) {{-- Le bouton s'affiche si disponible ou en attente --}}
-                    @if(!$userHasPendingReservationRequest)
-                        <div class="nav-item">
-                            <button class="nav-link" type="button" data-bs-toggle="modal" data-bs-target="#requestReservationModal">
-                                <i class="bi bi-bookmark-fill icon"></i>
-                                <span>Demander la réservation</span>
-                            </button>
-                        </div>
-                    @else
-                        <div class="nav-item">
-                            <span class="nav-link text-info">
-                                <i class="bi bi-hourglass-split icon"></i>
-                                <span>Demande de Réservation en attente</span>
-                            </span>
-                        </div>
-                    @endif
-                @elseif($isReserved)
-                    <div class="nav-item">
-                        <span class="nav-link text-warning">
-                            <i class="bi bi-hourglass-split icon"></i>
-                            <span>Réservé</span>
-                        </span>
-                    </div>
-                @elseif($isFinalStatus) {{-- Si l'article est échangé, vendu ou retiré --}}
-                    <div class="nav-item">
-                        <span class="nav-link text-danger">
-                            <i class="bi bi-bag-check-fill icon"></i>
-                            <span>{{ $echange->status->label() }}</span> {{-- Utiliser ->label() directement sur l'enum --}}
-                        </span>
-                    </div>
+    {{-- 4. MESSAGES --}}
+    <div class="nav-item">
+        <a href="{{ route('messages.index') }}" class="nav-link {{ request()->routeIs('messages.*') ? 'active' : '' }}">
+            <div class="position-relative d-inline-block">
+                <i class="bi bi-chat-dots-fill"></i>
+                @if(isset($navbarNotifications) && $navbarNotifications->count() > 0)
+                    {{-- Badge Indigo --}}
+                    <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill" style="background-color: var(--primary-indigo); font-size: 0.6rem;">
+                        {{ $navbarNotifications->count() }}
+                    </span>
                 @endif
+            </div>
+            <span class="nav-label">Messages</span>
+        </a>
+    </div>
 
-                {{-- Bloc de l'offre d'échange --}}
-                @if(!$isFinalStatus) {{-- Le bouton s'affiche tant que l'article n'est pas dans un statut final --}}
-                    @if(!$userHasPendingExchangeOffer)
-                        <div class="nav-item">
-                            <button class="nav-link" type="button" data-bs-toggle="modal" data-bs-target="#proposeExchangeModal">
-                                <i class="fas fa-exchange-alt icon"></i>
-                                <span>Faire une offre d'échange</span>
-                            </button>
-                        </div>
-                    @else
-                        <div class="nav-item">
-                            <span class="nav-link text-info">
-                                <i class="bi bi-arrow-left-right icon"></i>
-                                <span>Offre d'échange en attente</span>
-                            </span>
-                        </div>
-                    @endif
-                @endif
-
-                {{-- Bouton "Messages" --}}
-                <div class="nav-item">
-                    <a href="{{ route('messages.index', $echange->user->id) }}" class="nav-link">
-                        <i class="bi bi-chat-dots-fill icon"></i>
-                        <span>Messages</span>
-                    </a>
-                </div>
-            @else
-                {{-- Si C'EST l'article du user connecté (le propriétaire) --}}
-                @if($isReserved)
-                    <div class="nav-item">
-                        <span class="nav-link text-warning">
-                            <i class="bi bi-hourglass-split icon"></i>
-                            <span> Article Réservé</span>
-                        </span>
-                    </div>
-              
-                @elseif($isPending)
-                    <div class="nav-item">
-                        <span class="nav-link text-info">
-                            <i class="bi bi-hourglass-split icon"></i>
-                            <span>En attente de votre validation</span>
-                        </span>
-                    </div>
-                @elseif($isFinalStatus)
-                    <div class="nav-item">
-                        <span class="nav-link text-danger">
-                            <i class="bi bi-bag-check-fill icon"></i>
-                            <span>Votre article est {{ $echange->status->label() }}</span>
-                        </span>
-                    </div>
-                @endif
-              
-            @endif
-        @endif
-    @endauth
-    {{-- Mon compte / Connexion - Toujours visible --}}
+    {{-- 5. COMPTE --}}
     <div class="nav-item">
         @auth
-            <a href="{{ route('users.show', Auth::user()->id) }}" class="nav-link">
-                <img class="img-profile rounded-circle" src="{{ asset('img/undraw_profile.svg') }}" alt="Photo de profil" style="width:30px;height:30px;">
-                <span>Mon compte</span>
+            <a href="{{ route('users.show', Auth::id()) }}" class="nav-link {{ request()->routeIs('users.*') ? 'active' : '' }}">
+                <img src="{{ auth()->user()->avatar ? asset('storage/avatars/'.auth()->user()->avatar) : asset('img/undraw_profile.svg') }}" 
+                     class="rounded-circle border {{ request()->routeIs('users.*') ? 'border-active' : '' }}" 
+                     style="width: 24px; height: 24px; object-fit: cover;">
+                <span class="nav-label">Compte</span>
             </a>
         @else
             <a href="{{ route('login') }}" class="nav-link">
-                <i class="fas fa-user-circle icon"></i>
-                <span>Connexion</span>
+                <i class="fas fa-user-circle"></i>
+                <span class="nav-label">Connexion</span>
             </a>
         @endauth
     </div>
 </nav>
-<div class="modal fade" id="createSearchAlertModal" tabindex="-1" aria-labelledby="createSearchAlertModalLabel" aria-hidden="true">
+{{-- MENU EXPLORER (Offcanvas qui glisse du bas) --}}
+<div class="offcanvas offcanvas-bottom rounded-top-5 border-0 shadow-lg" tabindex="-1" id="explorerMenu" style="height: auto;">
+    {{-- Barre de drag plus élégante --}}
+    <div class="drag-handle-container">
+        <div class="drag-handle"></div>
+    </div>
+    
+    <div class="offcanvas-header px-4 pt-0 pb-3">
+        <div>
+            <h5 class="offcanvas-title fw-800 mb-1" style="color: var(--indigo-night); font-size: 1.4rem;">Explorer</h5>
+            <p class="text-muted small mb-0">Trouvez votre bonheur parmi nos catégories</p>
+        </div>
+        <button type="button" class="btn-close-custom" data-bs-dismiss="offcanvas">
+            <i class="bi bi-x-lg"></i>
+        </button>
+    </div>
+
+    <div class="offcanvas-body px-4 pb-5">
+        <div class="explorer-grid">
+            {{-- Section Ventes --}}
+            <a href="{{ route('articles.index') }}" class="explorer-card">
+                <div class="explorer-icon-wrapper bg-indigo-main shadow-indigo">
+                    <i class="fas fa-shopping-bag"></i>
+                </div>
+                <div class="explorer-content">
+                    <span class="explorer-title">Ventes</span>
+                    <span class="explorer-desc">Articles d'occasion</span>
+                </div>
+                <div class="explorer-arrow">
+                    <i class="bi bi-chevron-right"></i>
+                </div>
+            </a>
+
+            {{-- Section Troc --}}
+            <a href="{{ route('echanges.index') }}" class="explorer-card">
+                <div class="explorer-icon-wrapper bg-warning shadow-warning">
+                    <i class="fas fa-sync-alt"></i>
+                </div>
+                <div class="explorer-content">
+                    <span class="explorer-title">Troc / Échanges</span>
+                    <span class="explorer-desc">Donnez une seconde vie</span>
+                </div>
+                <div class="explorer-arrow">
+                    <i class="bi bi-chevron-right"></i>
+                </div>
+            </a>
+
+            {{-- Section Dons --}}
+            <a href="{{ route('donations.index') }}" class="explorer-card">
+                <div class="explorer-icon-wrapper bg-success shadow-success">
+                    <i class="bi bi-heart-fill"></i>
+                </div>
+                <div class="explorer-content">
+                    <span class="explorer-title">Dons</span>
+                    <span class="explorer-desc">Générosité partagée</span>
+                </div>
+                <div class="explorer-arrow">
+                    <i class="bi bi-chevron-right"></i>
+                </div>
+            </a>
+        </div>
+    </div>
+</div>
+{{-- MODALE POUR CRÉER UNE ALERTE DE RECHERCHE --}}
+<div class="modal fade" id="createSearchAlertModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title" id="createSearchAlertModalLabel">Créer une alerte de recherche</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
             <form action="{{ route('search.subscribe') }}" method="POST">
                 @csrf
-                <div class="modal-body">
+
+                <div class="modal-header border-0 py-3 px-4" style="background:#1e1b4b;">
+                    <h5 class="modal-title fw-700 text-white fs-6">
+                        <i class="bi bi-bell-fill me-2 text-info"></i>
+                        Créer une alerte de recherche
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+
+                <div class="modal-body p-4">
                     @auth
-                        <p>Entrez le mot-clé ou la phrase pour laquelle vous souhaitez recevoir une notification lorsqu'un nouvel article correspondant sera disponible.</p>
+                        <p class="text-muted mb-3">
+                            Entrez le mot-clé ou la phrase pour laquelle vous souhaitez recevoir une notification lorsqu'un nouvel article correspondant sera disponible.
+                        </p>
                         <div class="mb-3">
-                            <label for="searchQueryInput" class="form-label">Votre recherche :</label>
-                            <input type="text" class="form-control" id="searchQueryInput" name="search_query" placeholder="Ex: iPhone 13, Guitare Fender, etc." required minlength="3" maxlength="255">
+                            <label for="searchQueryInput" class="form-label fw-600">Votre recherche :</label>
+                            <input type="text" 
+                                   class="form-control border-2 bg-light shadow-none" 
+                                   id="searchQueryInput" 
+                                   name="search_query" 
+                                   placeholder="Ex: iPhone 13, Guitare Fender, etc." 
+                                   required 
+                                   minlength="3" 
+                                   maxlength="255">
                             <div class="form-text">Soyez aussi précis que possible pour de meilleurs résultats.</div>
                         </div>
                     @else
-                        <div class="alert alert-info" role="alert">
-                            <i class="fas fa-info-circle me-1"></i> Vous devez être <a href="{{ route('login') }}">connecté</a> pour créer des alertes de recherche.
+                        <div class="alert alert-info border-0 rounded-3" role="alert">
+                            <i class="bi bi-info-circle-fill me-2"></i>
+                            Vous devez être <a href="{{ route('login') }}" class="fw-600">connecté</a> pour créer des alertes de recherche.
                         </div>
                     @endauth
                 </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
+
+                <div class="modal-footer border-0 p-4 pt-0 justify-content-between">
+                    <button type="button" class="btn-cta-outline" data-bs-dismiss="modal">Annuler</button>
                     @auth
-                        <button type="submit" class="btn btn-success">
-                            <i class="fas fa-bell me-1"></i> M'alerter
+                        <button type="submit" class="btn-cta-primary" style="width:auto;padding:10px 24px;">
+                            <i class="bi bi-bell-fill me-2"></i>M'alerter
                         </button>
                     @endauth
                 </div>
@@ -472,24 +1037,35 @@
         </div>
     </div>
 </div>
+
 {{-- MODALE POUR PROPOSER UN ÉCHANGE --}}
-<div class="modal fade" id="proposeExchangeModal" tabindex="-1" aria-labelledby="proposeExchangeModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-lg">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title" id="proposeExchangeModalLabel">Proposer un échange pour "{{ $echange->name }}"</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
+<div class="modal fade" id="proposeExchangeModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
             <form action="{{ route('offre_echanges.store') }}" method="POST" enctype="multipart/form-data">
                 @csrf
-                <div class="modal-body">
-                    <div class="mb-3">
-                        <label class="form-label fw-bold">Article que vous souhaitez obtenir (celui de {{ $echange->user->name ?? 'cet utilisateur' }}):</label>
-                        <div class="d-flex align-items-center">
-                            {{-- Utilisation de getMainPhotoUrlAttribute ici aussi --}}
-                            <img src="{{ $echange->getMainPhotoUrlAttribute() }}" alt="{{ $echange->name }}" class="img-thumbnail me-3" style="width: 80px; height: 80px; object-fit: cover;">
+
+                <div class="modal-header border-0 py-3 px-4" style="background:#1e1b4b;">
+                    <h5 class="modal-title fw-700 text-white fs-6">
+                        <i class="bi bi-arrow-left-right me-2 text-info"></i>
+                        Proposer un échange : <span class="text-info">{{ $echange->name }}</span>
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+
+                <div class="modal-body p-4">
+                    {{-- Article cible --}}
+                    <div class="mb-4">
+                        <label class="form-label fw-600 mb-2">
+                            Article que vous souhaitez obtenir (celui de {{ $echange->user->name ?? 'cet utilisateur' }}) :
+                        </label>
+                        <div class="d-flex align-items-center p-3 bg-light rounded-3">
+                            <img src="{{ $echange->getMainPhotoUrlAttribute() }}" 
+                                 alt="{{ $echange->name }}" 
+                                 class="rounded-3 me-3" 
+                                 style="width: 70px; height: 70px; object-fit: cover;">
                             <div>
-                                <h6 class="mb-0">{{ $echange->name }}</h6>
+                                <h6 class="mb-1 fw-700">{{ $echange->name }}</h6>
                                 <p class="small text-muted mb-0">{{ Str::limit($echange->description, 50) }}</p>
                             </div>
                         </div>
@@ -497,58 +1073,98 @@
                         <input type="hidden" name="receveur_id" value="{{ $echange->user_id }}">
                     </div>
 
-                    <hr>
+                    <hr class="my-4">
 
+                    {{-- Type de proposition --}}
                     <div class="mb-3">
-                        <label for="propose_type" class="form-label fw-bold">Votre proposition d'échange:</label>
-                        <select class="form-select" id="propose_type" name="propose_type" required>
+                        <label for="propose_type" class="form-label fw-600">Votre proposition d'échange :</label>
+                        <select class="form-select border-2 bg-light shadow-none" id="propose_type" name="propose_type" required>
                             <option value="">Sélectionnez une option</option>
                             <option value="my_listed_item">Un de mes articles listés</option>
                             <option value="new_item">Un article non listé / à décrire</option>
                         </select>
                     </div>
 
+                    {{-- Section : Article listé --}}
                     <div id="my_listed_item_section" style="display: none;">
-                        <div class="mb-3">
-                            <label for="echange_propose_id" class="form-label">Choisissez un de vos articles:</label>
-                            <select class="form-select" id="echange_propose_id" name="echange_propose_id">
-                                <option value="">-- Sélectionnez un article --</option>
-                                @foreach(Auth::user()->echanges as $myEchange)
-                                    <option value="{{ $myEchange->id }}">{{ $myEchange->name }}</option>
-                                @endforeach
-                            </select>
-                            @error('echange_propose_id')
-                                <div class="text-danger">{{ $message }}</div>
-                            @enderror
-                        </div>
-                    </div>
+    <div class="mb-3">
+        <label for="echange_propose_id" class="form-label fw-600">Choisissez un de vos articles :</label>
+        <select class="form-select border-2 bg-light shadow-none" id="echange_propose_id" name="echange_propose_id">
+            <option value="" data-image="">-- Sélectionnez un article --</option>
+            @foreach(Auth::user()->echanges as $myEchange)
+                {{-- On ajoute l'URL de l'image dans un attribut data-image --}}
+                <option value="{{ $myEchange->id }}" data-image="{{ $myEchange->getMainPhotoUrlAttribute() }}">
+                    {{ $myEchange->name }}
+                </option>
+            @endforeach
+        </select>
+        
+        {{-- CONTENEUR D'APERÇU (S'affichera quand un article est sélectionné) --}}
+        <div id="selected_item_preview" class="mt-3 p-2 border rounded-3 bg-white d-none animate__animated animate__fadeIn">
+            <div class="d-flex align-items-center">
+                <img src="" id="preview_img" class="rounded-2 me-3" style="width: 60px; height: 60px; object-fit: cover;">
+                <div>
+                    <span class="fw-bold d-block" id="preview_name"></span>
+                    <span class="text-muted small">Article sélectionné pour l'échange</span>
+                </div>
+            </div>
+        </div>
 
+        @error('echange_propose_id')
+            <div class="text-danger small mt-1">{{ $message }}</div>
+        @enderror
+    </div>
+</div>
+                    {{-- Section : Nouvel article --}}
                     <div id="new_item_section" style="display: none;">
                         <div class="mb-3">
-                            <label for="description_propose_hors_bdd" class="form-label">Décrivez l'article que vous proposez:</label>
-                            <textarea class="form-control" id="description_propose_hors_bdd" name="description_propose_hors_bdd" rows="3"></textarea>
+                            <label for="description_propose_hors_bdd" class="form-label fw-600">Décrivez l'article que vous proposez :</label>
+                            <textarea class="form-control border-2 bg-light shadow-none" 
+                                      id="description_propose_hors_bdd" 
+                                      name="description_propose_hors_bdd" 
+                                      rows="3"
+                                      placeholder="Décrivez votre article en détail…"></textarea>
                             @error('description_propose_hors_bdd')
-                                <div class="text-danger">{{ $message }}</div>
+                                <div class="text-danger small mt-1">{{ $message }}</div>
                             @enderror
                         </div>
                         <div class="mb-3">
-                            <label for="photos_propose_hors_bdd" class="form-label">Ajoutez des photos de votre article (max 3):</label>
-                            <input type="file" class="form-control" id="photos_propose_hors_bdd" name="photos_propose_hors_bdd[]" multiple accept="image/*">
+                            <label for="photos_propose_hors_bdd" class="form-label fw-600">Photos de votre article (max 3) :</label>
+                            <div class="input-group">
+                                <label class="input-group-text bg-white border-2 border-end-0">
+                                    <i class="bi bi-image text-muted"></i>
+                                </label>
+                                <input type="file" 
+                                       class="form-control border-2 border-start-0 bg-white shadow-none" 
+                                       id="photos_propose_hors_bdd" 
+                                       name="photos_propose_hors_bdd[]" 
+                                       multiple 
+                                       accept="image/*">
+                            </div>
                             @error('photos_propose_hors_bdd.*')
-                                <div class="text-danger">{{ $message }}</div>
+                                <div class="text-danger small mt-1">{{ $message }}</div>
                             @enderror
                         </div>
                     </div>
 
+                    {{-- Message --}}
                     <div class="mb-3">
-                        <label for="message" class="form-label">Message d'accompagnement (facultatif):</label>
-                        <textarea class="form-control" id="message" name="message" rows="3"></textarea>
+                        <label for="message" class="form-label fw-600">Message d'accompagnement (facultatif) :</label>
+                        <textarea class="form-control border-2 bg-light shadow-none" 
+                                  id="message" 
+                                  name="message" 
+                                  rows="3"
+                                  placeholder="Ajoutez un message personnalisé…"></textarea>
                     </div>
 
+                    <div id="propose-error-message" class="alert alert-danger d-none mt-3 rounded-3 border-0"></div>
                 </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
-                    <button type="submit" class="btn btn-primary">Envoyer la proposition</button>
+
+                <div class="modal-footer border-0 p-4 pt-0 justify-content-between">
+                    <button type="button" class="btn-cta-outline" data-bs-dismiss="modal">Annuler</button>
+                    <button type="submit" class="btn-cta-primary" style="width:auto;padding:10px 24px;">
+                        <i class="bi bi-send-fill me-2"></i>Envoyer la proposition
+                    </button>
                 </div>
             </form>
         </div>
@@ -556,50 +1172,263 @@
 </div>
 
 {{-- MODALE POUR FAIRE UNE DEMANDE DE RÉSERVATION --}}
-<div class="modal fade" id="requestReservationModal" tabindex="-1" aria-labelledby="requestReservationModalLabel" aria-hidden="true">
+<div class="modal fade" id="requestReservationModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title" id="requestReservationModalLabel">Demander la réservation de "{{ $echange->name }}"</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
             <form action="{{ route('reservation.request', $echange->id) }}" method="POST">
                 @csrf
-                <div class="modal-body">
-                    <p>Vous êtes sur le point de demander la réservation de l'article **"{{ $echange->name }}"**.</p>
-                    <p>Le propriétaire ({{ $echange->user->name ?? 'le propriétaire' }}) recevra votre demande et pourra l'accepter ou la refuser. Si elle est acceptée, une réservation sera confirmée.</p>
-                    <div class="mb-3">
-                        <label for="reservation_message" class="form-label">Message au propriétaire (facultatif):</label>
-                        <textarea class="form-control" id="reservation_message" name="message" rows="3" placeholder="Ex: Je suis très intéressé par cet article, je peux venir le récupérer demain."></textarea>
-                    </div>
+
+                <div class="modal-header border-0 py-3 px-4" style="background:#1e1b4b;">
+                    <h5 class="modal-title fw-700 text-white fs-6">
+                        <i class="bi bi-bookmark-check-fill me-2 text-info"></i>
+                        Demander une réservation
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
                 </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
-                    <button type="submit" class="btn btn-primary">Envoyer la demande de réservation</button>
+
+                <div class="modal-body p-4">
+                    {{-- Aperçu de l'article --}}
+                    <div class="d-flex align-items-center p-3 bg-light rounded-3 mb-4">
+                        <img src="{{ $echange->getMainPhotoUrlAttribute() }}" 
+                             alt="{{ $echange->name }}" 
+                             class="rounded-3 me-3" 
+                             style="width: 70px; height: 70px; object-fit: cover;">
+                        <div>
+                            <h6 class="mb-1 fw-700">{{ $echange->name }}</h6>
+                            <p class="small text-muted mb-0">Propriétaire : {{ $echange->user->name ?? 'Inconnu' }}</p>
+                        </div>
+                    </div>
+
+                    <p class="text-muted mb-3">
+                        Le propriétaire recevra votre demande et pourra l'accepter ou la refuser. Si elle est acceptée, une réservation sera confirmée.
+                    </p>
+
+                    <div class="mb-3">
+                        <label for="reservation_message" class="form-label fw-600">Message au propriétaire (facultatif) :</label>
+                        <textarea class="form-control border-2 bg-light shadow-none" 
+                                  id="reservation_message" 
+                                  name="message" 
+                                  rows="3" 
+                                  placeholder="Ex: Je suis très intéressé par cet article, je peux venir le récupérer demain."></textarea>
+                    </div>
+
+                    <div id="reservation-error-message" class="alert alert-danger d-none mt-3 rounded-3 border-0"></div>
+                </div>
+
+                <div class="modal-footer border-0 p-4 pt-0 justify-content-between">
+                    <button type="button" class="btn-cta-outline" data-bs-dismiss="modal">Annuler</button>
+                    <button type="submit" class="btn-cta-primary" style="width:auto;padding:10px 24px;">
+                        <i class="bi bi-send-fill me-2"></i>Envoyer la demande
+                    </button>
                 </div>
             </form>
         </div>
     </div>
 </div>
 
-    <footer class="site-footer">
-        <div class="container">
-            <div class="row text-center text-lg-start align-items-center">
-                <div class="col-lg-4 mb-3 mb-lg-0">
-                    <div class="logo">
-                        <a href="{{ url('/') }}">
-                            <img src="{{ asset('assets/images/okazcoin-logo-white.png') }}" alt="Logo Okazcoin">
+{{-- Formulaire de déconnexion masqué --}}
+<form id="logout-form" action="{{ route('logout') }}" method="POST" style="display: none;">
+    @csrf
+</form>
+
+ <footer class="site-footer bg-white border-top pt-5 pb-3">
+    <div class="container">
+        <div class="row g-4">
+            <div class="col-6 col-lg-3">
+                <h6 class="fw-bold text-uppercase small mb-3 text-dark">L'OkazDuCoin</h6>
+                <ul class="list-unstyled">
+                    <li><a href="{{ route('qsn') }}" class="text-muted text-decoration-none small">Qui sommes-nous ?</a></li>
+                    <li><a href="{{ route('cdc') }}" class="text-muted text-decoration-none small">Charte de bonne conduite</a></li>
+                    <li><a href="{{ route('durabilite') }}" class="text-muted text-decoration-none small">Développement durable</a></li>
+                    <li><a href="{{ route('presse') }}" class="text-muted text-decoration-none small">Presse</a></li>
+                </ul>
+            </div>
+
+            <div class="col-6 col-lg-3">
+                <h6 class="fw-bold text-uppercase small mb-3 text-dark">Aide & Support</h6>
+                <ul class="list-unstyled">
+                    <li><a href="{{ route('help.center') }}" class="text-muted text-decoration-none small">Centre d'aide</a></li>
+                    <li><a href="{{ route('faq') }}" class="text-muted text-decoration-none small">FAQ</a></li>
+                    <li><a href="{{ route('cgv') }}" class="text-muted text-decoration-none small">Conditions de Vente</a></li>
+                    <li><a href="{{ route('cgtd') }}" class="text-muted text-decoration-none small">Échanges et Dons</a></li>
+                </ul>
+            </div>
+
+            <div class="col-6 col-lg-3">
+                <h6 class="fw-bold text-uppercase small mb-3 text-dark">Communauté</h6>
+                <ul class="list-unstyled">
+                    <li><a href="{{ route('forum') }}" class="text-muted text-decoration-none small">Forum</a></li>
+                    <li><a href="{{ route('pvp') }}" class="text-muted text-decoration-none small">Confidentialité</a></li>
+                    <li><a href="{{ route('securite') }}" class="text-muted text-decoration-none small">Sécurité</a></li>
+                    @auth
+                    <li class="mt-2">
+                        <a href="#" class="text-danger text-decoration-none small fw-bold" data-bs-toggle="modal" data-bs-target="#logoutModal">
+                            <i class="fas fa-sign-out-alt me-1"></i> Déconnexion
                         </a>
-                    </div>
+                    </li>
+                    @endauth
+                </ul>
+            </div>
+
+            <div class="col-6 col-lg-3 text-lg-end">
+              <div class="mb-3">
+                    <img src="{{ asset('assets/images/1.png') }}" alt="Logo Okazcoin" style="width: 130px; height: auto;">
                 </div>
-                <div class="col-lg-8">
-                    <div class="left-text-content">
-                        <p>© {{ date('Y') }} L'okazcoin - Tous droits réservés</p>
-                    </div>
+                   <div class="d-flex justify-content-lg-end gap-3 mt-2">
+                    <a href="https://www.facebook.com/profile.php?id=61583318524102" class="text-muted fs-5"><i class="bi bi-facebook"></i></a>
+                    <a href="#" class="text-muted fs-5"><i class="bi bi-instagram"></i></a>
+                    <a href="#" class="text-muted fs-5"><i class="bi bi-tiktok"></i></a>
                 </div>
             </div>
         </div>
-    </footer>
+
+        <hr class="my-4 text-muted opacity-25">
+
+        <div class="row align-items-center">
+            <div class="col-md-6 text-center text-md-start">
+                <p class="text-muted small mb-0">© {{ date('Y') }} L'OkazDuCoin - Tous droits réservés</p>
+            </div>
+            <div class="col-md-6 text-center text-md-end mt-2 mt-md-0">
+                <ul class="list-inline mb-0 small">
+                    <li class="list-inline-item"><a href="{{ route('pvp') }}" class="text-muted text-decoration-none">Vie privée</a></li>
+                    <li class="list-inline-item text-muted mx-1">·</li>
+                    <li class="list-inline-item"><a href="{{ route('cgv') }}" class="text-muted text-decoration-none">Mentions légales</a></li>
+                    <li class="list-inline-item text-muted mx-1">·</li>
+                    <li class="list-inline-item"><a href="{{ route('cookies') }}" class="text-muted text-decoration-none">Cookies</a></li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    {{-- Modale de confirmation --}}
+    <div class="modal fade" id="logoutModal" tabindex="-1" aria-labelledby="logoutModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-sm">
+            <div class="modal-content border-0 shadow-lg rounded-4">
+                <div class="modal-header border-0 pb-0">
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body text-center pb-4">
+                    <i class="bi bi-box-arrow-right text-danger display-4 mb-3"></i>
+                    <h5 class="fw-bold">Déconnexion</h5>
+                    <p class="text-muted small">Êtes-vous sûr de vouloir quitter votre session ?</p>
+                </div>
+                <div class="modal-footer border-0 pt-0 justify-content-center">
+                    <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Annuler</button>
+                    <button type="button" class="btn btn-danger rounded-pill px-4" id="confirmLogoutBtn">Se déconnecter</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {{-- Formulaire caché pour Laravel --}}
+    <form id="logout-form" action="{{ route('logout') }}" method="POST" class="d-none">
+        @csrf
+    </form>
+</footer>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-XXXXXXXXXX"></script>
+<script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag() { dataLayer.push(arguments); }
+
+    // On définit le refus par défaut (Privacy First)
+    gtag('consent', 'default', {
+        'ad_storage': 'denied',
+        'analytics_storage': 'denied'
+    });
+
+    // Fonction pour activer le tracking si le consentement est présent
+    function checkConsent() {
+        // Remplace 'cookie_consent' par le nom du cookie utilisé par ton plugin
+        if (document.cookie.split(';').some((item) => item.trim().startsWith('cookie_consent=true'))) {
+            gtag('consent', 'update', {
+                'analytics_storage': 'granted'
+            });
+            gtag('js', new Date());
+            gtag('config', 'G-XXXXXXXXXX', { 'anonymize_ip': true });
+            console.log('Analytics activé : Consentement reçu.');
+        }
+    }
+
+    // On vérifie au chargement
+    window.onload = checkConsent;
+</script>
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        const confirmLogoutBtn = document.getElementById('confirmLogoutBtn');
+        if (confirmLogoutBtn) {
+            confirmLogoutBtn.addEventListener('click', function() {
+                document.getElementById('logout-form').submit();
+            });
+        }
+    });
+</script>
+
+<style>
+    .site-footer ul li { margin-bottom: 0.4rem; }
+    .site-footer a:hover { color: #007782 !important; text-decoration: underline !important; }
+    .site-footer .text-danger:hover { color: #4f46e5 !important; }
+</style>
+
+<style>
+    .site-footer {
+        font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    }
+    .site-footer ul li {
+        margin-bottom: 0.5rem;
+    }
+    .site-footer a:hover {
+        color: #007782 !important; /* Couleur type Vinted */
+        text-decoration: underline !important;
+    }
+    .site-footer h6 {
+        letter-spacing: 0.05rem;
+    }
+    #cookie-consent-banner {
+    background-color: #ffffff !important;
+    border-top: 3px solid #4f46e5 !important; /* Ton rouge OkazDuCoin */
+    box-shadow: 0 -5px 15px rgba(0, 0, 0, 0.1) !important;
+    padding: 20px !important;
+    font-family: 'Poppins', sans-serif !important;
+}
+
+/* Texte du bandeau */
+#cookie-consent-banner p {
+    color: #333 !important;
+    font-size: 0.9rem !important;
+    line-height: 1.5 !important;
+}
+
+/* Bouton Accepter (Le plus visible) */
+#cookie-consent-banner .btn-accept {
+    background-color: #4f46e5 !important;
+    color: white !important;
+    border-radius: 50px !important; /* Style pilule comme tes boutons de menu */
+    padding: 8px 25px !important;
+    border: none !important;
+    font-weight: 600 !important;
+    transition: all 0.3s ease !important;
+}
+
+#cookie-consent-banner .btn-accept:hover {
+    background-color: #4f46e5 !important;
+    transform: translateY(-2px);
+}
+
+/* Bouton Refuser ou Paramètres */
+#cookie-consent-banner .btn-settings {
+    background-color: transparent !important;
+    color: #757575 !important;
+    text-decoration: underline !important;
+    font-size: 0.8rem !important;
+    border: none !important;
+    margin-right: 15px !important;
+}
+</style>
+<!-- 🧱 Dépendances principales -->
+<script src="https://code.jquery.com/jquery-3.7.1.min.js" 
+        integrity="sha256-/JqT3SQfawRcv/BIHPThkBvs0OEvtFFmqPF/lYI/Cxo=" 
+        crossorigin="anonymous"></script>
+
 
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
     <script src="{{ asset('assets/js/jquery-2.1.0.min.js') }}"></script>
@@ -636,6 +1465,50 @@ setTimeout(function () {
     alert.style.opacity = '0';
     setTimeout(() => bootstrap.Alert.getOrCreateInstance(alert).close(), 500);
 }, 7500);
+document.addEventListener('DOMContentLoaded', function() {
+    const selectElement = document.getElementById('echange_propose_id');
+    const previewContainer = document.getElementById('selected_item_preview');
+    const previewImg = document.getElementById('preview_img');
+    const previewName = document.getElementById('preview_name');
+
+    selectElement.addEventListener('change', function() {
+        // Récupérer l'option sélectionnée
+        const selectedOption = this.options[this.selectedIndex];
+        const imageUrl = selectedOption.getAttribute('data-image');
+        const itemName = selectedOption.text;
+
+        if (imageUrl && imageUrl !== "") {
+            // Mettre à jour l'image et le texte
+            previewImg.src = imageUrl;
+            previewName.textContent = itemName;
+            
+            // Afficher le conteneur
+            previewContainer.classList.remove('d-none');
+        } else {
+            // Cacher si aucune sélection valide
+            previewContainer.classList.add('d-none');
+        }
+    });
+
+    // Gestion de l'affichage des sections (déjà existante normalement, à adapter si besoin)
+    const proposeType = document.getElementById('propose_type');
+    const listedSection = document.getElementById('my_listed_item_section');
+    const newSection = document.getElementById('new_item_section');
+
+    proposeType.addEventListener('change', function() {
+        if (this.value === 'my_listed_item') {
+            listedSection.style.display = 'block';
+            newSection.style.display = 'none';
+        } else if (this.value === 'new_item') {
+            listedSection.style.display = 'none';
+            newSection.style.display = 'block';
+            previewContainer.classList.add('d-none'); // Cacher l'aperçu si on change de type
+        } else {
+            listedSection.style.display = 'none';
+            newSection.style.display = 'none';
+        }
+    });
+});
 </script>
     
 @php
@@ -767,6 +1640,46 @@ setTimeout(function () {
         // Appeler au chargement initial pour afficher la bonne section si une option est présélectionnée
         toggleProposeSections();
     });
+    
+
+document.addEventListener('DOMContentLoaded', () => {
+
+    const toggle = document.getElementById('theme-toggle');
+
+    // thème sauvegardé
+    const savedTheme = localStorage.getItem('theme');
+
+    // thème système
+    const systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+
+    const theme = savedTheme || (systemDark ? 'dark' : 'light');
+
+    document.documentElement.setAttribute('data-theme', theme);
+
+    updateIcon(theme);
+
+    toggle?.addEventListener('click', () => {
+
+        const current = document.documentElement.getAttribute('data-theme');
+
+        const next = current === 'dark'
+            ? 'light'
+            : 'dark';
+
+        document.documentElement.setAttribute('data-theme', next);
+
+        localStorage.setItem('theme', next);
+
+        updateIcon(next);
+    });
+
+    function updateIcon(theme) {
+
+        toggle.innerHTML = theme === 'dark'
+            ? '<i class="bi bi-sun-fill"></i>'
+            : '<i class="bi bi-moon-stars-fill"></i>';
+    }
+});
     </script>
 
     @vite(['resources/js/app.js'])

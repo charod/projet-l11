@@ -323,137 +323,45 @@
             <?php endif; ?>
 
             
-            <?php if($advertisements->isEmpty()): ?>
-                <div class="alert alert-info text-center py-5" role="alert">
-                    <i class="fas fa-info-circle fa-2x mb-3"></i>
-                    <p class="mb-0">Cet utilisateur n'a publié aucune annonce (Articles, Échanges ou Donations).</p>
+<?php if($advertisements->isEmpty()): ?>
+    <div class="col-12">
+        <div class="card border-0 shadow-sm rounded-4 py-5 text-center bg-white">
+            <div class="card-body">
+                
+                <div class="mb-4">
+                    <div class="d-inline-flex align-items-center justify-content-center rounded-circle bg-light" 
+                         style="width: 80px; height: 80px;">
+                        <i class="bi bi-box-seam text-muted" style="font-size: 2rem;"></i>
+                    </div>
                 </div>
-            <?php else: ?>
-                <div class="row row-cols-2 row-cols-md-3 row-cols-lg-4 row-cols-xl-6 g-3">
-                    <?php $__currentLoopData = $advertisements; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $ad): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?>
-                        <?php
-                            // Détermination dynamique du type d'annonce, de la route et du badge
-                            $adClass = get_class($ad);
-                            $type = 'Article';
-                            $route = 'articles.show'; 
-                            $routePrefix = 'articles';
-                            $badgeColor = 'primary';
-                            $canBeModified = Auth::check() && Auth::id() === $ad->user_id;
+                
+                
+                <h5 class="fw-bold text-dark">Aucune annonce pour le moment</h5>
+                <p class="text-muted mx-auto" style="max-width: 300px; font-size: 0.9rem;">
+                    Cet utilisateur n'a pas encore publié d'articles, d'échanges ou de donations sur la plateforme.
+                </p>
 
-                            if (str_contains($adClass, 'Echange')) {
-                                $type = 'Échange';
-                                $route = 'echanges.show'; 
-                                $routePrefix = 'echanges';
-                                $badgeColor = 'warning';
-                            } elseif (str_contains($adClass, 'Donation')) {
-                                $type = 'Don';
-                                $route = 'donations.show'; 
-                                $routePrefix = 'donations';
-                                $badgeColor = 'success';
-                            }
-                            
-                            $photoUrl = ($ad->photos->isNotEmpty() && $ad->photos->first()->url) 
-                                ? $ad->photos->first()->url 
-                                : ($ad->main_photo ?? asset('images/default-placeholder.png'));
-                                
-                            $adName = $ad->name ?? $ad->title ?? 'Annonce sans titre'; 
-                            $adId = $ad->id;
-                        ?>
-
-                        <div class="col">
-                            <div class="card article-card position-relative border-0 shadow-sm rounded-3 overflow-hidden h-100">
-
-                                
-                                <a href="<?php echo e(route($route, $adId)); ?>" class="d-block position-relative">
-                                    <img src="<?php echo e($photoUrl); ?>" alt="<?php echo e($adName); ?>" class="article-img w-100 h-100 object-fit-cover" style="height: 150px;">
-                                </a>
-                                
-                                
-                                <span class="badge bg-<?php echo e($badgeColor); ?> position-absolute top-0 start-0 m-2 z-3"><?php echo e($type); ?></span>
-
-                                
-                                <?php if($canBeModified): ?>
-                                    <div class="position-absolute top-0 end-0 m-2 z-3">
-                                        <div class="dropdown">
-                                            <button class="btn btn-light btn-sm rounded-circle shadow-sm" 
-                                                    id="adOptionsButton_<?php echo e($adId); ?>" 
-                                                    data-bs-toggle="dropdown" aria-expanded="false" 
-                                                    title="Options de l'annonce">
-                                                <i class="bi bi-three-dots-vertical"></i>
-                                            </button>
-                                            <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="adOptionsButton_<?php echo e($adId); ?>">
-                                                
-                                                <li>
-                                                    
-                                                    <a class="dropdown-item d-flex align-items-center" href="<?php echo e(route($routePrefix . '.edit', $adId)); ?>">
-                                                        <i class="bi bi-pencil me-2"></i> Modifier
-                                                    </a>
-                                                </li>
-                                                
-                                                <li>
-                                                    <button type="button" class="dropdown-item text-danger d-flex align-items-center delete-ad-btn" 
-                                                            data-bs-toggle="modal" 
-                                                            data-bs-target="#deleteArticleModal" 
-                                                            data-ad-id="<?php echo e($adId); ?>" 
-                                                            data-ad-type="<?php echo e($type); ?>"
-                                                            data-ad-route-prefix="<?php echo e($routePrefix); ?>"
-                                                            data-ad-name="<?php echo e($adName); ?>">
-                                                        <i class="bi bi-trash me-2"></i> Supprimer
-                                                    </button>
-                                                </li>
-                                                
-                                                <?php if($type === 'Article'): ?>
-                                                    <?php $article = $ad; ?> 
-                                                    <li><hr class="dropdown-divider"></li>
-                                                    <?php if(!$article->is_urgent || ($article->urgent_until && $article->urgent_until->isPast())): ?>
-                                                        <li>
-                                                            <form action="<?php echo e(route('premium.checkout')); ?>" method="POST" class="d-inline">
-                                                                <?php echo csrf_field(); ?>
-                                                                <input type="hidden" name="type" value="article">
-                                                                <input type="hidden" name="option" value="urgent">
-                                                                <input type="hidden" name="article_id" value="<?php echo e($adId); ?>">
-                                                                <button type="submit" class="dropdown-item text-warning d-flex align-items-center">
-                                                                    <i class="fas fa-exclamation-triangle me-2"></i> Rendre urgent
-                                                                </button>
-                                                            </form>
-                                                        </li>
-                                                    <?php else: ?>
-                                                        <li><span class="dropdown-item-text text-success d-flex align-items-center"><i class="fas fa-exclamation-triangle me-2"></i> Urgent actif</span></li>
-                                                    <?php endif; ?>
-                                                <?php endif; ?>
-                                            </ul>
-                                        </div>
-                                    </div>
-                                <?php endif; ?>
-
-                                
-                                <div class="card-body bg-white py-2 px-3">
-                                    <h6 class="card-title text-truncate mb-1"><?php echo e($adName); ?></h6>
-                                    <small class="text-muted d-block mb-1">
-                                        <?php if($type === 'Article'): ?>
-                                            <span class="fw-bold text-primary"><?php echo e(number_format($ad->price, 2)); ?> €</span>
-                                        <?php else: ?>
-                                            <span class="fw-bold text-success"><?php echo e($type === 'Don' ? 'Gratuit' : 'Troc / Échange'); ?></span>
-                                        <?php endif; ?>
-                                    </small>
-                                    <small class="text-muted d-block">
-                                        <i class="bi bi-geo-alt"></i>
-                                        <?php if(isset($ad->city) && $ad->city): ?>
-                                            <?php echo e($ad->city->name); ?>
-
-                                            <?php if(isset($ad->distance)): ?>
-                                                (<?php echo e(number_format($ad->distance, 1)); ?> km)
-                                            <?php endif; ?>
-                                        <?php else: ?>
-                                            Ville inconnue
-                                        <?php endif; ?>
-                                    </small>
-                                </div>
-                            </div>
-                        </div>
-                    <?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?>
-                </div>
-            <?php endif; ?>
+                
+                <?php if(auth()->check() && auth()->id() === $user->id): ?>
+                    <a href="<?php echo e(route('articles.create')); ?>" class="btn btn-primary btn-sm px-4 rounded-pill mt-2">
+                        Publier ma première annonce
+                    </a>
+                <?php endif; ?>
+            </div>
+        </div>
+    </div>
+<?php else: ?>
+    
+    <div class="row row-cols-2 row-cols-md-3 row-cols-lg-5 g-3">
+        <?php $__currentLoopData = $advertisements; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $item): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?>
+            <div class="col">
+                
+                <?php echo $__env->make('partials.ad-card', ['item' => $item], array_diff_key(get_defined_vars(), ['__data' => 1, '__path' => 1]))->render(); ?>
+                
+            </div>
+        <?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?>
+    </div>
+<?php endif; ?>
         </div>
 
         

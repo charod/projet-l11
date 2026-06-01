@@ -1,166 +1,362 @@
 @php
     $acceptedAt = \Carbon\Carbon::parse($userOffer->accepted_at);
-    $reservedUntil = \Carbon\Carbon::parse($userOffer->reserved_until); 
-    $expiresAt = \Carbon\Carbon::parse($userOffer->expires_at); 
+    $reservedUntil = \Carbon\Carbon::parse($userOffer->reserved_until);
+    $expiresAt = \Carbon\Carbon::parse($userOffer->expires_at);
 
     $isPriorityActive = now()->lessThan($reservedUntil);
     $secondsLeftOffer = now()->diffInSeconds($expiresAt, false);
     $isUrgent = $secondsLeftOffer < 3600 && $secondsLeftOffer > 0;
+    $isExpired = $secondsLeftOffer <= 0;
 @endphp
 
-<div class="container my-5">
-    <div class="card border-0 shadow-xl rounded-4 overflow-hidden">
-
-        {{-- BANDEAU D'ÉTAT DYNAMIQUE --}}
-        <div id="state-banner">
-            @if($isPriorityActive)
-                <div class="bg-primary text-white text-center py-3 animate__animated animate__pulse animate__infinite">
-                    <i class="bi bi-shield-lock-fill"></i>
-                    <strong>PRIORITÉ EXCLUSIVE : L'article est bloqué pour vous seul !</strong>
-                </div>
-            @elseif($isUrgent)
-                <div class="bg-danger text-white text-center py-3 animate__animated animate__flash animate__infinite animate__slower">
-                    <i class="bi bi-exclamation-triangle-fill"></i>
-                    <strong>OFFRE BIENTÔT EXPIRÉE : D'autres acheteurs peuvent commander !</strong>
-                </div>
-            @else
-                <div class="bg-warning text-dark text-center py-3">
-                    <i class="bi bi-unlock-fill"></i>
-                    L'exclusivité est terminée : <strong>L'article est de nouveau visible par tous.</strong>
-                </div>
-            @endif
-        </div>
-
-        <div class="card-header {{ $isUrgent ? 'bg-danger' : ($isPriorityActive ? 'bg-primary' : 'bg-success') }} text-white text-center py-5 transition-all" id="main-header">
-            <i class="bi bi-gift fs-1 mb-3"></i>
-            <h2 class="mb-0">Félicitations ! Votre offre a été acceptée</h2>
-        </div>
-
-        <div class="card-body text-center py-5" style="background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);">
-            <div class="mb-4">
-                <p class="display-4 fw-bold text-success mb-2">
-                    {{ number_format($userOffer->amount, 0, ',', ' ') }} €
-                </p>
-                <p class="lead text-dark">
-                    Article : <strong>{{ $article->name }}</strong>
-                </p>
+<div id="buyer-offer-wrapper" class="chat-system-wrap">
+    @if($isExpired)
+        <div class="chat-system-bubble danger">
+            <div class="chat-system-headline">
+                <i class="bi bi-x-circle"></i>
+                <span>Votre offre a expiré</span>
             </div>
 
-            {{-- COMPTEUR DYNAMIQUE --}}
-            <div id="timer-container" class="my-5 p-4 bg-white rounded-4 shadow-sm border mx-auto transition-all" style="max-width: 500px;">
-                <h6 class="text-uppercase text-muted fw-bold mb-3" id="timer-label">
-                    {{ $isPriorityActive ? 'Fin de votre priorité exclusive :' : 'Votre offre expire dans :' }}
-                </h6>
-                
-                <div class="display-5 fw-bold transition-all" id="main-timer"
-                     data-reserved="{{ $reservedUntil->toIso8601String() }}"
-                     data-expires="{{ $expiresAt->toIso8601String() }}">
-                    --h --m --s
-                </div>
-
-                <div class="mt-3" id="timer-instruction">
-                    @if($isPriorityActive)
-                        <span class="text-primary small"><i class="bi bi-info-circle"></i> Après ce délai, un autre acheteur peut l'acheter.</span>
-                    @else
-                        <span class="text-danger small"><i class="bi bi-lightning-fill"></i> Dépêchez-vous, l'article est en vente libre !</span>
-                    @endif
-                </div>
+            <div class="chat-system-text">
+                L’offre acceptée pour <strong>{{ $article->name }}</strong> n’est plus valide.
             </div>
 
-            {{-- BOUTON PAYER --}}
-            <div class="d-grid col-lg-6 mx-auto">
-                <a href="{{ route('payment.form', ['offer_id' => $userOffer->id, 'article_id' => $article->id]) }}"
-                   class="btn btn-success btn-lg rounded-pill shadow-lg py-4 fs-4 fw-bold position-relative overflow-hidden">
-                    <i class="bi bi-lock-fill me-2"></i>
-                    SÉCURISER MON ACHAT
-                    <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger pulse">
-                        <i class="bi bi-lightning-charge-fill"></i>
-                    </span>
+            <div class="chat-system-actions">
+                <a href="{{ route('payment.direct', $article) }}" class="chat-system-btn buy">
+                    <i class="bi bi-bag-check me-1"></i>
+                    Acheter maintenant
                 </a>
+
+                <button type="button"
+                        class="chat-system-btn offer"
+                        data-bs-toggle="modal"
+                        data-bs-target="#offerModal">
+                    <i class="bi bi-tag me-1"></i>
+                    Faire une offre
+                </button>
             </div>
         </div>
-    </div>
+    @else
+        <div class="chat-system-bubble success" id="buyer-offer-bubble">
+            <div class="chat-system-headline">
+                <i class="bi bi-check2-circle"></i>
+                <span>Votre offre a été acceptée</span>
+            </div>
+
+            <div class="chat-system-row">
+                <div class="chat-system-main">
+                    
+                    <div class="chat-system-sub">
+                 le {{ $acceptedAt->format('d/m à H:i') }}
+                    </div>
+                </div>
+
+                <div class="chat-system-price">
+                    {{ number_format($userOffer->amount, 0, ',', ' ') }} €
+                </div>
+            </div>
+
+            <div class="chat-system-meta">
+                <span id="buyer-offer-badge">
+                    @if($isPriorityActive)
+                        <span class="chat-system-chip primary">Réservée pour vous</span>
+                    @elseif($isUrgent)
+                        <span class="chat-system-chip danger">Bientôt expirée</span>
+                    @else
+                        <span class="chat-system-chip warning">Vente libre</span>
+                    @endif
+                </span>
+
+                <span class="chat-system-dot">•</span>
+
+                <span class="chat-system-timer"
+                      id="buyer-offer-timer"
+                      data-reserved="{{ $reservedUntil->toIso8601String() }}"
+                      data-expires="{{ $expiresAt->toIso8601String() }}">
+                    --h --m --s
+                </span>
+            </div>
+
+            <div class="chat-system-text" id="buyer-offer-note">
+                @if($isPriorityActive)
+                    Priorité exclusive en cours.
+                @elseif($isUrgent)
+                    Finalisez le paiement rapidement.
+                @else
+                    L’article est de nouveau visible par tous.
+                @endif
+            </div>
+
+            <div class="chat-system-actions">
+             <a href="{{ route('payment.form', ['offer_id' => $userOffer->id]) }}"
+   class="chat-system-btn pay">
+    <i class="bi bi-lock-fill me-1"></i>
+    Payer maintenant
+</a>
+            </div>
+        </div>
+    @endif
 </div>
+
+<style>
+.chat-system-wrap{
+    width:100%;
+    margin:8px 0;
+}
+
+.chat-system-bubble{
+    border-radius:18px;
+    padding:12px;
+    border:1px solid #e5e7eb;
+    background:#f8fafc;
+}
+
+.chat-system-bubble.success{
+    background:#f8fafc;
+}
+
+.chat-system-bubble.danger{
+    background:#fffafa;
+    border-color:#fecaca;
+}
+
+.chat-system-headline{
+    display:flex;
+    align-items:center;
+    gap:8px;
+    font-size:.82rem;
+    font-weight:900;
+    margin-bottom:8px;
+}
+
+.chat-system-bubble.success .chat-system-headline{
+    color:#15803d;
+}
+
+.chat-system-bubble.danger .chat-system-headline{
+    color:#b91c1c;
+}
+
+.chat-system-row{
+    display:flex;
+    justify-content:space-between;
+    align-items:flex-start;
+    gap:10px;
+}
+
+.chat-system-main{
+    flex:1;
+    min-width:0;
+}
+
+.chat-system-title{
+    font-size:.86rem;
+    font-weight:800;
+    color:#111827;
+    line-height:1.25;
+}
+
+.chat-system-sub{
+    font-size:.73rem;
+    color:#6b7280;
+    margin-top:2px;
+}
+
+.chat-system-price{
+    font-size:.92rem;
+    font-weight:900;
+    color:#16a34a;
+    white-space:nowrap;
+    flex-shrink:0;
+}
+
+.chat-system-meta{
+    display:flex;
+    align-items:center;
+    flex-wrap:wrap;
+    gap:6px;
+    margin-top:8px;
+    font-size:.72rem;
+}
+
+.chat-system-chip{
+    display:inline-flex;
+    align-items:center;
+    padding:4px 8px;
+    border-radius:999px;
+    font-size:.67rem;
+    font-weight:800;
+    line-height:1;
+}
+
+.chat-system-chip.primary{
+    background:#dbeafe;
+    color:#1d4ed8;
+}
+
+.chat-system-chip.warning{
+    background:#fff7ed;
+    color:#b45309;
+}
+
+.chat-system-chip.danger{
+    background:#fee2e2;
+    color:#b91c1c;
+}
+
+.chat-system-dot{
+    color:#cbd5e1;
+}
+
+.chat-system-timer{
+    font-size:.72rem;
+    font-weight:800;
+    color:#111827;
+}
+
+.chat-system-text{
+    margin-top:8px;
+    font-size:.72rem;
+    color:#64748b;
+    line-height:1.3;
+}
+
+.chat-system-actions{
+    margin-top:10px;
+    display:flex;
+    flex-wrap:wrap;
+    gap:8px;
+}
+
+.chat-system-btn{
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    border:none;
+    text-decoration:none;
+    border-radius:999px;
+    padding:8px 12px;
+    font-size:.76rem;
+    font-weight:800;
+    line-height:1;
+}
+
+.chat-system-btn.pay,
+.chat-system-btn.buy{
+    background:#16a34a;
+    color:#fff;
+}
+
+.chat-system-btn.pay:hover,
+.chat-system-btn.buy:hover{
+    background:#15803d;
+    color:#fff;
+}
+
+.chat-system-btn.offer{
+    background:#fff;
+    color:#2563eb;
+    border:1px solid #bfdbfe;
+}
+
+.chat-system-btn.offer:hover{
+    background:#eff6ff;
+    color:#1d4ed8;
+}
+
+@media (max-width:768px){
+    .chat-system-actions{
+        flex-direction:column;
+    }
+
+    .chat-system-btn{
+        width:100%;
+    }
+
+    .chat-system-price{
+        font-size:.84rem;
+    }
+}
+</style>
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
-    const timerEl = document.getElementById('main-timer');
-    const timerContainer = document.getElementById('timer-container');
-    const bannerEl = document.getElementById('state-banner');
-    const headerEl = document.getElementById('main-header');
-    const labelEl = document.getElementById('timer-label');
-    const instructionEl = document.getElementById('timer-instruction');
+    const timerEl = document.getElementById('buyer-offer-timer');
+    const badgeEl = document.getElementById('buyer-offer-badge');
+    const noteEl = document.getElementById('buyer-offer-note');
+    const wrapperEl = document.getElementById('buyer-offer-wrapper');
+
+    if (!timerEl) return;
 
     const reservedUntil = new Date(timerEl.dataset.reserved).getTime();
     const expiresAt = new Date(timerEl.dataset.expires).getTime();
 
-    function update() {
-        const now = new Date().getTime();
-        let diffPriority = Math.floor((reservedUntil - now) / 1000);
-        let diffTotal = Math.floor((expiresAt - now) / 1000);
-
-        if (diffPriority > 0) {
-            // --- MODE PRIORITÉ (Bleu) ---
-            timerEl.innerHTML = formatTime(diffPriority);
-            timerEl.className = "display-5 fw-bold text-primary";
-        } else if (diffTotal > 0) {
-            // --- MODE VENTE LIBRE ---
-            timerEl.innerHTML = formatTime(diffTotal);
-            
-            // Mise à jour si on vient de basculer de Priorité à Libre
-            if (labelEl.innerText.includes('priorité')) {
-                labelEl.innerText = "Votre offre expire dans :";
-                headerEl.classList.replace('bg-primary', 'bg-success');
-                bannerEl.innerHTML = `
-                    <div class="bg-warning text-dark text-center py-3 animate__animated animate__fadeIn">
-                        <i class="bi bi-unlock-fill"></i>
-                        L'exclusivité est terminée : <strong>L'article est de nouveau visible par tous.</strong>
-                    </div>`;
-            }
-
-            // GESTION DES COULEURS D'URGENCE
-            if (diffTotal <= 900) { 
-                // Moins de 15mn : Rouge + Animation Flash rapide
-                timerEl.className = "display-5 fw-bold text-danger animate__animated animate__flash animate__infinite animate__fast";
-                timerContainer.style.borderColor = "#dc3545";
-                instructionEl.innerHTML = '<span class="text-danger fw-bold small"><i class="bi bi-alarm-fill"></i> ACTION REQUISE : Expire dans moins de 15mn !</span>';
-            } else if (diffTotal <= 1800) { 
-                // Entre 15mn et 30mn : Jaune / Orange
-                timerEl.className = "display-5 fw-bold text-warning";
-                timerContainer.style.borderColor = "#ffc107";
-                instructionEl.innerHTML = '<span class="text-warning fw-bold small"><i class="bi bi-lightning-fill"></i> Attention, fin de l\'offre imminente.</span>';
-            } else {
-                // Plus de 30mn : Vert (Success) ou Rouge standard selon ton choix
-                timerEl.className = "display-5 fw-bold text-danger";
-                timerContainer.style.borderColor = "#dee2e6";
-            }
-
-            // Mode Urgent global (> 1h) pour le header
-            if (diffTotal < 3600 && !headerEl.classList.contains('bg-danger')) {
-                headerEl.classList.replace('bg-success', 'bg-danger');
-                bannerEl.innerHTML = `
-                    <div class="bg-danger text-white text-center py-3 animate__animated animate__flash animate__infinite">
-                        <i class="bi bi-exclamation-triangle-fill"></i>
-                        <strong>OFFRE EXPIRERA BIENTÔT !</strong>
-                    </div>`;
-            }
-        } else {
-            // --- EXPIRÉ ---
-            timerEl.innerHTML = "OFFRE EXPIRÉE";
-            timerEl.className = "display-5 fw-bold text-muted";
-            bannerEl.innerHTML = '<div class="bg-dark text-white text-center py-3">Cette offre n\'est plus valide.</div>';
-            headerEl.className = "card-header bg-secondary text-white text-center py-5";
-        }
-    }
-
     function formatTime(s) {
         const h = String(Math.floor(s / 3600)).padStart(2, '0');
         const m = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
-        const s_ = String(Math.floor(s % 60)).padStart(2, '0');
-        return `${h}h ${m}m ${s_}s`;
+        const sec = String(Math.floor(s % 60)).padStart(2, '0');
+        return `${h}h ${m}m ${sec}s`;
     }
 
-    setInterval(update, 1000);
-    update();
+    function expiredHtml() {
+        return `
+            <div class="chat-system-bubble danger">
+                <div class="chat-system-headline">
+                    <i class="bi bi-x-circle"></i>
+                    <span>Votre offre a expiré</span>
+                </div>
+
+                <div class="chat-system-text">
+                    L’offre acceptée pour <strong>{{ addslashes($article->name) }}</strong> n’est plus valide.
+                </div>
+
+                <div class="chat-system-actions">
+                    <a href="{{ route('payment.direct', $article) }}" class="chat-system-btn buy">
+                        <i class="bi bi-bag-check me-1"></i>
+                        Acheter maintenant
+                    </a>
+
+                    <button type="button"
+                            class="chat-system-btn offer"
+                            data-bs-toggle="modal"
+                            data-bs-target="#offerModal">
+                        <i class="bi bi-tag me-1"></i>
+                        Faire une offre
+                    </button>
+                </div>
+            </div>
+        `;
+    }
+
+    function updateBuyerOfferTimer() {
+        const now = new Date().getTime();
+        const diffPriority = Math.floor((reservedUntil - now) / 1000);
+        const diffTotal = Math.floor((expiresAt - now) / 1000);
+
+        if (diffPriority > 0) {
+            timerEl.textContent = formatTime(diffPriority);
+            badgeEl.innerHTML = `<span class="chat-system-chip primary">Réservée pendant</span>`;
+           noteEl.textContent = 'Exclusivité 1h. Vous pouvez payer pendant 48h.';
+            return;
+        }
+
+        if (diffTotal > 0) {
+            timerEl.textContent = formatTime(diffTotal);
+
+            if (diffTotal <= 3600) {
+                badgeEl.innerHTML = `<span class="chat-system-chip danger">Bientôt expirée</span>`;
+                noteEl.textContent = 'Finalisez le paiement rapidement.';
+            } else {
+                badgeEl.innerHTML = `<span class="chat-system-chip warning">Vente libre</span>`;
+                noteEl.textContent = 'Votre offre reste payable, mais l’article est de nouveau visible par tous.';
+            }
+            return;
+        }
+
+        wrapperEl.innerHTML = expiredHtml();
+    }
+
+    updateBuyerOfferTimer();
+    setInterval(updateBuyerOfferTimer, 1000);
 });
 </script>

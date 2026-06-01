@@ -18,7 +18,7 @@ class Message extends Model
         'echange_id',
         'donation_id',
         'content',
-        'attachment_path', // <-- COHERENT avec votre DB
+        'attachment_path',
         'read',
         'conversation_id',
     ];

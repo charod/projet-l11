@@ -70,5 +70,16 @@ class WalletController extends Controller
             return back()->withErrors(['stripe' => 'Erreur lors du transfert : ' . $e->getMessage()]);
         }
     }
+    public function transactions()
+    {
+        $user = Auth::user();
+        if(Auth::id() !== $user->id) {
+            abort(403);
+        }
+        $withdrawals = $user->withdrawals()->latest()->get();
+  $transactions = $user->walletTransactions()->latest()->get();
+
+        return view('wallet.transactions', compact('withdrawals', 'transactions'));
+    }
 }
 

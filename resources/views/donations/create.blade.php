@@ -1,12 +1,12 @@
 @extends('layouts.app2')
 
 @section('content')
-<div class="container py-5">
+<div class="py-4">
     <div class="row justify-content-center">
         <div class="col-lg-9">
 
             <!-- Header magnifique -->
-            <div class="text-center mb-5">
+      <div class="px-3 mb-4">
                 <div class="bg-danger text-white rounded-circle d-inline-flex align-items-center justify-content-center mb-4" 
                      style="width: 100px; height: 100px;">
                     <i class="bi bi-gift-fill fs-1"></i>

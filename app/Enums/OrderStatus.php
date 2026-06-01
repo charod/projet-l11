@@ -37,9 +37,9 @@ public function label(): string
         self::COMPLETED => 'Terminée',
         self::CANCELLED => 'Annulée',
         self::REJECTED => 'Rejetée',
-        self::SCHEDULED => 'Remise en main propre fixée',
+        self::SCHEDULED => 'Date de remise en main propre fixée',
         self::DELIVERED => 'Livrée',
-        self::PENDING_SCHEDULING => 'En attente de remise en main propre',
+        self::PENDING_SCHEDULING => 'Date de remise en main propre proposée',
         self::RESERVED => 'Réservée',
 
     };

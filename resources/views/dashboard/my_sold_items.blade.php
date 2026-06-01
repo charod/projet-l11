@@ -117,14 +117,15 @@
     }
 </style>
 
-<div class="page-wrapper">
+<div class="page-wrapper py-4" style="background-color: #f8f9fa; min-height: 100vh;">
     <div class="container">
-        <div class="header-section fade-up">
+        {{-- Header Section --}}
+        <div class="header-section d-flex justify-content-between align-items-center mb-5 fade-up">
             <div>
-                <h1 class="page-title">Mes Ventes</h1>
+                <h1 class="fw-800 text-dark mb-1" style="font-size: 2rem;">Mes Ventes</h1>
                 <p class="text-muted">Suivez l'état de vos transactions en temps réel.</p>
             </div>
-            <a href="{{ route('user.disputes') }}" class="btn-litige shadow-sm">
+            <a href="{{ route('disputes.index') }}" class="btn btn-outline-danger rounded-pill px-4 py-2 fw-bold shadow-sm bg-white">
                 <i class="fas fa-shield-alt me-2"></i>Mes Litiges
             </a>
         </div>
@@ -132,7 +133,7 @@
         @if($articles->isEmpty())
             <div class="text-center py-5 my-5 fade-up">
                 <div class="empty-state mx-auto" style="max-width: 500px;">
-                    <div class="mb-5">
+                    <div class="mb-4">
                         <i class="bi bi-inbox display-1 text-primary opacity-25"></i>
                     </div>
                     <h3 class="fw-bold text-dark mb-3">Rien pour le moment</h3>
@@ -145,64 +146,196 @@
         @else
             <div class="row g-4">
                 @foreach ($articles as $index => $article)
-                    @php
-                        $currentOrderItem = $article->orderItems->firstWhere(fn($item) => $item->order && !in_array($item->order->status, [\App\Enums\OrderStatus::CANCELLED, \App\Enums\OrderStatus::COMPLETED]));
-                        $soldOrderItem = $article->orderItems->firstWhere(fn($item) => $item->order && $item->order->status === \App\Enums\OrderStatus::COMPLETED);
-                        $hasDispute = $article->orderItems->contains(fn($item) => $item->order && $item->order->dispute);
-                    @endphp
+             @php
+    $currentOrder = $article->orderItems->first()?->order;
+    $hasDispute = $currentOrder?->dispute;
 
+    $deliveryMode = $currentOrder?->transaction?->delivery_mode;
+
+    $orderStatus = $currentOrder?->status?->value;
+
+    $shippingStatus = $currentOrder?->shipping?->status;
+
+    $articleStatus = is_object($article->status) && isset($article->status->value)
+        ? $article->status->value
+        : $article->status;
+
+    $status = null;
+    $progress = 0;
+    $statusLabel = 'Aucune transaction';
+
+    // MAIN PROPRE : on suit la commande
+    if ($currentOrder && $deliveryMode === 'main_propre') {
+        $status = $orderStatus;
+
+        switch ($orderStatus) {
+            case 'paid':
+            case 'processing':
+                $progress = 20;
+                $statusLabel = 'Paiement validé';
+                break;
+
+            case 'pending_scheduling':
+                $progress = 45;
+                $statusLabel = 'Planification du rendez-vous';
+                break;
+
+            case 'scheduled':
+                $progress = 75;
+                $statusLabel = 'Rendez-vous confirmé';
+                break;
+
+            case 'delivered':
+                $progress = 90;
+                $statusLabel = 'Remise effectuée';
+                break;
+
+            case 'completed':
+                $progress = 100;
+                $statusLabel = 'Transaction terminée';
+                break;
+
+            case 'cancelled':
+                $progress = 0;
+                $statusLabel = 'Commande annulée';
+                break;
+
+            default:
+                $progress = 10;
+                $statusLabel = ucfirst(str_replace('_', ' ', $orderStatus ?? 'en attente'));
+                break;
+        }
+    }
+
+    // LIVRAISON / MONDIAL RELAY : priorité au shipping, sinon fallback sur article
+    elseif ($currentOrder) {
+        $status = $shippingStatus ?: $articleStatus;
+
+        if ($shippingStatus) {
+            switch ($shippingStatus) {
+                case 'pending':
+                    $progress = 25;
+                    $statusLabel = 'Préparation';
+                    break;
+
+                case 'shipped':
+                    $progress = 66;
+                    $statusLabel = 'Colis expédié';
+                    break;
+
+                case 'delivered':
+                    $progress = 100;
+                    $statusLabel = 'Colis livré';
+                    break;
+
+                case 'cancelled':
+                    $progress = 0;
+                    $statusLabel = 'Commande annulée';
+                    break;
+
+                default:
+                    $progress = 15;
+                    $statusLabel = ucfirst(str_replace('_', ' ', $shippingStatus));
+                    break;
+            }
+        } else {
+            switch ($articleStatus) {
+                case 'reserved':
+                case 'paid':
+                case 'processing':
+                    $progress = 25;
+                    $statusLabel = 'Commande validée';
+                    break;
+
+                case 'shipped':
+                    $progress = 66;
+                    $statusLabel = 'Article expédié';
+                    break;
+
+                case 'delivered':
+                    $progress = 90;
+                    $statusLabel = 'Article livré';
+                    break;
+
+                case 'completed':
+                case 'sold':
+                    $progress = 100;
+                    $statusLabel = 'Transaction terminée';
+                    break;
+
+                case 'cancelled':
+                    $progress = 0;
+                    $statusLabel = 'Commande annulée';
+                    break;
+
+                default:
+                    $progress = 15;
+                    $statusLabel = ucfirst(str_replace('_', ' ', $articleStatus ?? 'en attente'));
+                    break;
+            }
+        }
+    }
+@endphp
                     <div class="col-lg-4 col-md-6 fade-up" style="animation-delay: {{ $index * 0.1 }}s">
-                        <div class="modern-card">
-                            <div class="image-container">
-                                @if($hasDispute)
-                                    <div class="status-overlay">
-                                        <span class="badge-modern bg-vendu"><i class="fas fa-exclamation-triangle me-1"></i> Litige</span>
-                                    </div>
-                                @endif
-                                <img src="{{ $article->photos->count() > 0 ? $article->photos->first()->url : 'https://via.placeholder.com/400x300' }}" alt="{{ $article->name }}">
-                            </div>
+                        <div class="card border-0 bg-transparent h-100 position-relative favorite-card-vinted">
+                            {{-- Lien global --}}
+                            <a href="{{ route('articles.show', $article) }}" class="stretched-link"></a>
 
-                            <div class="card-body-modern">
-                                <h3 class="article-name text-truncate h5 fw-bold">{{ $article->name }}</h3>
-                                <div class="price-tag">{{ number_format($article->price, 2) }} €</div>
-                                
-                                <div class="mt-auto">
-                                    @if($currentOrderItem)
-                                        <span class="badge-modern bg-cours w-100 d-block text-center">
-                                            En cours : {{ $currentOrderItem->order->status->value }}
+                            {{-- 1. IMAGE & PROGRESSION --}}
+                            <div class="position-relative rounded-4 overflow-hidden mb-2 shadow-sm" style="height: 200px;">
+                                <img src="{{ $article->photos->first()?->url ?? 'https://via.placeholder.com/400x300' }}" 
+                                     class="w-100 h-100 object-fit-cover {{ in_array($status, ['completed', 'cancelled']) ? 'opacity-75 grayscale' : '' }}" 
+                                     alt="{{ $article->name }}">
+
+                                {{-- Badges Flottants --}}
+                                <div class="position-absolute top-0 start-0 m-2 d-flex flex-column gap-1" style="z-index: 5;">
+                                    @if($hasDispute)
+                                        <span class="badge bg-danger rounded-pill px-2 py-1 shadow-sm" style="font-size: 0.65rem;">
+                                            <i class="fas fa-exclamation-triangle me-1"></i> LITIGE
                                         </span>
-                                    @elseif($soldOrderItem)
-                                        <span class="badge-modern bg-vendu w-100 d-block text-center">Vendu</span>
+                                    @endif
+                                    @if($status)
+                                        <span class="badge bg-dark rounded-pill px-2 py-1 shadow-sm text-uppercase" style="font-size: 0.65rem; opacity: 0.9;">
+                                            {{ $status }}
+                                        </span>
                                     @endif
                                 </div>
+
+                                {{-- BARRE DE PROGRESSION --}}
+                                @if($currentOrder && $status != 'cancelled')
+                                    <div class="position-absolute bottom-0 w-100 px-3 pb-3" style="z-index: 3;">
+                                        <div class="progress rounded-pill shadow-sm" style="height: 6px; background: rgba(255,255,255,0.4); backdrop-filter: blur(4px);">
+                                            <div class="progress-bar {{ $status == 'completed' ? 'bg-success' : 'bg-primary' }} progress-bar-striped progress-bar-animated" 
+                                                 role="progressbar" 
+                                                 style="width: {{ $progress }}%">
+                                            </div>
+                                        </div>
+                                    </div>
+                                @endif
                             </div>
 
-                            <div class="card-actions">
-                                <a href="{{ route('articles.show', $article) }}" class="btn-manage text-decoration-none fw-bold">
-                                    Gérer <i class="fas fa-arrow-right ms-1"></i>
-                                </a>
-                                
-                                <div class="dropdown">
-                                    <button class="btn btn-sm btn-light rounded-circle" data-bs-toggle="dropdown">
-                                        <i class="fas fa-ellipsis-h"></i>
-                                    </button>
-                                    <ul class="dropdown-menu dropdown-menu-end shadow border-0">
-                                        @foreach ($article->orderItems as $orderItem)
-                                            @if($orderItem->order)
-                                                <li><a class="dropdown-item" href="{{ route('user.order.show', $orderItem->order) }}">Commande #{{ $orderItem->order->id }}</a></li>
-                                                @if(!$orderItem->order->dispute)
-                                                    <li>
-                                                        <button class="dropdown-item text-danger" 
-                                                                data-bs-toggle="modal" 
-                                                                data-bs-target="#disputeModal" 
-                                                                data-order-id="{{ $orderItem->order->id }}">
-                                                            Signaler un problème
-                                                        </button>
-                                                    </li>
-                                                @endif
+                            {{-- 2. INFOS --}}
+                            <div class="px-1">
+                                <h6 class="fw-600 text-dark mb-1 text-truncate" style="font-size: 1rem;">{{ $article->name }}</h6>
+                                <div class="fw-800 text-primary mb-2" style="font-size: 1.2rem;">
+                                    {{ number_format($article->price, 0, ',', ' ') }} €
+                                </div>
+
+                                {{-- Légende État --}}
+                                <div class="d-flex align-items-center text-muted" style="font-size: 0.8rem;">
+                                    @if($currentOrder)
+                                        <i class="bi bi- megaphone me-2 text-primary"></i>
+                                        <span class="fw-500">
+                                            @if($progress == 0) Annulée / En attente
+                                            @elseif($progress <= 33) Prêt à être envoyé
+                                            @elseif($progress <= 66) Colis en cours de livraison
+                                            @elseif($progress <= 75) Remise programmée
+                                            @else Transaction terminée
                                             @endif
-                                        @endforeach
-                                    </ul>
+                                        </span>
+                                    @else
+                                        <span class="opacity-50 italic">Aucune transaction</span>
+                                    @endif
                                 </div>
                             </div>
                         </div>
@@ -210,12 +343,51 @@
                 @endforeach
             </div>
 
+            {{-- Pagination --}}
             <div class="mt-5 d-flex justify-content-center">
                 {{ $articles->links() }}
             </div>
         @endif
     </div>
 </div>
+
+<style>
+    .fw-800 { font-weight: 800; }
+    .fw-600 { font-weight: 600; }
+    .fw-500 { font-weight: 500; }
+
+    .favorite-card-vinted {
+        transition: transform 0.25s ease;
+    }
+    
+    .favorite-card-vinted:hover {
+        transform: translateY(-5px);
+    }
+
+    .grayscale {
+        filter: grayscale(100%);
+    }
+
+    .object-fit-cover {
+        object-fit: cover;
+    }
+
+    /* Animation Fade Up */
+    .fade-up {
+        animation: fadeInUp 0.5s ease forwards;
+        opacity: 0;
+    }
+
+    @keyframes fadeInUp {
+        from { opacity: 0; transform: translateY(20px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+
+    .btn-litige:hover {
+        background-color: #dc3545;
+        color: white !important;
+    }
+</style>
 
 <div class="modal fade" id="disputeModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">

@@ -13,6 +13,7 @@ use App\Models\OffreEchange;
 use App\Models\Order;
 use App\Models\User;
 
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -26,7 +27,8 @@ use Stripe\AccountLink;
 use Stripe\Stripe;
 
 class UserController extends Controller
-{    public function index()
+{  
+      public function index()
     {
       $users=User::All();
       $users = User::paginate(10); // pagination a 10 user
@@ -41,36 +43,77 @@ class UserController extends Controller
 
 public function update(Request $request, $id)
 {
-    $request->validate([
-        'name' => 'required|string|max:255',
-        'email' => 'required|string|email|max:255|unique:users,email,' .$id,
-        'username' => 'required|string|max:255|unique:users,username,' .$id,
-        'phone' => 'nullable|string|max:20',
-        'avatar' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:5048',
-    ]);
-
     $user = User::findOrFail($id);
 
-    // Gestion de l'avatar
+    if (Auth::id() !== $user->id) {
+        abort(403, "Vous n'avez pas le droit de modifier ce profil.");
+    }
+
+    $request->validate([
+        'name' => 'required|string|max:255',
+        'email' => 'required|string|email|max:255|unique:users,email,' . $id,
+        'username' => 'required|string|max:255|unique:users,username,' . $id,
+        'phone' => 'nullable|string|max:20',
+
+        'address_line1' => 'nullable|string|max:255',
+        'address_line2' => 'nullable|string|max:255',
+        'city_name' => 'nullable|string|max:255',
+        'country_code' => 'nullable|string|max:2|in:FR,BE,LU,ES',
+
+        'postal_code' => [
+            'nullable',
+            'string',
+            function ($attribute, $value, $fail) use ($request) {
+                if (!$value || !$request->country_code) {
+                    return;
+                }
+
+                $formats = [
+                    'FR' => '/^[0-9]{5}$/',
+                    'BE' => '/^[0-9]{4}$/',
+                    'LU' => '/^[0-9]{4}$/',
+                    'ES' => '/^(?:0[1-9]|[1-4]\d|5[0-2])\d{3}$/',
+                ];
+
+                $country = $request->country_code;
+
+                if (isset($formats[$country]) && !preg_match($formats[$country], $value)) {
+                    $fail("Le code postal ne correspond pas au format du pays sélectionné ($country).");
+                }
+            },
+        ],
+
+        'avatar' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp|max:5048',
+    ]);
+
     if ($request->hasFile('avatar')) {
-        // Supprimer l'ancien s'il existe et n'est pas le profil par défaut
         if ($user->avatar && Storage::disk('public')->exists('avatars/' . $user->avatar)) {
             Storage::disk('public')->delete('avatars/' . $user->avatar);
         }
-        
-        $fileName = time().'_'.$request->avatar->getClientOriginalName();
+
+        $fileName = time() . '_' . $request->avatar->hashName();
         $request->file('avatar')->storeAs('avatars', $fileName, 'public');
         $user->avatar = $fileName;
     }
 
-    $user->update([
+    $user->fill([
         'name' => $request->name,
         'email' => $request->email,
         'username' => $request->username,
         'phone' => $request->phone,
+
+        'address_line1' => $request->address_line1,
+        'address_line2' => $request->address_line2,
+        'city_name' => $request->city_name,
+        'postal_code' => $request->postal_code,
+        'country_code' => $request->country_code,
     ]);
 
-    return redirect()->route('users.show', $user->id)->with('success', 'Utilisateur mis à jour avec succès.');
+    $user->save();
+
+    return redirect()
+        ->route('users.show', $user->id)
+        ->with('success', 'Profil mis à jour avec succès.');
 }
 public function sendPasswordReset(Request $request, $id)
 {
@@ -248,27 +291,47 @@ $user->load([
         return redirect($accountLink->url);
     }
     
-    public function myPurchases(Request $request)
+public function myPurchases(Request $request)
 {
-    $status = $request->input('status');
+    $validated = $request->validate([
+        'status' => ['nullable', 'string'],
+    ]);
+
+    $allowedStatuses = [
+        \App\Enums\OrderStatus::PAID->value,
+        \App\Enums\OrderStatus::DELIVERED->value,
+        \App\Enums\OrderStatus::SCHEDULED->value,
+        \App\Enums\OrderStatus::COMPLETED->value,
+        \App\Enums\OrderStatus::PROCESSING->value,
+        \App\Enums\OrderStatus::PENDING_SCHEDULING->value,
+        \App\Enums\OrderStatus::SHIPPED->value,
+        \App\Enums\OrderStatus::CANCELLED->value,
+        \App\Enums\OrderStatus::RESERVED->value,
+    ];
+
+    $status = $validated['status'] ?? null;
+
+    if ($status !== null && !in_array($status, $allowedStatuses, true)) {
+        abort(400, 'Statut de filtre invalide.');
+    }
 
     $orders = Order::with([
-        'transaction',
-        'shipping',
-        'items.article.photos',
-        'items.article.seller',
-    ])
-    ->where('user_id', Auth::id()) // CORRECTION CLÉ : Utiliser buyer_id
-    ->when($status, function ($query, $status) {
-        $query->where('status', $status);
-    })
-    ->whereIn('status', ['paid', 'delivered', 'scheduled', 'completed', 'processing'])
-    ->latest()
-    ->paginate(6);
-$orders->load('dispute');
+            'transaction',
+            'shipping',
+            'items.article.photos',
+            'items.article.seller',
+            'dispute',
+        ])
+        ->where('user_id', Auth::id())
+        ->whereIn('status', $allowedStatuses)
+        ->when($status, fn ($query) => $query->where('status', $status))
+        ->latest()
+        ->paginate(6)
+        ->withQueryString();
+
     return view('dashboard.my_purchases', [
         'orders' => $orders,
-        'currentStatus' => $status
+        'currentStatus' => $status,
     ]);
 }
 public function showOrder(Order $order)
@@ -288,6 +351,14 @@ public function showOrder(Order $order)
 ]);
     
     return view('dashboard.show_order', compact('order'));
+}
+public function download(Order $order)
+{
+  if ($order->user_id !==Auth::id() && $order->seller_id !== Auth::id()) {
+    abort(403, 'Accès non autorisé à cette facture.');
+  }
+  $pdf =Pdf::loadView('orders.pdf', compact('order'));
+  return $pdf->download('facture_order_'.$order->id.'.pdf');  
 }
   public function salesInProgress()
   {
@@ -329,6 +400,9 @@ public function mySoldItems()
     }
  public function myDisputes()
 {
+    if (!Auth::check()) {
+        abort(403, 'Vous devez être connecté pour accéder à vos litiges.');
+    }
     $disputes = Dispute::where('seller_id', auth::id())
                 ->with('order.orderItems.article')
                 ->latest()
@@ -586,5 +660,27 @@ public function history(Request $request)
     return $model ?? $item;
 });
     return view('history.index', compact('history', 'tab', 'subfilter'));
+}
+public function favorites(Request $request)
+{
+    $user = Auth::user(); // Déjà géré par le middleware auth
+
+    $filter = $request->get('type', 'all');
+
+    // On utilise paginate pour éviter de charger trop d'un coup
+    $articles = ($filter === 'all' || $filter === 'articles') 
+        ? $user->favoriteArticles()->with(['photos', 'category', 'city'])->paginate(12) 
+        : collect();
+
+    $echanges = ($filter === 'all' || $filter === 'echanges') 
+        ? $user->favoriteEchanges()->with(['photos', 'category', 'city'])->paginate(12) 
+        : collect();
+
+    // Vérifie si c'est favoriteDons ou favoriteDonations dans ton Model User
+    $donations = ($filter === 'all' || $filter === 'donations') 
+        ? $user->favoriteDonations()->with(['photos', 'category', 'city'])->paginate(12) 
+        : collect();
+
+    return view('favorites.index', compact('articles', 'echanges', 'donations', 'filter', 'user'));
 }
 }

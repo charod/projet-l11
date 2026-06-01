@@ -1,46 +1,55 @@
 <?php
 
+/*
+|--------------------------------------------------------------------------
+| Imports
+|--------------------------------------------------------------------------
+*/
+
+use App\Http\Controllers\AdController;
 use App\Http\Controllers\Admin\AdminDisputeController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\HelpRequestController;
+use App\Http\Controllers\AdminKeywordController;
+use App\Http\Controllers\ArticleController;
+use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\AvisController;
+use App\Http\Controllers\DisputeController;
 use App\Http\Controllers\DonationController;
 use App\Http\Controllers\DonationReservationRequestController;
 use App\Http\Controllers\EchangeController;
-use App\Http\Controllers\HandoverController;
-use App\Http\Controllers\NotificationController;
-use App\Http\Controllers\PaymentController;
-use App\Http\Controllers\PremiumController;
-use App\Http\Controllers\ShippingController;
-use App\Http\Controllers\TicketController;
-use App\Http\Controllers\TypingController; // Corrected import
-use App\Http\Controllers\WalletController;
-use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\Auth\RegisterController;
-use App\Http\Controllers\ArticleController;
-use App\Http\Controllers\MessageController;
-use App\Http\Controllers\OfferController;
-use App\Http\Controllers\PhotoController; // Not used, consider removing
-use App\Http\Controllers\UserController;
-use App\Models\City;
-use App\Models\Conversation; // <-- Assurez-vous d'avoir cet import crucial
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Response;
-use Illuminate\Support\Facades\Auth;
-use App\Http\Controllers\Admin\ReportController;
-use App\Http\Controllers\ComplycubeWebhookController; // Not used, consider removing
-use App\Http\Controllers\DisputeController;
-use App\Http\Controllers\DonationReservationsRequestController;
 use App\Http\Controllers\EchangeFinalisationController;
+use App\Http\Controllers\HandoverController;
 use App\Http\Controllers\HelpController;
 use App\Http\Controllers\KycController;
+use App\Http\Controllers\MessageController;
+use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\OfferController;
 use App\Http\Controllers\OffreEchangeController;
+use App\Http\Controllers\PaymentController;
+use App\Http\Controllers\PremiumController;
 use App\Http\Controllers\ReservationRequestController;
 use App\Http\Controllers\SearchAlertController;
+use App\Http\Controllers\ShippingController;
+use App\Http\Controllers\StatsController;
+use App\Http\Controllers\SubscriptionController;
+use App\Http\Controllers\SupportController;
+use App\Http\Controllers\TicketController;
 use App\Http\Controllers\TiigWebhookController;
+use App\Http\Controllers\TypingController;
+use App\Http\Controllers\UserController;
+use App\Http\Controllers\WalletController;
+use App\Http\Controllers\WelcomeController;
+use App\Http\Controllers\Admin\ReportController;
+use App\Models\City;
 use App\Models\Shipping;
+use Illuminate\Foundation\Auth\EmailVerificationRequest;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Broadcast;
-use Illuminate\Support\Facades\Http; // Used in /test-perspective
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Response;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Laravel\Fortify\Http\Controllers\NewPasswordController;
@@ -48,510 +57,777 @@ use Laravel\Fortify\Http\Controllers\TwoFactorAuthenticationController;
 
 /*
 |--------------------------------------------------------------------------
-| Web Routes
+| 1. ROUTES PUBLIQUES — Pages statiques & légales
 |--------------------------------------------------------------------------
 */
 
-// --- Routes Générales / Statiques ---
-Route::get('/', function () {
-    return view('welcome');
-});
-
-Route::get('/create', function () {
-    return view('users.create'); // Vérifiez si cette vue est toujours pertinente
-});
-
-Route::get('/articles/create-selection', function () {
-    return view('articles.create_selection');
-})->name('articles.create-selection');
-
-// Routes légales et d'aide
-Route::get('/conditions-generales', function () {
-    return view('cgv');
-})->name('cgv');
-Route::get('cgtd', function () {
-    return view('cgtd');
-})->name('cgtd');
+Route::get('/', fn() => view('welcome'));
+Route::get('/qsn', fn() => view('qsn'))->name('qsn');
+Route::get('/durabilite', fn() => view('durabilite'))->name('durabilite');
+Route::get('/securite', fn() => view('securite'))->name('securite');
+Route::get('/presse', fn() => view('presse'))->name('presse');
+Route::get('/forum', fn() => view('forum'))->name('forum');
+Route::get('/cookies', fn() => view('cookies'))->name('cookies');
+Route::get('/conditions-generales', fn() => view('cgv'))->name('cgv');
+Route::get('/cgtd', fn() => view('cgtd'))->name('cgtd');
 Route::view('/mentions-legales', 'legal.mentions-legales')->name('mentions-legales');
-Route::get('/charte-de-bonne-conduite', function () {
-    return view('cdc');
-})->name('cdc');
-Route::get('/foire-aux-bonnequestions', function () {
-    return view('faq');
-})->name('faq');
-Route::get('/politique-de-vie-privee', function () {
-    return view('pvp');
-})->name('pvp');
+Route::get('/charte-de-bonne-conduite', fn() => view('cdc'))->name('cdc');
+Route::get('/foire-aux-bonnequestions', fn() => view('faq'))->name('faq');
+Route::get('/politique-de-vie-privee', fn() => view('pvp'))->name('pvp');
 Route::get('/centre-aide', [HelpController::class, 'showHelpCenter'])->name('help.center');
 Route::post('/centre-aide', [HelpController::class, 'submitForm'])->name('help.submit');
+Route::get('/soutenir', [SupportController::class, 'coffee'])->name('support.coffee');
+Route::get('/soutenir/success', [SupportController::class, 'success'])->name('support.success');
+/*
+|--------------------------------------------------------------------------
+| 2. ROUTES PUBLIQUES — Authentification
+|--------------------------------------------------------------------------
+*/
 
-// Route API pour les villes
-Route::get('/api/cities', function (Request $request) {
-    $postal_code = $request->query('postal_code');
-    if (!$postal_code) {
-        return response()->json([]);
-    }
-    $cities = City::where('postal_code', 'LIKE', $postal_code . '%')->get();
-    return response()->json($cities);
+Route::middleware('guest')->group(function () {
+    Route::get('/register', [RegisterController::class, 'showRegistrationForm'])->name('register');
+    Route::post('/register', [RegisterController::class, 'register']);
+
+    Route::get('/login', [RegisterController::class, 'showLoginForm'])->name('login');
+    Route::post('/login', [RegisterController::class, 'login']);
+
+    // Réinitialisation du mot de passe
+    Route::get('/reset-password/{token}', [NewPasswordController::class, 'create'])
+        ->name('password.reset');
+
+    Route::post('/reset-password', [NewPasswordController::class, 'store'])
+        ->name('password.update');
+
+    // Authentification sociale
+    Route::prefix('auth')->group(function () {
+        Route::get('/google', [App\Http\Controllers\Auth\SocialiteController::class, 'redirectToGoogle'])->name('auth.google');
+        Route::get('/google/callback', [App\Http\Controllers\Auth\SocialiteController::class, 'handleGoogleCallback'])->name('auth.google.callback');
+
+        Route::get('/facebook', [App\Http\Controllers\Auth\SocialiteController::class, 'redirectToFacebook'])->name('auth.facebook');
+        Route::get('/facebook/callback', [App\Http\Controllers\Auth\SocialiteController::class, 'handleFacebookCallback'])->name('auth.facebook.callback');
+
+        Route::get('/apple', [App\Http\Controllers\Auth\SocialiteController::class, 'redirectToApple'])->name('auth.apple');
+        Route::match(['get', 'post'], '/apple/callback', [App\Http\Controllers\Auth\SocialiteController::class, 'handleAppleCallback'])->name('auth.apple.callback');
+    });
 });
 
-// Route pour les fichiers privés (par exemple, des labels d'expédition)
+Route::middleware('auth')->group(function () {
+    Route::post('/logout', [RegisterController::class, 'logout'])->name('logout');
+
+    Route::get('/email/verify', function () {
+        return view('auth.verify-email');
+    })->name('verification.notice');
+});
+
+/*
+|--------------------------------------------------------------------------
+| 3. ROUTES PUBLIQUES — Articles & Échanges (lecture seule)
+|--------------------------------------------------------------------------
+*/
+
+// IMPORTANT : Les routes spécifiques doivent être déclarées AVANT Route::resource()
+Route::get('/articles/search', [ArticleController::class, 'search'])->name('articles.search');
+Route::get('/articles/nearby', [ArticleController::class, 'nearby'])->name('articles.nearby');
+Route::get('/articles/ajax-search', [ArticleController::class, 'ajaxSearch'])->name('articles.ajaxSearch');
+Route::get('/articles/create-selection', fn() => view('articles.create_selection'))->name('articles.create-selection');
+Route::resource('articles', ArticleController::class);
+
+Route::get('/echanges/search', [EchangeController::class, 'search'])->name('echanges.search');
+Route::get('/echanges/nearby', [EchangeController::class, 'nearby'])->name('echanges.nearby');
+
+/*
+|--------------------------------------------------------------------------
+| 4. ROUTES PUBLIQUES — Dons (lecture seule)
+|--------------------------------------------------------------------------
+*/
+
+Route::get('/dons', [DonationController::class, 'index'])->name('donations.index');
+Route::get('/dons/{donation}', [DonationController::class, 'show'])->name('donations.show');
+Route::get('/dons/proximite', [DonationController::class, 'index'])->name('donations.nearby');
+Route::get('/search', [DonationController::class, 'index'])->name('search');
+
+/*
+|--------------------------------------------------------------------------
+| 5. ROUTES PUBLIQUES — Explorateur par catégorie
+|--------------------------------------------------------------------------
+*/
+
+Route::get('/explorer/categorie/{categoryName}', [WelcomeController::class, 'exploreByCategory'])->name('explorer.category');
+Route::get('/explorer/articles/{categoryName}', [ArticleController::class, 'explorerArticlesByCategory'])->name('explorer.articles.category');
+Route::get('/explorer/echanges/{categoryName}', [EchangeController::class, 'explorerByCategory'])->name('explorer.echanges.category');
+Route::get('/explorer/donations/{categoryName}', [DonationController::class, 'explorerDonationsByCategory'])->name('explorer.donations.category');
+
+/*
+|--------------------------------------------------------------------------
+| 6. ROUTES PUBLIQUES — API Villes
+|--------------------------------------------------------------------------
+*/
+
+Route::get('/api/cities', function (Request $request) {
+    $postal_code = $request->query('postal_code');
+    if (!$postal_code) return response()->json([]);
+    return response()->json(City::where('postal_code', 'LIKE', $postal_code . '%')->get());
+});
+
+Route::get('/search-cities', function (Request $request) {
+    $query = $request->get('query');
+    if (!$query) return response()->json([]);
+
+    return response()->json(
+        City::where('name', 'LIKE', '%' . $query . '%')
+            ->orWhere('postal_code', 'LIKE', $query . '%')
+            ->limit(10)
+            ->get(['name', 'postal_code'])
+            ->map(fn($city) => [
+                'label'       => $city->name . ' (' . $city->postal_code . ')',
+                'value'       => $city->name,
+                'postal_code' => $city->postal_code,
+                'city_name'   => $city->name,
+            ])
+    );
+})->name('search.cities');
+
+Route::get('/get-postal-codes', function (Request $request) {
+    $city_name = $request->get('city_name');
+    if (!$city_name) return response()->json([]);
+
+    return response()->json(
+        City::where('name', $city_name)
+            ->distinct('postal_code')
+            ->orderBy('postal_code')
+            ->get(['postal_code'])
+            ->map(fn($city) => ['label' => $city->postal_code, 'value' => $city->postal_code])
+    );
+})->name('get.postal.codes');
+
+Route::get('/get-cities-by-postal-code', function (Request $request) {
+    $postal_code = $request->get('postal_code');
+    if (!$postal_code) return response()->json([]);
+
+    return response()->json(
+        City::where('postal_code', $postal_code)
+            ->distinct('name')
+            ->orderBy('name')
+            ->limit(10)
+            ->get(['name'])
+            ->map(fn($city) => ['label' => $city->name, 'value' => $city->name])
+    );
+})->name('get.cities.by.postal.code');
+
+Route::get('/cities/search', [WelcomeController::class, 'searchCities'])->name('cities.search');
+
+/*
+|--------------------------------------------------------------------------
+| 7. ROUTES PUBLIQUES — Fichiers privés & Labels
+|--------------------------------------------------------------------------
+*/
+
 Route::get('/private/{filename}', function ($filename) {
     $path = storage_path("app/private/{$filename}");
-    if (!file_exists($path)) {
-        abort(404);
-    }
+    abort_unless(file_exists($path), 404);
     return Response::file($path);
 })->where('filename', '.*');
 
-// --- Routes d'Authentification ---
-Route::get('/register', [RegisterController::class, 'showRegistrationForm'])->name('register');
-Route::post('/register', [RegisterController::class, 'register']);
-Route::get('/login', [RegisterController::class, 'showLoginForm'])->name('login');
-Route::post('/login', [RegisterController::class, 'login']);
-Route::post('/logout', [RegisterController::class, 'logout'])->name('logout');
+/*
+|--------------------------------------------------------------------------
+| 8. WEBHOOKS — Sans middleware CSRF
+|--------------------------------------------------------------------------
+*/
 
-// Route pour les événements de frappe (typing)
-Route::post('/typing-event', [TypingController::class, 'handleTypingEvent'])
-    ->middleware('auth')
-    ->name('conversation.typing');
-
-// Pour créer un signalement
-Route::post('/reports', [\App\Http\Controllers\ReportController::class, 'store'])
-    ->name('reports.store')
-    ->middleware('auth');
-
-// --- Routes Administratives (Admin) ---
-Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(function () {
-    Route::get('dashboard', [DashboardController::class, 'index'])->name('dashboard');
-
-    // Gestion des requêtes d'aide
-    Route::get('help-requests', [HelpRequestController::class, 'index'])->name('help_requests.index');
-    Route::get('help-requests/{helpRequest}', [HelpRequestController::class, 'show'])->name('help_requests.show');
-    Route::post('help-requests/{helpRequest}/respond', [HelpRequestController::class, 'respond'])->name('help_requests.respond');
-
-    // Gestion des signalements
-  Route::resource('reports', ReportController::class)
-    ->only(['index', 'destroy']);
-    Route::patch('reports/{report}/status', [ReportController::class, 'updateStatus'])->name('reports.updateStatus');
-    Route::delete('articles/{article}/delete-from-report', [ReportController::class, 'deleteArticle'])->name('reports.deleteArticle');
-    Route::delete('echanges/{echange}/delete-from-report', [ReportController::class, 'deleteEchange'])->name('reports.deleteEchange');
-
-    // Gestion des utilisateurs (admin dashboard)
-    Route::put('/users/{user}/restrict', [DashboardController::class, 'restrict'])->name('users.restrict');
-    Route::put('/users/{user}/unrestrict', [DashboardController::class, 'unrestrict'])->name('users.unrestrict');
-    Route::delete('/users/{user}/delete', [DashboardController::class, 'destroy'])->name('users.delete');
-
-    // Gestion des litiges (disputes)
-    Route::get('/disputes-reports', [AdminDisputeController::class, 'index'])->name('disputes.index');
-    Route::post('/disputes/{dispute}/resolve', [AdminDisputeController::class, 'resolve'])->name('disputes.resolve');
-
-    // Gestion du KYC (Know Your Customer)
-    Route::get('/kyc', [App\Http\Controllers\Admin\KycAdminController::class, 'index'])->name('kyc.index');
-    Route::post('/kyc/{id}/approve', [App\Http\Controllers\Admin\KycAdminController::class, 'approve'])->name('kyc.approve');
-    Route::post('/kyc/{id}/reject', [App\Http\Controllers\Admin\KycAdminController::class, 'reject'])->name('kyc.reject');
-});
-
-// --- Routes Protégées par 'auth' Middleware ---
-Route::middleware('auth')->group(function () {
-
-    // --- Routes Utilisateur (Mon Compte, Profil) ---
-    Route::get('/users', [UserController::class, 'index'])->name('users.index');
-    Route::get('/users/{id}/edit', [UserController::class, 'edit'])->name('users.edit');
-    Route::get('/users/{id}', [UserController::class, 'show'])->name('users.show');
-    Route::get('/users/{id}/select', [UserController::class, 'select'])->name('users.select');
-    Route::get('/users/{id}/articles', [UserController::class, 'articles'])->name('users.articles');
-    Route::put('/users/{id}', [UserController::class, 'update'])->name('users.update');
-    Route::delete('/users/{id}', [UserController::class, 'destroy'])->name('users.delete'); // Attention, doublon possible avec admin.users.delete si user peut s'autodétruire
-
-    Route::get('/mon-compte/mes-achats', [UserController::class, 'myPurchases'])->name('user.purchases');
-    Route::get('/mon-compte/mes-ventes-en-cours', [UserController::class, 'mySoldItems'])->name('user.sold.items');
-    Route::get('/mon-compte/commande/{order}', [UserController::class, 'showOrder'])->name('user.order.show');
-    Route::get('/mon-compte/labels/{filename}', function ($filename) {
-        $path = storage_path('app/labels/' . $filename);
-        if (!file_exists($path)) {
-            abort(404);
-        }
-        return response()->file($path);
-    })->name('label.download');
-// Route pour afficher le formulaire de planification (Vendeur)
-Route::get('/shipping/{shipping}/schedule', [ShippingController::class, 'showScheduleForm'])
-     ->name('shipping.schedule.form');
-
-// Route pour soumettre les créneaux proposés (Vendeur)
-Route::post('/shipping/{shipping}/schedule', [ShippingController::class, 'storeSchedule'])
-     ->name('shipping.schedule.store');
-Route::post('/handover/{appointment}/accept', [HandoverController::class, 'accept'])
-    ->name('handover.accept')
-    ->middleware('auth');
-// routes/web.php
-Route::post('/handover/{shipping}/confirm-delivery', [HandoverController::class, 'confirmDelivery'])
-    ->name('handover.confirm-delivery')
-    ->middleware('auth');
-    // 3. Refus et Contre-proposition (POST)
-    Route::post('/{appointment}/decline-and-propose', [HandoverController::class, 'declineAndPropose'])
-         ->name('handover.decline.propose');
-           Route::get('/{appointment}/respond', [HandoverController::class, 'showResponseForm'])
-         ->name('handover.respond.form');
-
-Route::get('/shipping/label/{shipping}/download', function (Shipping $shipping) {
-    // Vérifier si le chemin de l'étiquette est un chemin de stockage local
-    if (Str::startsWith($shipping->label_url, 'labels/')) {
-        $path = $shipping->label_url;
-        if (Storage::exists($path)) {
-            // Télécharger le fichier PDF
-            return Storage::download($path, 'mondialrelay-label-' . $shipping->tracking_number . '.pdf');
-        }
-    } 
-    // Si ce n'est pas un chemin local (par exemple, c'est l'URL directe de l'API MR)
-    // ou si le fichier local n'existe pas, tenter de rediriger vers l'URL externe
-    else if (filter_var($shipping->label_url, FILTER_VALIDATE_URL)) {
-        return redirect()->away($shipping->label_url);
-    }
-
-    // Gérer le cas où l'étiquette n'est pas trouvée
-    abort(404, 'L\'étiquette de livraison n\'a pas pu être trouvée ou téléchargée.');
-
-})->name('shipping.label.download')->middleware(['auth']);
-    Route::get('/profile', [UserController::class, 'showProfile'])->name('profile');
-    Route::get('/profile/{user}/avis', [AvisController::class, 'allAvis'])->name('profile.avis.all');
-    Route::get('/profile/security', function () {
-        return view('profile.security');
-    })->name('profile.security');
-
-    // 2FA (Fortify)
-    Route::post('/user/two-factor-authentication', [TwoFactorAuthenticationController::class, 'store'])->name('two-factor.enable');
-    Route::delete('/user/two-factor-authentication', [TwoFactorAuthenticationController::class, 'destroy'])->name('two-factor.disable');
-
-    // KYC (Know Your Customer)
-    Route::get('/profile/kyc', [KycController::class, 'show'])->name('kyc.show');
-    Route::post('/profile/kyc', [KycController::class, 'store'])->name('kyc.store');
-    Route::get('/kyc/start/{type}', [KycController::class, 'startVerification'])->name('kyc.start');
-
-
-    // --- Routes Articles ---
-    Route::get('/articles/create', [ArticleController::class, 'create'])->name('articles.create');
-    Route::post('/articles/{article}/favorite', [ArticleController::class, 'favorite'])->name('articles.favorite');
-    Route::delete('/articles/{article}/favorite', [ArticleController::class, 'unfavorite'])->name('articles.unfavorite');
-    Route::get('/favorites', [ArticleController::class, 'showFavorites'])->name('favorites.index');
-    Route::get('/articles/{article}/confirm-availability', [ArticleController::class, 'showConfirmAvailability'])->name('articles.confirm_availability');
-    Route::post('/articles/{article}/confirm-availability', [ArticleController::class, 'confirmAvailability'])->name('articles.confirm_availability.post');
-    Route::post('/articles/{article}/validate-code', [MessageController::class, 'validateTransactionCode'])->name('articles.validateCode');
-    Route::post('/articles/{article}/confirm-delivery', [ArticleController::class, 'confirmDelivery'])->name('articles.confirm_delivery');
-    Route::post('/articles/{article}/premium', [ArticleController::class, 'markAsPremium'])->name('articles.premium'); // Correction de la méthode
-
-    // --- Routes Expédition (Shipping) ---
-  Route::get('/shipping/label/{shipping}', [ShippingController::class, 'showLabel'])
-    ->name('shipping.label')
-    ->middleware(['auth']); // Protection par l'authentification
-
-// Route pour télécharger l'étiquette (spécifiquement pour le vendeur)
-Route::get('/shipping/label/{shipping}/download', [ShippingController::class, 'downloadLabel'])
-    ->name('shipping.label.download')
-    ->middleware(['auth']); // Vous pouvez ajouter une politique plus stricte ici si nécessaire
-
-// Route pour générer un récapitulatif PDF (interne)
-Route::get('/shipping/{shipping}/order-summary-pdf', [ShippingController::class, 'generateOrderSummaryPdf'])
-    ->name('shipping.order_summary_pdf')
-    ->middleware(['auth']);
-
-// Route pour le suivi de colis
-Route::get('/shipping/{shipping}/tracking', [ShippingController::class, 'tracking'])
-    ->name('shipping.tracking')
-    ->middleware(['auth']);
-Route::post('/shipping/calculate-cost', [PaymentController::class, 'calculateShippingCost'])->name('shipping.calculate-cost');
-    // --- Routes Wallet ---
-    Route::get('/wallet', [WalletController::class, 'index'])->name('wallet.index');
-    Route::post('/wallet/withdraw', [WalletController::class, 'requestWithdrawal'])->name('wallet.withdraw'); // Utiliser requestWithdrawal du contrôleur
-
-    // --- Routes Échanges ---
-    Route::post('/echanges/{echange}/favorite', [EchangeController::class, 'favorite'])->name('echanges.favorite');
-    Route::delete('/echanges/{echange}/favorite', [EchangeController::class, 'unfavorite'])->name('echanges.unfavorite');
-    Route::get('/favorites/echanges', [EchangeController::class, 'showFavorites'])->name('echanges.favorites');
-    Route::get('/echanges/search', [EchangeController::class, 'search'])->name('echanges.search');
-    Route::get('/echanges/nearby', [EchangeController::class, 'nearby'])->name('echanges.nearby');
-    Route::resource('echanges', EchangeController::class); // Gère echanges.index, .show, .create, .store, .edit, .update, .destroy
-
-    // --- Routes Offres d'échange ---
-    Route::post('/offre-echanges', [OffreEchangeController::class, 'store'])->name('offre_echanges.store');
-    Route::post('/offres-echange/{offreEchange}/accept', [OffreEchangeController::class, 'accept'])->name('offres-echange.accept');
-    Route::post('/offres-echange/{offreEchange}/reject', [OffreEchangeController::class, 'reject'])->name('offres-echange.reject');
-    Route::get('/offres-echange/{offreEchange}', [OffreEchangeController::class, 'show'])->name('offres-echange.show');
-    Route::get('/offres-echange', [OffreEchangeController::class, 'index'])->name('offres-echange.index');
-
-    // --- Routes Finalisation Echange / Réservation ---
-    Route::post('/echanges/{offreEchange}/confirm', [EchangeFinalisationController::class, 'confirm'])->name('echanges.confirm');
-    Route::post('/echanges/{offreEchange}/cancel_reservation', [EchangeFinalisationController::class, 'cancelReservation'])->name('echanges.cancel_reservation');
-    Route::post('/reservations/request/{echange}', [ReservationRequestController::class, 'store'])->name('reservation.request');
-    Route::post('/reservations/{reservationRequest}/accept', [ReservationRequestController::class, 'accept'])->name('reservation.accept');
-    Route::post('/reservations/{reservationRequest}/reject', [ReservationRequestController::class, 'reject'])->name('reservation.reject');
-    Route::post('/reservations/{reservation}/confirm-transaction', [ReservationRequestController::class, 'confirmReservationTransaction'])->name('reservation.confirm_transaction')->scopeBindings();
-    Route::post('/reservations/{reservation}/cancel-transaction', [ReservationRequestController::class, 'cancelReservationTransaction'])->name('reservation.cancel_transaction')->scopeBindings();
-
-    // --- Routes Messagerie ---
-    Route::get('/messages', [MessageController::class, 'conversationIndex'])->name('messages.index');
-    Route::get('/messages/articles/{conversation}', [MessageController::class, 'showConversation'])->name('messages.show_conversation');
-    Route::get('/messages/echanges/{conversation}', [MessageController::class, 'showExchangeConversation'])->name('messages.show_exchange_conversation');
-    Route::post('/messages', [MessageController::class, 'store'])->name('messages.store'); // Pour articles
-    Route::post('/messages/echanges', [MessageController::class, 'exchangeStore'])->name('messages.exchange_store'); // Pour échanges
-    Route::get('/conversation/with/{user}/{article}', [MessageController::class, 'getOrCreateConversationAndRedirect'])->name('conversation.get_or_create');
-    Route::get('/exchange-conversation/with/{user}/{echange}', [MessageController::class, 'getOrCreateExchangeConversationAndRedirect'])->name('exchange.get_or_create');
-    Route::get('/messages/article/{article}/latest', [MessageController::class, 'getLatestMessagesForArticle'])->name('messages.latest.article');
-    Route::get('/messages/echange/{echange}/latest', [MessageController::class, 'getLatestMessagesForExchange'])->name('messages.latest.exchange');
-    Route::get('/api/messages/conversation/{conversation}', [MessageController::class, 'getLatestMessages'])->name('messages.latest'); // Assurez-vous que cette méthode est différente de celles ci-dessus ou gère les deux types.
-    Route::get('/messages/{conversation}/donation', [MessageController::class, 'showDonationConversation'])->name('messages.show_donation');
-    // --- Routes Offres (d'achat) ---
-    Route::post('/offers', [OfferController::class, 'store'])->name('offers.store');
-    Route::patch('/offers/{offer}/accept', [OfferController::class, 'accept'])->name('offers.accept');
-Route::patch('/offers/{offer}/reject', [OfferController::class, 'reject'])->name('offers.reject');
-Route::delete('/offers/{offer}/canceled', [OfferController::class, 'canceled'])->name('offers.canceled');   
-// Option bonus : tu peux garder la route générique si tu veux
-Route::post('offers/{offer}/action', [OfferController::class, 'action'])
-    ->name('offers.action');
-    Route::post('offers/{offer}/action', [OfferController::class, 'action'])->name('offers.action');
-    Route::put('/offers/{offer}/confirm-payment', [OfferController::class, 'confirmPayment'])->name('offers.confirmPayment'); // C'est ici que l'offre est marquée 'paid'
-
-    // --- Routes Paiements (Stripe) ---
-    // Utilisez une seule route pour le formulaire de paiement, qui peut prendre article_id ou offer_id
-    Route::get('/payment/form', [PaymentController::class, 'showPaymentForm'])->name('payment.form');
-    // Redirection pour l'achat direct, pour utiliser la méthode showPaymentForm unifiée
-    Route::get('articles/{article}/direct-payment', function (App\Models\Article $article) {
-        return redirect()->route('payment.form', ['article_id' => $article->id]);
-    })->name('payment.direct');
-    // Redirection pour le paiement d'une offre, pour utiliser la méthode showPaymentForm unifiée
-    Route::get('offers/{offer}/payment', function (App\Models\Offer $offer) {
-        return redirect()->route('payment.form', ['offer_id' => $offer->id]);
-    })->name('payment.offer');
-
-   Route::post('/offers/{offer}/relance', [OfferController::class, 'relance'])
-    ->name('offers.relance')
-    ->middleware('auth');
-    Route::post('/payment/process', [PaymentController::class, 'processPayment'])->name('payment.process');
-    Route::get('/payment/confirm', [PaymentController::class, 'paymentConfirm'])->name('payment.confirm');
-
-    // --- Routes Avis ---
-    Route::get('/avis/create', [AvisController::class, 'create'])->name('avis.create'); // La route `articles/{article}/avis/create` n'est plus nécessaire ici
-    Route::post('/avis', [AvisController::class, 'store'])->name('avis.store');
-    Route::get('/avis', [AvisController::class, 'index'])->name('avis.index');
-
-   Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
-
-    // C'EST LA CORRECTION :
-    // Remplacez la route anonyme par celle qui pointe vers votre contrôleur
-    // J'ai renommé la route 'notifications.read' pour correspondre à votre vue
-    Route::patch('/notifications/{id}/read', [NotificationController::class, 'markAsRead'])->name('notifications.read');
-
-    Route::patch('/notifications/mark-all-as-read', [NotificationController::class, 'markAllAsRead'])->name('notifications.markAllAsRead');// routes/web.php
-Route::patch('/notifications/{notification}/read', [NotificationController::class, 'markAsRead'])->name('notifications.read');
-    // --- Routes Stripe Connect (pour les vendeurs) ---
-    Route::get('/stripe/connect', [UserController::class, 'connectStripe'])->name('stripe.connect');
-
-    // --- Routes Premium (Abonnements) ---
-    Route::prefix('premium')->name('premium.')->group(function () {
-        Route::post('checkout', [PremiumController::class, 'checkout'])->name('checkout');
-        Route::get('success', [PremiumController::class, 'success'])->name('success');
-        Route::get('cancel', [PremiumController::class, 'cancel'])->name('cancel');
-    });
-
-    // --- Routes Commandes (Annulation) ---
-    Route::get('/user/orders/{order}', [UserController::class, 'showOrder'])->name('user.orders.show'); // Duplique user.order.show
-    Route::patch('/orders/{order}/cancel', [OfferController::class, 'cancel'])->name('orders.cancel'); // Assurez-vous que cette méthode est bien pour annuler une commande (pas une offre)
-
-    // --- Routes Tickets et Litiges ---
-    Route::post('/tickets', [TicketController::class, 'store'])->name('tickets.store');
-    Route::post('/disputes', [DisputeController::class, 'store'])->name('disputes.store');
-    Route::post('/disputes/{dispute}/reply', [DisputeController::class, 'reply'])->name('disputes.reply');
-    Route::get('/seller/disputes', [DisputeController::class, 'sellerIndex'])->name('disputes.seller_index');
-    Route::get('/dashboard/disputes', [UserController::class, 'myDisputes'])->name('user.disputes');
-    Route::post('/disputes/{dispute}/report', [DisputeController::class, 'disputesReport'])->name('disputes.report');
-    Route::resources([
-        'disputes' => DisputeController::class,
-    ]);
-
-    // --- Routes Alertes de recherche ---
-    Route::post('/search/subscribe', [SearchAlertController::class, 'subscribe'])->name('search.subscribe');
-    Route::delete('/search/alerts/{alert}', [SearchAlertController::class, 'unsubscribe'])->name('search.alerts.unsubscribe');
-    Route::get('/my-search-alerts', [SearchAlertController::class, 'index'])->name('search.alerts.index');
-
-}); // Fin du middleware 'auth'
-
-// --- Webhooks (généralement publics et sans middleware CSRF) ---
 Route::post('/stripe/webhook', [PaymentController::class, 'handleWebhook'])
     ->name('stripe.webhook')
     ->withoutMiddleware([\App\Http\Middleware\VerifyCsrfToken::class]);
 
 Route::post('/webhook/didit', [TiigWebhookController::class, 'handle'])
     ->name('tiig.webhook')
-    ->withoutMiddleware([\App\Http\Middleware\VerifyCsrfToken::class]); // Si ce webhook est sans CSRF
+    ->withoutMiddleware([\App\Http\Middleware\VerifyCsrfToken::class]);
 
-// Route pour obtenir les points relais (peut être sous `auth` si nécessaire)
-Route::post('/shipping/relay-points', [PaymentController::class, 'getRelayPoints'])->name('shipping.relay-points');
+Route::post('/shipping/relay-points', [PaymentController::class, 'getRelayPoints'])
+    ->name('shipping.relay-points');
 
-// --- Routes de recherche (publiques) ---
-// Ces routes DOIVENT être placées AVANT la route ressource 'articles'
-Route::get('/articles/search', [ArticleController::class, 'search'])->name('articles.search');
-Route::get('/articles/nearby', [ArticleController::class, 'nearby'])->name('articles.nearby');
-Route::get('/articles/ajax-search', [ArticleController::class, 'ajaxSearch'])->name('articles.ajaxSearch');
+/*
+|--------------------------------------------------------------------------
+| 9. ROUTES AUTHENTIFIÉES — Vérification email
+|--------------------------------------------------------------------------
+*/
 
-// --- LA RESSOURCE ARTICLES EN DERNIER ! ---
-// Ceci est CRUCIAL. Si d'autres routes commençant par `/articles/` existent après,
-// elles seront interprétées comme `/articles/{article}`.
-Route::resource('articles', ArticleController::class);
+Route::middleware('auth')->group(function () {
+    Route::get('/email/verify', fn() => view('auth.verify-email'))->name('verification.notice');
 
-// --- Routes de test et de broadcast ---
-Route::get('/test-perspective', function () {
-    $apiKey = config('services.perspective.key');
-    $text = "Tu es un idiot inutile. Personne ne veut de toi.";
-    $payload = [
-        'comment' => ['text' => $text],
-        'requestedAttributes' => [
-            'TOXICITY' => new \stdClass(),
-            'INSULT' => new \stdClass(),
-            'THREAT' => new \stdClass(),
-            'SEXUALLY_EXPLICIT' => new \stdClass(),
-            'PROFANITY' => new \stdClass(),
-        ],
-        'languages' => ['fr'], // Change to ['fr'] for French, or ['en']
-    ];
-    $response = Http::post("https://commentanalyzer.googleapis.com/v1alpha1/comments:analyze?key={$apiKey}", $payload);
-    return [
-        'status' => $response->status(),
-        'json' => $response->json(),
-    ];
+    Route::get('/email/verify/{id}/{hash}', function (EmailVerificationRequest $request) {
+        $request->fulfill();
+        return redirect('/home');
+    })->middleware('signed')->name('verification.verify');
+
+    Route::post('/email/resend', function (Request $request) {
+        $request->user()->sendEmailVerificationNotification();
+        return back()->with('message', 'Un nouveau lien de vérification a été envoyé à votre adresse e-mail.');
+    })->name('verification.resend');
 });
 
-Broadcast::routes(); // Nécessite d'être après toutes les routes 'auth' qui pourraient définir Auth::user()
+/*
+|--------------------------------------------------------------------------
+| 10. ROUTES AUTHENTIFIÉES — Profil & Mon Compte
+|--------------------------------------------------------------------------
+*/
+Route::middleware('auth')->group(function () {
+    // --- ACCÈS RESTREINT (Auth uniquement) ---
+    // Permet à l'utilisateur de corriger ses infos s'il n'a pas reçu le mail de vérification
+    Route::get('/profile', [UserController::class, 'showProfile'])->name('profile');
+    Route::get('/profile/security', fn() => view('profile.security'))->name('profile.security');
+    Route::put('/users/{id}', [UserController::class, 'update'])->name('users.update');
 
-Broadcast::channel('chat.{articleId}.{userOne}.{userTwo}', function (User $user, $articleId, $userOne, $userTwo) {
-    return (int) $user->id === (int) $userOne || (int) $user->id === (int) $userTwo;
+    // --- ACCÈS SÉCURISÉ (Auth + Verified) ---
+    Route::middleware('verified')->group(function () {
+        
+        // Avis et Profil public
+        Route::get('/profile/{user}/avis', [AvisController::class, 'allAvis'])->name('profile.avis.all');
+
+        // KYC (Vérification d'identité)
+        Route::prefix('profile/kyc')->name('kyc.')->group(function () {
+            Route::get('/', [KycController::class, 'show'])->name('show');
+            Route::post('/', [KycController::class, 'store'])->name('store');
+            Route::get('/start/{type}', [KycController::class, 'startVerification'])->name('start');
+        });
+
+        // 2FA (Fortify)
+        Route::post('/user/two-factor-authentication', [TwoFactorAuthenticationController::class, 'store'])->name('two-factor.enable');
+        Route::delete('/user/two-factor-authentication', [TwoFactorAuthenticationController::class, 'destroy'])->name('two-factor.disable');
+
+        // Gestion des utilisateurs et favoris
+     
+        Route::get('/users/{id}', [UserController::class, 'show'])->name('users.show');
+        Route::get('/users/{id}/edit', [UserController::class, 'edit'])->name('users.edit');
+        Route::get('/users/{id}/select', [UserController::class, 'select'])->name('users.select');
+        Route::get('/users/{id}/articles', [UserController::class, 'articles'])->name('users.articles');
+        Route::delete('/users/{id}', [UserController::class, 'destroy'])->name('users.delete');
+        Route::get('user/{user}/favorites', [UserController::class, 'favorites'])->name('user.favorites');
+        Route::post('/users/{id}/send-password-reset', [UserController::class, 'sendPasswordReset'])->name('users.sendPasswordReset');
+
+        // Mon compte — achats, ventes, commandes, historique
+        Route::prefix('mon-compte')->group(function () {
+            Route::get('/mes-achats', [UserController::class, 'myPurchases'])->name('user.purchases');
+            Route::get('/mes-ventes-en-cours', [UserController::class, 'mySoldItems'])->name('user.sold.items');
+            Route::get('/commande/{order}', [UserController::class, 'showOrder'])->name('user.order.show');
+            Route::get('/history', [UserController::class, 'history'])->name('history.index');
+            Route::get('/labels/{filename}', function ($filename) {
+                $path = storage_path('app/labels/' . $filename);
+                abort_unless(file_exists($path), 404);
+                return response()->file($path);
+            })->name('label.download');
+        });
+
+        // Commandes et Téléchargements
+        Route::get('/user/orders/{order}', [UserController::class, 'showOrder'])->name('user.orders.show');
+        Route::get('/orders/{order}/download', [UserController::class, 'download'])->name('orders.download');
+
+        // Stripe Connect (Finances)
+        Route::get('/stripe/connect', [UserController::class, 'connectStripe'])->name('stripe.connect');
+    });
 });
-Route::get('/search-cities', function (Request $request) {
-    $query = $request->get('query');
-    $results = [];
+/*
+|--------------------------------------------------------------------------
+| 11. ROUTES AUTHENTIFIÉES — Articles (actions)
+|--------------------------------------------------------------------------
+*/
 
-    if ($query) {
-        $results = City::where('name', 'LIKE', '%' . $query . '%')
-                       ->orWhere('postal_code', 'LIKE', $query . '%')
-                       ->limit(10) // Limite les résultats pour de meilleures performances
-                       ->get(['name', 'postal_code']) // Ne récupère que les colonnes nécessaires
-                       ->map(function ($city) {
-                           return [
-                               'label' => $city->name . ' (' . $city->postal_code . ')',
-                               'value' => $city->name, // La valeur à insérer dans le champ de la ville
-                               'postal_code' => $city->postal_code, // Le code postal associé
-                               'city_name' => $city->name // Le nom de la ville
-                           ];
-                       });
-    }
+Route::middleware(['auth', 'verified'])->group(function () {
 
-    return response()->json($results);
-})->name('search.cities');
+    // --- Gestion des Articles ---
+    Route::prefix('articles')->name('articles.')->group(function () {
+        
+        // Création
+        Route::get('/create', [ArticleController::class, 'create'])->name('create');
+        
+        // Actions sur un article spécifique
+        Route::middleware('can:view,article')->group(function () { // Optionnel : ajout d'une policy si nécessaire
+            Route::post('/{article}/favorite', [ArticleController::class, 'favorite'])->name('favorite');
+            Route::delete('/{article}/favorite', [ArticleController::class, 'unfavorite'])->name('unfavorite');
+            
+            // Processus de vente / disponibilité
+            Route::get('/{article}/confirm-availability', [ArticleController::class, 'showConfirmAvailability'])->name('confirm_availability');
+            Route::post('/{article}/confirm-availability', [ArticleController::class, 'confirmAvailability'])->name('confirm_availability.post');
+            
+            // Livraison et Validation
+            Route::post('/{article}/validate-code', [MessageController::class, 'validateTransactionCode'])->name('validateCode');
+            Route::post('/{article}/confirm-delivery', [ArticleController::class, 'confirmDelivery'])->name('confirm_delivery');
+            
+            // Options payantes
+            Route::post('/{article}/premium', [ArticleController::class, 'markAsPremium'])->name('premium');
+        });
+    });
 
-Route::get('/get-postal-codes', function (Request $request) {
-    $city_name = $request->get('city_name');
-    $postal_codes = [];
+    // --- Favoris (Général) ---
+    Route::get('/favorites', [ArticleController::class, 'showFavorites'])->name('favorites.index');
 
-    if ($city_name) {
-        $postal_codes = City::where('name', $city_name)
-                             ->distinct('postal_code')
-                             ->orderBy('postal_code')
-                             ->get(['postal_code'])
-                             ->map(function ($city) {
-                                 return [
-                                     'label' => $city->postal_code,
-                                     'value' => $city->postal_code
-                                 ];
-                             });
-    }
-
-    return response()->json($postal_codes);
-})->name('get.postal.codes');
-
-
-Route::get('/get-cities-by-postal-code', function (Request $request) {
-    $postal_code = $request->get('postal_code');
-    $cities = [];
-
-    if ($postal_code) {
-        $cities = City::where('postal_code', $postal_code)
-                       ->distinct('name')
-                       ->orderBy('name')
-                       ->limit(10)
-                       ->get(['name'])
-                       ->map(function ($city) {
-                           return [
-                               'label' => $city->name,
-                               'value' => $city->name
-                           ];
-                       });
-    }
-
-    return response()->json($cities);
-})->name('get.cities.by.postal.code');
-Route::prefix('auth')->group(function () {
-    // Google
-    Route::get('google', [App\Http\Controllers\Auth\SocialiteController::class, 'redirectToGoogle'])->name('auth.google');
-    Route::get('google/callback', [App\Http\Controllers\Auth\SocialiteController::class, 'handleGoogleCallback']);
-
-    // Facebook
-    Route::get('facebook', [App\Http\Controllers\Auth\SocialiteController::class, 'redirectToFacebook'])->name('auth.facebook');
-    Route::get('facebook/callback', [App\Http\Controllers\Auth\SocialiteController::class, 'handleFacebookCallback']);
-
-    // Apple
-    Route::get('apple', [App\Http\Controllers\Auth\SocialiteController::class, 'redirectToApple'])->name('auth.apple');
-    Route::post('apple/callback', [App\Http\Controllers\Auth\SocialiteController::class, 'handleAppleCallback']); // Apple utilise POST pour le callback
 });
-Route::get('/handover/validate/{shipping}/{code}', [HandoverController::class, 'validateByQr'])
-    ->name('handover.validate-by-qr')
-    ->middleware('auth');
-    // --- Routes Dons ---
-    Route::get('/dons', [DonationController::class, 'index'])->name('donations.index');
-Route::get('/dons/create', [DonationController::class, 'create'])->name('donations.create');
-Route::post('/dons', [DonationController::class, 'store'])->name('donations.store');
-Route::get('/dons/{donation}', [DonationController::class, 'show'])->name('donations.show');
-Route::get('/search', [DonationController::class, 'index'])->name('search');
-Route::post('/{donation}/favorite', [DonationController::class, 'favorite'])
-        ->name('donations.favorite');
-        Route::get('/dons/proximite', [DonationController::class, 'index'])
-    ->name('donations.nearby');
-    // Editer une annonce de don
-Route::get('/dons/{donation}/edit', [DonationController::class, 'edit'])->name('donations.edit');
-Route::put('/dons/{donation}', [DonationController::class, 'update'])->name('donations.update');
-// Supprimer une annonce de don
-Route::delete('/dons/{donation}', [DonationController::class, 'destroy'])->name('donations.destroy');   
-// web.php
-Route::post('/messages/donation/{donation}', [MessageController::class, 'donationStore'])
-    ->name('messages.donation_store') // ← CORRIGÉ (pas .donationStore)
-    ->middleware('auth');
-    Route::get('/messages/donation/{donation}/latest', [MessageController::class, 'latestDonationMessages'])
-    ->name('messages.donation_latest');
-Route::post('/donations/{donation}/request', [DonationController::class, 'requestReservation'])
-    ->name('donations.request_reservation');
-Route::post('reservation-requests/{donation_reservations_request}/accept', [DonationReservationRequestController::class, 'accept'])
-    ->name('reservation-requests.accept');
+/*
+|--------------------------------------------------------------------------
+| 12. ROUTES AUTHENTIFIÉES — Échanges & Offres d'échange
+|--------------------------------------------------------------------------
+*/
+Route::middleware(['auth', 'verified'])->group(function () {
 
-Route::post('reservation-requests/{donation_reservations_request}/reject', [DonationReservationRequestController::class, 'reject'])
-    ->name('reservation-requests.reject');
-        Route::post('/donations/{donation}/reserve', [DonationController::class, 'reserve'])
-    ->name('donations.reserve')
-    ->middleware('auth');
-Route::post('/donations/{donation}/given', [DonationController::class, 'markAsGiven'])
-    ->name('donations.mark_given');
+    // --- Système d'Échanges ---
+    Route::prefix('echanges')->name('echanges.')->group(function () {
+        // Favoris sur les échanges
+        Route::post('/{echange}/favorite', [EchangeController::class, 'favorite'])->name('favorite');
+        Route::delete('/{echange}/favorite', [EchangeController::class, 'unfavorite'])->name('unfavorite');
+        
+        // Finalisation et Annulation (Logique de clôture)
+        Route::post('/{offreEchange}/confirm', [EchangeFinalisationController::class, 'confirm'])->name('confirm');
+        Route::post('/{offreEchange}/cancel_reservation', [EchangeFinalisationController::class, 'cancel_reservation'])->name('cancel_reservation');
+    });
+
+    // Liste globale des favoris d'échanges
+    Route::get('/favorites/echanges', [EchangeController::class, 'showFavorites'])->name('echanges.favorites');
+
+    // Ressource complète (index, show, create, store, edit, update, destroy)
+    Route::resource('echanges', EchangeController::class);
+    // --- Routes Offres d'échange ---
+    Route::post('/offre-echanges', [OffreEchangeController::class, 'store'])->name('offre_echanges.store');
+    Route::post('/offres-echange/{offreEchange}/accept', [OffreEchangeController::class, 'accept'])->name('offres-echange.accept');
+    Route::post('/offres-echange/{offreEchange}/reject', [OffreEchangeController::class, 'reject'])->name('offres-echange.reject');
+    Route::get('/offres-echange/{offreEchange}', [OffreEchangeController::class, 'show'])->name('offres-echange.show');
+    Route::get('/offres-echange', [OffreEchangeController::class, 'index'])->name('offres-echange.index');
+    // --- Offres d'Échange ---
+    Route::prefix('offres-echange')->name('offres-echange.')->group(function () {
+        Route::get('/', [OffreEchangeController::class, 'index'])->name('index');
+        Route::post('/', [OffreEchangeController::class, 'store'])->name('store'); // Note: j'ai harmonisé le nom avec le préfixe
+        Route::get('/{offreEchange}', [OffreEchangeController::class, 'show'])->name('show');
+        Route::post('/{offreEchange}/accept', [OffreEchangeController::class, 'accept'])->name('accept');
+        Route::post('/{offreEchange}/reject', [OffreEchangeController::class, 'reject'])->name('reject');
+    });
+
+    // --- Réservations & Transactions ---
+    Route::prefix('reservations')->name('reservation.')->group(function () {
+        // Demandes
+        Route::post('/request/{echange}', [ReservationRequestController::class, 'store'])->name('request');
+        Route::post('/{reservationRequest}/accept', [ReservationRequestController::class, 'accept'])->name('accept');
+        Route::post('/{reservationRequest}/reject', [ReservationRequestController::class, 'reject'])->name('reject');
+        
+        // Confirmation finale de la transaction physique
+        Route::post('/{reservation}/confirm-transaction', [ReservationRequestController::class, 'confirmReservationTransaction'])
+            ->name('confirm_transaction')
+            ->scopeBindings();
+            
+        Route::post('/{reservation}/cancel-transaction', [ReservationRequestController::class, 'cancelReservationTransaction'])
+            ->name('cancel_transaction')
+            ->scopeBindings();
+    });
+});
+/*
+|--------------------------------------------------------------------------
+| 13. ROUTES AUTHENTIFIÉES — Dons (actions)
+|--------------------------------------------------------------------------
+*/
+Route::middleware(['auth', 'verified'])->group(function () {
+
+    // --- Gestion des Dons (CRUD et Actions) ---
+    Route::prefix('dons')->name('donations.')->group(function () {
+        
+        // Création et Gestion de l'annonce
+        Route::get('/create', [DonationController::class, 'create'])->name('create');
+        Route::post('/', [DonationController::class, 'store'])->name('store');
+        Route::get('/{donation}/edit', [DonationController::class, 'edit'])->name('edit');
+        Route::put('/{donation}', [DonationController::class, 'update'])->name('update');
+        Route::delete('/{donation}', [DonationController::class, 'destroy'])->name('destroy');
+
+        // Intéraction sociale et Réservation
+        Route::post('/{donation}/favorite', [DonationController::class, 'favorite'])->name('favorite');
+        Route::post('/{donation}/request', [DonationReservationRequestController::class, 'store'])->name('request_reservation');
+        Route::post('/{donation}/reserve', [DonationController::class, 'reserve'])->name('reserve');
+        Route::post('/{donation}/given', [DonationController::class, 'markAsGiven'])->name('mark_given');
+    });
+
+    // --- Demandes de réservation de dons ---
+    Route::prefix('reservation-requests')->name('reservation-requests.')->group(function () {
+        Route::post('/{donation_reservations_request}/accept', [DonationReservationRequestController::class, 'accept'])->name('accept');
+        Route::post('/{donation_reservations_request}/reject', [DonationReservationRequestController::class, 'reject'])->name('reject');
+    });
+
+});
+
+// --- Binding de Modèle (Hors middleware) ---
 Route::bind('donation_reservations_request', function ($value) {
     return \App\Models\DonationReservationsRequest::where('id', $value)
         ->with('donation')
         ->firstOrFail();
 });
 
-Route::post('/users/{id}/send-password-reset', [UserController::class, 'sendPasswordReset'])
-    ->name('users.sendPasswordReset');
-    Route::get('/reset-password/{token}', [NewPasswordController::class, 'create'])
-    ->middleware(['guest'])
-    ->name('password.reset');
+/*
+|--------------------------------------------------------------------------
+| 14. ROUTES AUTHENTIFIÉES — Messagerie
+|--------------------------------------------------------------------------
+*/
+Route::middleware(['auth', 'verified'])->group(function () {
 
-// Route pour traiter le nouveau mot de passe
-Route::post('/reset-password', [NewPasswordController::class, 'store'])
-    ->middleware(['guest'])
-    ->name('password.update');
-    // Route historique des dons et réservations dans UserController
-    Route::get('/mon-compte/history', [UserController::class, 'history'])->name('history.index')->middleware('auth');
+    // --- Messagerie Globale ---
+    Route::prefix('messages')->name('messages.')->group(function () {
+        
+        // Index et API
+        Route::get('/', [MessageController::class, 'conversationIndex'])->name('index');
+        Route::get('/api/conversation/{conversation}', [MessageController::class, 'getLatestMessages'])->name('latest');
+        
+        // Articles
+        Route::get('/articles/{conversation}', [MessageController::class, 'showConversation'])->name('show_conversation');
+        Route::post('/', [MessageController::class, 'store'])->name('store');
+        Route::get('/article/{article}/latest', [MessageController::class, 'getLatestMessagesForArticle'])->name('latest.article');
+        
+        // Échanges
+        Route::get('/echanges/{conversation}', [MessageController::class, 'showExchangeConversation'])->name('show_exchange_conversation');
+        Route::post('/echanges', [MessageController::class, 'exchangeStore'])->name('exchange_store');
+        Route::get('/echange/{echange}/latest', [MessageController::class, 'getLatestMessagesForExchange'])->name('latest.exchange');
+        
+        // Dons
+        Route::get('/{conversation}/donation', [MessageController::class, 'showDonationConversation'])->name('show_donation');
+        Route::post('/donation/{donation}', [MessageController::class, 'donationStore'])->name('donation_store');
+        Route::get('/donation/{donation}/latest', [MessageController::class, 'latestDonationMessages'])->name('donation_latest');
+    });
+
+    // --- Création / Redirection de Conversations ---
+    Route::get('/conversation/with/{user}/{article}', [MessageController::class, 'getOrCreateConversationAndRedirect'])->name('conversation.get_or_create');
+    Route::get('/exchange-conversation/with/{user}/{echange}', [MessageController::class, 'getOrCreateExchangeConversationAndRedirect'])->name('exchange.get_or_create');
+
+    // --- Événements Temps Réel (Typing) ---
+    Route::post('/typing-event', [TypingController::class, 'handleTypingEvent'])->name('conversation.typing');
+});
+/*
+|--------------------------------------------------------------------------
+| 15. ROUTES AUTHENTIFIÉES — Offres d'achat & Paiements
+|--------------------------------------------------------------------------
+*/
+Route::middleware(['auth', 'verified'])->group(function () {
+
+    Route::prefix('offers')->name('offers.')->group(function () {
+        Route::post('/', [OfferController::class, 'store'])->name('store');
+
+        Route::patch('/{offer}/accept', [OfferController::class, 'accept'])
+            ->middleware('can:accept,offer')
+            ->name('accept');
+
+        Route::patch('/{offer}/reject', [OfferController::class, 'reject'])
+            ->middleware('can:reject,offer')
+            ->name('reject');
+
+        Route::delete('/{offer}/canceled', [OfferController::class, 'canceled'])
+            ->middleware('can:canceled,offer')
+            ->name('canceled');
+
+        Route::post('/{offer}/action', [OfferController::class, 'action'])
+            ->middleware('can:update,offer')
+            ->name('action');
+
+        Route::put('/{offer}/confirm-payment', [OfferController::class, 'confirmPayment'])
+            ->middleware('can:confirmPayment,offer')
+            ->name('confirmPayment');
+
+        Route::post('/{offer}/relance', [OfferController::class, 'relance'])
+            ->middleware('can:relance,offer')
+            ->name('relance');
+
+        Route::get('/{offer}/payment', fn(App\Models\Offer $offer) =>
+            redirect()->route('payment.form', ['offer_id' => $offer->id])
+        )->name('payment');
+    });
+
+    Route::patch('/orders/{order}/cancel', [OfferController::class, 'cancel'])->name('orders.cancel');
+
+    Route::prefix('payment')->name('payment.')->group(function () {
+        Route::get('/form', [PaymentController::class, 'showPaymentForm'])->name('form');
+        Route::post('/process', [PaymentController::class, 'processPayment'])->name('process');
+        Route::get('/confirm', [PaymentController::class, 'paymentConfirm'])->name('confirm');
+    });
+
+    Route::post('/shipping/calculate-cost', [PaymentController::class, 'calculateShippingCost'])->name('shipping.calculate-cost');
+
+    Route::get('/articles/{article}/direct-payment', fn(App\Models\Article $article) =>
+        redirect()->route('payment.form', ['article_id' => $article->id])
+    )->name('payment.direct');
+});
+/*
+|--------------------------------------------------------------------------
+| 16. ROUTES AUTHENTIFIÉES — Expédition & Remise en main propre
+|--------------------------------------------------------------------------
+*/
+Route::middleware(['auth', 'verified'])->group(function () {
+
+    // --- Expédition (Mondial Relay, etc.) ---
+    Route::prefix('shipping')->name('shipping.')->group(function () {
+        
+        // Étiquettes
+        Route::get('/label/{shipping}', [ShippingController::class, 'showLabel'])->name('label');
+        
+        // Téléchargement (Logique consolidée dans le contrôleur de préférence)
+        Route::get('/label/{shipping}/download', [ShippingController::class, 'downloadLabel'])->name('label.download');
+
+        // Documents et Suivi
+        Route::get('/{shipping}/order-summary-pdf', [ShippingController::class, 'generateOrderSummaryPdf'])->name('order_summary_pdf');
+        Route::get('/{shipping}/tracking', [ShippingController::class, 'tracking'])->name('tracking');
+
+        // Planification (Ramassage / Dépôt)
+        Route::get('/{shipping}/schedule', [ShippingController::class, 'showScheduleForm'])->name('schedule.form');
+        Route::post('/{shipping}/schedule', [ShippingController::class, 'storeSchedule'])->name('schedule.store');
+    });
+
+    // --- Remise en main propre (Handover) ---
+    Route::prefix('handover')->name('handover.')->group(function () {
+        
+        // Validation via QR Code ou Code
+        Route::get('/validate/{shipping}/{code}', [HandoverController::class, 'validateByQr'])->name('validate-by-qr');
+        
+        // Gestion des rendez-vous (Appointments)
+        Route::get('/{appointment}/respond', [HandoverController::class, 'showResponseForm'])->name('respond.form');
+        Route::post('/{appointment}/accept', [HandoverController::class, 'accept'])->name('accept');
+        Route::post('/{appointment}/decline-and-propose', [HandoverController::class, 'declineAndPropose'])->name('decline.propose');
+
+        // Confirmation finale
+        Route::post('/{shipping}/confirm-delivery', [HandoverController::class, 'confirmDelivery'])->name('confirm-delivery');
+    });
+    Route::get('/orders/{orders}/tracking', [HandoverController::class, 'tracking'])->name('orders.tracking');
+
+});
+
+/*
+|--------------------------------------------------------------------------
+| 17. ROUTES AUTHENTIFIÉES — Wallet & Abonnements
+|--------------------------------------------------------------------------
+*/
+Route::middleware(['auth', 'verified'])->group(function () {
+
+    // --- Gestion du Portefeuille (Wallet) ---
+    Route::prefix('wallet')->name('wallet.')->group(function () {
+        Route::get('/', [WalletController::class, 'index'])->name('index');
+        Route::get('/transactions', [WalletController::class, 'transactions'])->name('transactions');
+        
+        // Retrait d'argent : sécurité maximale
+        Route::post('/withdraw', [WalletController::class, 'requestWithdrawal'])->name('withdraw');
+    });
+
+    // --- Abonnements & Services Premium ---
+    Route::get('/subscriptions', [SubscriptionController::class, 'index'])->name('subscriptions.index');
+
+    Route::prefix('premium')->name('premium.')->group(function () {
+        Route::post('checkout', [PremiumController::class, 'checkout'])->name('checkout');
+        Route::get('success', [PremiumController::class, 'success'])->name('success');
+        Route::get('cancel', [PremiumController::class, 'cancel'])->name('cancel');
+    });
+
+});
+
+/*
+|--------------------------------------------------------------------------
+| 18. ROUTES AUTHENTIFIÉES — Publicités (Ads)
+|--------------------------------------------------------------------------
+*/
+Route::middleware(['auth', 'verified'])->prefix('ads')->name('ads.')->group(function () {
+    
+    // Affichage et Liste
+    Route::get('/', [AdController::class, 'index'])->name('index');
+    
+    // Création d'une publicité
+    Route::get('/create', [AdController::class, 'create'])->name('create');
+    Route::post('/store', [AdController::class, 'store'])->name('store');
+    
+    // Modification (Edition)
+    Route::get('/{ad}/edit', [AdController::class, 'edit'])->name('edit');
+    Route::put('/{ad}/update', [AdController::class, 'update'])->name('update');
+    
+    // Tunnel de paiement / Confirmation (Stripe/Abonnement)
+    Route::get('/success/{ad}', [AdController::class, 'success'])->name('success');
+    Route::get('/cancel', [AdController::class, 'cancel'])->name('cancel');
+    
+    // Gestion de l'abonnement publicitaire
+    Route::post('/stop', [AdController::class, 'stopSubscription'])->name('stop');
+});
+
+/*
+|--------------------------------------------------------------------------
+| 19. ROUTES AUTHENTIFIÉES — Avis, Notifications, Alertes de recherche
+|--------------------------------------------------------------------------
+*/
+Route::middleware(['auth', 'verified'])->group(function () {
+
+    // --- Système d'Avis (Réputation) ---
+    Route::prefix('avis')->name('avis.')->group(function () {
+        Route::get('/', [AvisController::class, 'index'])->name('index');
+        Route::get('/create', [AvisController::class, 'create'])->name('create');
+        Route::post('/', [AvisController::class, 'store'])->name('store');
+    });
+
+    // --- Notifications ---
+    Route::prefix('notifications')->name('notifications.')->group(function () {
+        Route::get('/', [NotificationController::class, 'index'])->name('index');
+      Route::get('/{id}/read', [NotificationController::class, 'markAsRead'])->name('read');
+       Route::patch('/mark-all-as-read', [NotificationController::class, 'markAllAsRead'])->name('markAllAsRead');
+    });
+
+    // --- Alertes de Recherche ---
+    Route::prefix('search')->name('search.')->group(function () {
+        Route::post('/subscribe', [SearchAlertController::class, 'subscribe'])->name('subscribe');
+        Route::delete('/alerts/{alert}', [SearchAlertController::class, 'unsubscribe'])->name('alerts.unsubscribe');
+        Route::get('/alerts', [SearchAlertController::class, 'index'])->name('alerts.index'); // Simplifié de 'my-search-alerts'
+    });
+
+});
+
+/*
+|--------------------------------------------------------------------------
+| 20. ROUTES AUTHENTIFIÉES — Tickets, Litiges & Signalements
+|--------------------------------------------------------------------------
+*/
+Route::middleware(['auth', 'verified'])->group(function () {
+
+    // --- Support & Signalements ---
+    Route::post('/tickets', [TicketController::class, 'store'])->name('tickets.store');
+    Route::post('/reports', [\App\Http\Controllers\ReportController::class, 'store'])->name('reports.store');
+
+    // --- Système de Litiges (Disputes) ---
+    Route::prefix('disputes')->name('disputes.')->group(function () {
+        
+        // Vues générales et Index
+        Route::get('/seller/disputes', [DisputeController::class, 'sellerIndex'])->name('seller_index');
+        Route::get('/dashboard/disputes', [UserController::class, 'myDisputes'])->name('user_disputes'); // Note : Renommé pour cohérence
+        
+        // CRUD de base (Resource)
+        // Attention : Route::resources génère déjà store et show, 
+        // j'ai nettoyé les doublons pour plus de clarté.
+        Route::get('/', [DisputeController::class, 'index'])->name('index');
+        Route::get('/{dispute}', [DisputeController::class, 'show'])->name('show');
+        Route::post('/', [DisputeController::class, 'store'])->name('store');
+
+        // Actions communes
+        Route::post('/{dispute}/reply', [DisputeController::class, 'reply'])->name('reply');
+        Route::post('/{dispute}/report', [DisputeController::class, 'disputesReport'])->name('report');
+
+        // Actions spécifiques au VENDEUR
+        Route::prefix('{dispute}/seller')->group(function () {
+            Route::post('/upload-label', [DisputeController::class, 'uploadReturnLabel'])->name('label.upload');
+            Route::post('/confirm-received', [DisputeController::class, 'confirmReturnReceived'])->name('return.received');
+        });
+
+        // Actions spécifiques à l'ACHETEUR
+        Route::prefix('{dispute}/buyer')->group(function () {
+            Route::post('/confirm-shipping', [DisputeController::class, 'confirmReturnShipping'])->name('return.confirm_shipping');
+        });
+    });
+
+});
+
+/*
+|--------------------------------------------------------------------------
+| 21. ROUTES ADMIN
+|--------------------------------------------------------------------------
+*/
+
+// --- ZONE ADMINISTRATION (Auth + Admin + Verified) ---
+Route::middleware(['auth', 'admin', 'verified'])->prefix('admin')->name('admin.')->group(function () {
+
+    // Tableau de bord global
+    Route::get('dashboard', [DashboardController::class, 'index'])->name('dashboard');
+
+    // --- Statistiques ---
+    Route::prefix('stats')->name('stats.')->group(function () {
+        Route::get('/', [StatsController::class, 'index'])->name('index');
+        Route::get('/users/new', [StatsController::class, 'newUsers'])->name('users.new');
+    });
+
+    // --- Modération des Utilisateurs ---
+    Route::prefix('users')->name('users.')->group(function () {
+        Route::put('{user}/restrict', [DashboardController::class, 'restrict'])->name('restrict');
+        Route::put('{user}/unrestrict', [DashboardController::class, 'unrestrict'])->name('unrestrict');
+        Route::put('{user}/ban', [DashboardController::class, 'ban'])->name('ban');
+        Route::put('{user}/unban', [DashboardController::class, 'unban'])->name('unban');
+        Route::delete('{user}/delete', [DashboardController::class, 'destroy'])->name('delete');
+    });
+
+    // --- Gestion des Signalements (Reports) ---
+    Route::prefix('reports')->name('reports.')->group(function () {
+        Route::get('/', [ReportController::class, 'index'])->name('index');
+        Route::delete('/{report}', [ReportController::class, 'destroy'])->name('destroy');
+        Route::patch('/{report}/status', [ReportController::class, 'updateStatus'])->name('updateStatus');
+        
+        // Suppression de contenus signalés
+        Route::delete('/articles/{article}', [ReportController::class, 'deleteArticle'])->name('deleteArticle');
+        Route::delete('/echanges/{echange}', [ReportController::class, 'deleteEchange'])->name('deleteEchange');
+    });
+
+    // --- Support & Aide ---
+    Route::prefix('help-requests')->name('help_requests.')->group(function () {
+        Route::get('/', [HelpRequestController::class, 'index'])->name('index');
+        Route::get('/{helpRequest}', [HelpRequestController::class, 'show'])->name('show');
+        Route::post('/{helpRequest}/respond', [HelpRequestController::class, 'respond'])->name('respond');
+    });
+
+    // --- Arbitrage des Litiges ---
+    Route::prefix('disputes')->name('disputes.')->group(function () {
+        Route::get('/', [AdminDisputeController::class, 'index'])->name('index');
+        Route::post('/{dispute}/resolve', [AdminDisputeController::class, 'resolve'])->name('resolve');
+    });
+
+    // --- Vérification KYC (Identité) ---
+    Route::prefix('kyc')->name('kyc.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\Admin\KycAdminController::class, 'index'])->name('index');
+        Route::post('/{id}/approve', [\App\Http\Controllers\Admin\KycAdminController::class, 'approve'])->name('approve');
+        Route::post('/{id}/reject', [\App\Http\Controllers\Admin\KycAdminController::class, 'reject'])->name('reject');
+    });
+
+    // --- Sécurité : Mots-clés bannis ---
+    Route::prefix('keywords')->name('keywords.')->group(function () {
+        Route::get('/logs', [AdminKeywordController::class, 'logs'])->name('logs');
+        Route::get('/', [AdminKeywordController::class, 'index'])->name('index');
+        Route::post('/', [AdminKeywordController::class, 'store'])->name('store');
+        Route::delete('/{keyword}', [AdminKeywordController::class, 'destroy'])->name('destroy');
+    });
+
+   // --- Logistique & Étiquettes ---
+    Route::patch('/labels/{label}/mark-recovered', [DashboardController::class, 'markLabelRecovered'])->name('labels.mark-recovered');
+});
+/*
+|--------------------------------------------------------------------------
+| 22. BROADCAST & CHANNELS
+|--------------------------------------------------------------------------
+*/
+
+Broadcast::routes();
+
+Broadcast::channel('chat.{articleId}.{userOne}.{userTwo}', function ($user, $articleId, $userOne, $userTwo) {
+    return (int) $user->id === (int) $userOne || (int) $user->id === (int) $userTwo;
+});
+
+/*
+|--------------------------------------------------------------------------
+| 23. ROUTE DE TEST (à supprimer en production)
+|--------------------------------------------------------------------------
+*/
+
+Route::get('/test-perspective', function () {
+    $apiKey = config('services.perspective.key');
+    $text = "Tu es un idiot inutile. Personne ne veut de toi.";
+    $payload = [
+        'comment'             => ['text' => $text],
+        'requestedAttributes' => [
+            'TOXICITY'           => new \stdClass(),
+            'INSULT'             => new \stdClass(),
+            'THREAT'             => new \stdClass(),
+            'SEXUALLY_EXPLICIT'  => new \stdClass(),
+            'PROFANITY'          => new \stdClass(),
+        ],
+        'languages' => ['fr'],
+    ];
+    $response = Http::post("https://commentanalyzer.googleapis.com/v1alpha1/comments:analyze?key={$apiKey}", $payload);
+    return ['status' => $response->status(), 'json' => $response->json()];
+});
+/*
+|--------------------------------------------------------------------------
+| 24. ROUTE USERS 
+|--------------------------------------------------------------------------
+*/
+Route::middleware(['auth', 'admin', 'verified'])->prefix('admin')->name('admin.')->group(function () {
+    Route::get('/users', [UserController::class, 'index'])->name('users.index');
+});
+Route::post('/typing-event', function (Request $request) {
+    // Vous pouvez implémenter la logique de typing ici
+    // Par exemple, broadcast à l'autre utilisateur
+    return response()->json(['success' => true]);
+})->middleware('auth');

@@ -88,5 +88,10 @@ public function acceptedReservationRequest()
     return $this->hasOne(DonationReservationsRequest::class, 'donation_id')
         ->where('status', 'accepted');
 }
-
+public function scopeAvailable($query)
+{
+ return $query
+    ->where('status', ArticleStatus::AVAILABLE)
+    ->whereNull('reserved_by');
+}
 }

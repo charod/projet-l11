@@ -3,7 +3,7 @@
 @section('title', 'Politique de Confidentialité — OkazDuCoin')
 
 @section('content')
-<div class="container my-5">
+<div class="container my-5 privacy-page">
     <div class="text-center mb-5">
         <h1 class="fw-bold text-success"><i class="bi bi-shield-lock me-2"></i>Politique de Confidentialité</h1>
         <p class="text-muted">Dernière mise à jour : {{ date('d/m/Y') }}</p>
